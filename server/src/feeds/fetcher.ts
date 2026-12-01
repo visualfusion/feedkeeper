@@ -17,6 +17,8 @@ export interface FetchedFeed {
   contentType?: string;
   finalUrl: string;
   permanentRedirectUrl?: string;
+  hubUrl?: string;
+  selfUrl?: string;
 }
 
 interface Download {
@@ -28,6 +30,32 @@ interface Download {
   lastModified?: string;
   finalUrl: string;
   permanentRedirectUrl?: string;
+  hubUrl?: string;
+  selfUrl?: string;
+}
+
+/** Extracts RFC 8288 WebSub `hub` and `self` URLs from an HTTP `Link` header. */
+export function parseWebSubLinkHeaders(headerValue: string | null, baseUrl: string): { hubUrl?: string; selfUrl?: string } {
+  if (!headerValue) return {};
+  let hubUrl: string | undefined;
+  let selfUrl: string | undefined;
+  for (const part of headerValue.split(",")) {
+    const urlMatch = /<([^>]+)>/.exec(part);
+    const relMatch = /\brel\s*=\s*(?:"([^"]*)"|([^\s;]+))/i.exec(part);
+    if (!urlMatch || !relMatch) continue;
+    const rels = (relMatch[1] ?? relMatch[2] ?? "").toLowerCase().split(/\s+/);
+    let resolved: string | undefined;
+    try {
+      const parsed = new URL(urlMatch[1].trim(), baseUrl);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") resolved = parsed.toString();
+    } catch {
+      resolved = undefined;
+    }
+    if (!resolved) continue;
+    if (!hubUrl && rels.includes("hub")) hubUrl = resolved;
+    if (!selfUrl && rels.includes("self")) selfUrl = resolved;
+  }
+  return { ...(hubUrl ? { hubUrl } : {}), ...(selfUrl ? { selfUrl } : {}) };
 }
 
 function cacheLifetime(headers: { get(name: string): string | null }): number | undefined {
@@ -190,6 +218,7 @@ async function downloadPublic(
           }
           chunks.push(value);
         }
+        const linkHints = parseWebSubLinkHeaders(response.headers.get("link"), currentUrl);
         return {
           cacheTtlMs: cacheLifetime(response.headers),
           notModified: false, buffer: Buffer.concat(chunks, total),
@@ -197,6 +226,7 @@ async function downloadPublic(
           etag: response.headers.get("etag") ?? undefined,
           lastModified: response.headers.get("last-modified") ?? undefined, finalUrl: currentUrl,
           ...(permanentRedirectUrl && permanentRedirectUrl !== url ? { permanentRedirectUrl } : {}),
+          ...linkHints,
         };
       } finally { release(); }
     }
@@ -234,6 +264,8 @@ export async function fetchFeed(
     contentType: download.contentType,
     finalUrl: download.finalUrl,
     ...(download.permanentRedirectUrl ? { permanentRedirectUrl: download.permanentRedirectUrl } : {}),
+    ...(download.hubUrl ? { hubUrl: download.hubUrl } : {}),
+    ...(download.selfUrl ? { selfUrl: download.selfUrl } : {}),
   };
 }
 

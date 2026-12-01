@@ -22,6 +22,7 @@ import { configurePollHostCooldowns, PollQueue, type PollResult } from "./pollQu
 import { feedRequests, PollDeferredError, sourceHost } from "./requestGate.js";
 import { readPollSettings } from "./pollSettings.js";
 import { detectFeedKind, formatFeedAuthor, itemGuid, itemLink, parseFeedBody, resolveFeedIconUrls, type ParsedFeed } from "./feedParser.js";
+import { renewDueWebSubSubscriptions, syncWebSubSubscription } from "./websub.js";
 import { decodeEntities } from "./text.js";
 
 export { itemGuid, itemLink };
@@ -193,6 +194,11 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   // Icon upkeep is best effort. It runs after this result is returned: the poll slot is free again, and a new subscription that is
   // waiting for the first fetch is answered as soon as the feed is stored, not after the publisher's home page and icons.
   scheduleIconMaintenance(newItems.effectiveFeed, parsed);
+  const hubUrl = fetched.hubUrl ?? parsed?.hubUrl;
+  if (hubUrl) {
+    const topicUrl = fetched.selfUrl ?? parsed?.selfUrl ?? newItems.effectiveFeed.url;
+    void syncWebSubSubscription(newItems.effectiveFeed, hubUrl, topicUrl).catch(() => {});
+  }
   return { newItems: newItems.count, error: null };
 }
 
@@ -254,7 +260,10 @@ export function pollDueFeeds(): Promise<void> { return pollingQueue().seedDue();
 let scheduler: NodeJS.Timeout | undefined;
 export function startPollingScheduler(): void {
   if (scheduler) return;
-  const tick = () => { void pollDueFeeds().catch(() => console.error(JSON.stringify({ event: "feed_poll_seed_error" }))); };
+  const tick = () => {
+    void pollDueFeeds().catch(() => console.error(JSON.stringify({ event: "feed_poll_seed_error" })));
+    void renewDueWebSubSubscriptions().catch(() => {});
+  };
   tick();
   scheduler = setInterval(tick, 60_000);
   scheduler.unref();

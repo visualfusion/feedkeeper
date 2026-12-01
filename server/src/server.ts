@@ -13,6 +13,7 @@ import { runMigrations } from "./db/index.js";
 import { apiRouter } from "./api/index.js";
 import { mcpRouter } from "./mcp/http.js";
 import { oauthAuthorizeRouter, oauthPublicRouter } from "./oauth/routes.js";
+import { websubPublicRouter } from "./feeds/websub.js";
 import { startFullTextScheduler } from "./feeds/fullTextQueue.js";
 import { installPollingShutdown, startPollingScheduler } from "./feeds/poller.js";
 import { startCleanupScheduler } from "./feeds/cleanup.js";
@@ -59,6 +60,7 @@ app.use((_req, res, next) => {
 });
 // Connector backends and browser tools call these without our cookies, so they sit before the same-origin CORS rule.
 app.use(oauthPublicRouter);
+app.use("/websub", websubPublicRouter);
 app.use(
   cors({
     origin: config.publicUrl,

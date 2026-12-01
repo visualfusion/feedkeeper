@@ -31,6 +31,8 @@ export interface ParsedFeed {
   icons: string[];
   logos: string[];
   artworkUrl?: string;
+  hubUrl?: string;
+  selfUrl?: string;
   items: ParsedFeedItem[];
 }
 
@@ -56,11 +58,18 @@ type CustomItem = Parser.Item & {
 type CustomFeed = Record<string, unknown> & {
   icon?: unknown;
   image?: { url?: unknown };
+  feedLinks?: unknown;
+  atomLinks?: unknown;
 };
 
 const xmlParser = new Parser<CustomFeed, CustomItem>({
   customFields: {
-    feed: ["icon", "itunes:image"],
+    feed: [
+      "icon",
+      "itunes:image",
+      ["link", "feedLinks", { keepArray: true }] as unknown as string,
+      ["atom:link", "atomLinks", { keepArray: true }] as unknown as string,
+    ],
     item: [
       ["link", "rawLinks", { keepArray: true }],
       ["media:content", "mediaContent", { keepArray: true }],
@@ -510,6 +519,21 @@ function parseJsonFeed(body: string): ParsedFeed {
     });
   }
 
+  let hubUrl: string | undefined;
+  if (Array.isArray(raw.hubs)) {
+    for (const hub of raw.hubs) {
+      if (!isRecord(hub)) continue;
+      if (typeof hub.type === "string" && hub.type.trim().toLowerCase() === "websub") {
+        const candidate = asHttpUrl(hub.url);
+        if (candidate) {
+          hubUrl = candidate;
+          break;
+        }
+      }
+    }
+  }
+  const selfUrl = asHttpUrl(raw.feed_url) ?? undefined;
+
   return {
     mimeType: "application/feed+json",
     title,
@@ -518,6 +542,8 @@ function parseJsonFeed(body: string): ParsedFeed {
     icons,
     logos,
     artworkUrl: logos[0] ?? icons[0],
+    ...(hubUrl ? { hubUrl } : {}),
+    ...(selfUrl ? { selfUrl } : {}),
     items,
   };
 }
@@ -577,6 +603,27 @@ function escapePlainDescriptionHtml(text: string): string {
     .join("");
 }
 
+function extractXmlWebSubLinks(parsed: CustomFeed): { hubUrl?: string; selfUrl?: string } {
+  let hubUrl: string | undefined;
+  let selfUrl: string | undefined;
+  const candidates = [
+    ...asMediaEntries(parsed.atomLinks),
+    ...asMediaEntries(parsed.feedLinks),
+  ];
+  for (const entry of candidates) {
+    if (!isRecord(entry)) continue;
+    const relRaw = isRecord(entry.$) ? entry.$.rel : entry.rel;
+    const hrefRaw = isRecord(entry.$) ? entry.$.href : entry.href;
+    if (typeof relRaw !== "string") continue;
+    const rels = relRaw.toLowerCase().trim().split(/\s+/);
+    const href = asHttpUrl(hrefRaw);
+    if (!href) continue;
+    if (!hubUrl && rels.includes("hub")) hubUrl = href;
+    if (!selfUrl && rels.includes("self")) selfUrl = href;
+  }
+  return { ...(hubUrl ? { hubUrl } : {}), ...(selfUrl ? { selfUrl } : {}) };
+}
+
 export async function parseFeedBody(body: string): Promise<ParsedFeed> {
   if (body.trimStart().startsWith("{")) {
     return parseJsonFeed(body);
@@ -589,6 +636,7 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
   if (typeof parsed.image?.url === "string" && parsed.image.url.trim()) logos.push(parsed.image.url.trim());
   const artworkUrl = extractXmlArtworkUrl(parsed);
   if (artworkUrl && !logos.includes(artworkUrl)) logos.unshift(artworkUrl);
+  const websub = extractXmlWebSubLinks(parsed);
 
   return {
     mimeType: "application/rss+xml",
@@ -598,6 +646,7 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
     icons,
     logos,
     artworkUrl,
+    ...websub,
     items: parsed.items.map((item) => {
       const mediaDescription = extractXmlMediaDescription(item);
       const rawSnippet = item.contentSnippet ?? item.content ?? mediaDescription;
