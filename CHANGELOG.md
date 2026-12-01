@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.47.13] - 2026-12-01
+
+### Fixed
+- **Duplicate feed articles:** Avoid creating duplicate items when a feed changes an article's GUID while its title and publication timestamp remain the same.
+
+### Changed
+- Updated React Router, SimpleWebAuthn, i18next, and development dependencies. Updated the transitive `cross-spawn` dependency to address a Windows command injection vulnerability.
+
+### Upgrade notes
+- No database migrations.
+
 ## [0.47.12] - 2026-11-26
 
 ### Changed
