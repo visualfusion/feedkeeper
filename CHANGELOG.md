@@ -2,6 +2,14 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.48.0] - 2026-12-01
+
+### Added
+- **WebSub (PubSubHubbub) push subscriptions:** Public HTTPS deployments automatically discover `hub` and `self` links (via HTTP `Link` headers, Atom/RSS markup, and JSON Feed `hubs`), subscribe with per-feed secrets, renew leases in the background, and ingest HMAC-verified pushes at `/websub/callback/:token` as soon as publishers send updates.
+
+### Upgrade notes
+- Migration `0052_websub.sql` adds the `websub_subscriptions` table automatically on startup. Local deployments without a public HTTPS `PUBLIC_URL` keep WebSub inactive unless `WEBSUB_ENABLED=true` is set.
+
 ## [0.47.13] - 2026-12-01
 
 ### Fixed
