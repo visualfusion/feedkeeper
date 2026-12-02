@@ -111,3 +111,29 @@ test("extracts media:thumbnail from media:group in YouTube Atom feeds", async ()
   assert.equal(parsed.items.length, 1);
   assert.equal(parsed.items[0]!.imageUrl, "https://i1.ytimg.com/vi/abc123def45/hqdefault.jpg");
 });
+
+test("handles valid px dimensions and pathological whitespace without ReDoS", async () => {
+  const pathologicalWidth = `0${" ".repeat(50_000)}!`;
+  const atom = `<?xml version="1.0" encoding="UTF-8"?>
+  <feed xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+    <title>Dimensions</title>
+    <entry>
+      <id>dim-1</id>
+      <title>Valid px suffix</title>
+      <link rel="alternate" href="https://example.com/1"/>
+      <media:thumbnail url="https://example.com/small.jpg" width="16 px" height="16px"/>
+    </entry>
+    <entry>
+      <id>dim-2</id>
+      <title>Pathological width</title>
+      <link rel="alternate" href="https://example.com/2"/>
+      <media:thumbnail url="https://example.com/ok.jpg" width="${pathologicalWidth}" height="360px"/>
+    </entry>
+  </feed>`;
+  const startedAt = Date.now();
+  const parsed = await parseFeedBody(atom);
+  const elapsedMs = Date.now() - startedAt;
+  assert.ok(elapsedMs < 200, `Expected fast parse, took ${elapsedMs}ms`);
+  assert.equal(parsed.items[0]!.imageUrl, null);
+  assert.equal(parsed.items[1]!.imageUrl, "https://example.com/ok.jpg");
+});

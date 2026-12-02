@@ -265,7 +265,9 @@ function asMediaEntries(value: unknown): unknown[] {
 function parseDimension(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : null;
   if (typeof value !== "string") return null;
-  const match = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(value);
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 32) return null;
+  const match = /^(\d+(?:\.\d+)?)(?:\s*px)?$/i.exec(trimmed);
   if (!match) return null;
   const parsed = Number(match[1]);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;

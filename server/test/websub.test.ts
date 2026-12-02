@@ -107,18 +107,33 @@ test("WebSub end-to-end: subscribe, verify challenge, validate HMAC signature, a
     const secret = subReq["hub.secret"]!;
     const token = subReq["hub.callback"]!.split("/").pop()!;
 
-    // 1. Hub verifies subscription
+    // 1. Invalid or dangerous hub.challenge is rejected with 400 and does not activate subscription
+    const xssVerify = await fetch(
+      `${callbackBase}/websub/callback/${token}?hub.mode=subscribe&hub.topic=${encodeURIComponent(topicUrl)}&hub.challenge=${encodeURIComponent("<script>alert(1)</script>")}`,
+    );
+    assert.equal(xssVerify.status, 400);
+    const emptyVerify = await fetch(
+      `${callbackBase}/websub/callback/${token}?hub.mode=subscribe&hub.topic=${encodeURIComponent(topicUrl)}&hub.challenge=`,
+    );
+    assert.equal(emptyVerify.status, 400);
+    const rowBeforeVerify = db.prepare("SELECT status FROM websub_subscriptions WHERE feed_id = ?").get(feed.id) as { status: string };
+    assert.equal(rowBeforeVerify.status, "pending");
+
+    // 2. Hub verifies subscription with safe headers and rate limit headers
     const verifyRes = await fetch(
       `${callbackBase}/websub/callback/${token}?hub.mode=subscribe&hub.topic=${encodeURIComponent(topicUrl)}&hub.challenge=chal-123&hub.lease_seconds=3600`,
     );
     assert.equal(verifyRes.status, 200);
     assert.equal(await verifyRes.text(), "chal-123");
+    assert.match(verifyRes.headers.get("content-type") ?? "", /^text\/plain;\s*charset=utf-8/i);
+    assert.equal(verifyRes.headers.get("x-content-type-options"), "nosniff");
+    assert.ok(verifyRes.headers.get("ratelimit-limit"));
 
     const rowAfterVerify = db.prepare("SELECT status, lease_seconds FROM websub_subscriptions WHERE feed_id = ?").get(feed.id) as { status: string; lease_seconds: number };
     assert.equal(rowAfterVerify.status, "active");
     assert.equal(rowAfterVerify.lease_seconds, 3600);
 
-    // 2. Invalid signature is rejected with 403
+    // 3. Invalid signature is rejected with 403 and includes rate limit headers
     const pushBody = `<?xml version="1.0"?><rss version="2.0"><channel><title>Push Feed</title><item><guid>push-1</guid><title>Breaking News</title><link>${hubBase}/news-1</link></item></channel></rss>`;
     const badPush = await fetch(`${callbackBase}/websub/callback/${token}`, {
       method: "POST",
@@ -126,8 +141,9 @@ test("WebSub end-to-end: subscribe, verify challenge, validate HMAC signature, a
       body: pushBody,
     });
     assert.equal(badPush.status, 403);
+    assert.ok(badPush.headers.get("ratelimit-limit"));
 
-    // 3. Valid signature ingests item immediately
+    // 4. Valid signature ingests item immediately
     const sig = `sha256=${createHmac("sha256", secret).update(pushBody).digest("hex")}`;
     const goodPush = await fetch(`${callbackBase}/websub/callback/${token}`, {
       method: "POST",
@@ -139,12 +155,21 @@ test("WebSub end-to-end: subscribe, verify challenge, validate HMAC signature, a
     const items = db.prepare("SELECT guid, title FROM items WHERE feed_id = ?").all(feed.id) as Array<{ guid: string; title: string }>;
     assert.deepEqual(items, [{ guid: "push-1", title: "Breaking News" }]);
 
-    // 4. Unsubscribe verification cleans up row
+    // 5. Invalid challenge on unsubscribe is rejected with 400 and preserves subscription
+    const badUnsubRes = await fetch(
+      `${callbackBase}/websub/callback/${token}?hub.mode=unsubscribe&hub.topic=${encodeURIComponent(topicUrl)}&hub.challenge=${encodeURIComponent("<img src=x onerror=alert(1)>")}`,
+    );
+    assert.equal(badUnsubRes.status, 400);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM websub_subscriptions WHERE feed_id = ?").get(feed.id)?.n, 1);
+
+    // 6. Unsubscribe verification cleans up row
     const unsubRes = await fetch(
       `${callbackBase}/websub/callback/${token}?hub.mode=unsubscribe&hub.topic=${encodeURIComponent(topicUrl)}&hub.challenge=bye-1`,
     );
     assert.equal(unsubRes.status, 200);
     assert.equal(await unsubRes.text(), "bye-1");
+    assert.match(unsubRes.headers.get("content-type") ?? "", /^text\/plain;\s*charset=utf-8/i);
+    assert.equal(unsubRes.headers.get("x-content-type-options"), "nosniff");
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM websub_subscriptions WHERE feed_id = ?").get(feed.id)?.n, 0);
   } finally {
     delete process.env.WEBSUB_ENABLED;

@@ -1,9 +1,11 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { fetch as undiciFetch } from "undici";
 import { config } from "../config.js";
 import { db } from "../db/index.js";
 import { hasUserCapability } from "../auth/capabilities.js";
+import { escapeHtml } from "../oauth/pages.js";
 import { enqueueNewItemNotifications, startPushOutbox } from "../pushOutbox.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { createPublicDispatcher } from "./ssrfGuard.js";
@@ -17,6 +19,21 @@ const MAX_LEASE_SECONDS = 2_592_000; // 30 days
 const RENEW_AHEAD_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SUBSCRIBE_TIMEOUT_MS = 10_000;
 const USER_AGENT = `FeedKeeper/${APP_VERSION} (+https://github.com/visualfusion/feedkeeper)`;
+const SAFE_CHALLENGE_RE = /^[A-Za-z0-9._~:+/=-]{1,512}$/;
+
+const websubVerifyLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const websubPushLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 export interface WebSubSubscriptionRow {
   feed_id: number;
@@ -170,8 +187,8 @@ export async function renewDueWebSubSubscriptions(): Promise<void> {
 
 export const websubPublicRouter = Router();
 
-websubPublicRouter.get("/callback/:token", (req, res) => {
-  const token = req.params.token;
+websubPublicRouter.get("/callback/:token", websubVerifyLimiter, (req, res) => {
+  const token = typeof req.params.token === "string" ? req.params.token : "";
   const mode = typeof req.query["hub.mode"] === "string" ? req.query["hub.mode"] : "";
   const topic = typeof req.query["hub.topic"] === "string" ? req.query["hub.topic"] : "";
   const challenge = typeof req.query["hub.challenge"] === "string" ? req.query["hub.challenge"] : "";
@@ -187,18 +204,30 @@ websubPublicRouter.get("/callback/:token", (req, res) => {
   }
 
   if (mode === "subscribe") {
+    if (!SAFE_CHALLENGE_RE.test(challenge)) {
+      res.status(400).end();
+      return;
+    }
     const lease = clampLeaseSeconds(req.query["hub.lease_seconds"]);
     const expiresAt = new Date(Date.now() + lease * 1000).toISOString();
     db.prepare(
       "UPDATE websub_subscriptions SET status = 'active', lease_seconds = ?, expires_at = ?, last_error = NULL WHERE feed_id = ?",
     ).run(lease, expiresAt, sub.feed_id);
-    res.status(200).type("text/plain").send(challenge);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.status(200).send(escapeHtml(challenge));
     return;
   }
 
   if (mode === "unsubscribe") {
+    if (!SAFE_CHALLENGE_RE.test(challenge)) {
+      res.status(400).end();
+      return;
+    }
     db.prepare("DELETE FROM websub_subscriptions WHERE feed_id = ?").run(sub.feed_id);
-    res.status(200).type("text/plain").send(challenge);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.status(200).send(escapeHtml(challenge));
     return;
   }
 
@@ -214,9 +243,10 @@ websubPublicRouter.get("/callback/:token", (req, res) => {
 
 websubPublicRouter.post(
   "/callback/:token",
+  websubPushLimiter,
   express.raw({ type: "*/*", limit: "5mb" }),
   async (req, res) => {
-    const token = req.params.token;
+    const token = typeof req.params.token === "string" ? req.params.token : "";
     const sub = db
       .prepare<[string], WebSubSubscriptionRow>("SELECT * FROM websub_subscriptions WHERE callback_token = ?")
       .get(token);
