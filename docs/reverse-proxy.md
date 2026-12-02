@@ -144,7 +144,7 @@ The `http2 on` form is supported by current nginx releases and avoids the older 
 
 ## Option C: Traefik with Docker Compose
 
-This is a self-contained example. FeedKeeper is reachable only on a private Docker network; only Traefik publishes ports 80 and 443. The example pins Traefik to `v3.7.14`. Create a directory with these two files, plus a `letsencrypt` directory:
+This is a self-contained example. FeedKeeper is reachable only on a private Docker network; only Traefik publishes ports 80 and 443. The example uses `traefik:v3` (pin to a current `v3.x` release in production). Create a directory with these two files, plus a `letsencrypt` directory:
 
 ```bash
 mkdir -p feedkeeper-proxy/letsencrypt
@@ -168,7 +168,7 @@ Save this as `compose.yaml`. There is intentionally no `ports` entry for FeedKee
 ```yaml
 services:
   traefik:
-    image: traefik:v3.7.14
+    image: traefik:v3
     restart: unless-stopped
     command:
       - --providers.docker=true
