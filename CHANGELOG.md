@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.48.2] - 2026-12-02
+
+### Changed
+- Batch feed item upserts in a single SQLite transaction, cap items processed per poll cycle, and bound SQLite WAL growth for steadier polling under load.
+- Add composite index migration `0053_items_feed_published_title_idx.sql` to speed up feed item lookups.
+
 ## [0.48.1] - 2026-12-02
 
 ### Fixed
