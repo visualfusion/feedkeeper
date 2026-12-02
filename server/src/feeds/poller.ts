@@ -14,7 +14,7 @@ import {
   setFeedSuggestedUrl,
   updateFeedAfterPoll,
   updateFeedIcon,
-  upsertItems,
+  upsertItemsBatched,
   type Feed,
 } from "./repository.js";
 import { db } from "../db/index.js";
@@ -142,7 +142,8 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   if (!current || current.url !== feed.url) throw new PollDeferredError(Date.now(), current ? sourceHost(current.url) : sourceHost(feed.url));
   // Recheck hosted capabilities after network I/O, before committing or sending notifications.
   if (!feedHasActiveSubscriber(feed.id)) return { newItems: 0, error: "feed_poll_not_allowed" };
-  const items = parsed?.items.map(item => ({
+  const maxItems = readPollSettings().maxItemsPerPoll;
+  const items = parsed?.items.slice(0, maxItems).map(item => ({
     guid: item.guid,
     title: item.title,
     link: item.link,
@@ -159,7 +160,10 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   const permanentRedirect = fetched.permanentRedirectUrl && !isUrlBlocked(fetched.permanentRedirectUrl)
     ? fetched.permanentRedirectUrl
     : undefined;
-  // No await in this transaction. Items, health/validators and job completion become visible together.
+  const count = items ? await upsertItemsBatched(feed.id, items, { signal }) : 0;
+  signal.throwIfAborted();
+  if (!feedHasActiveSubscriber(feed.id)) return { newItems: 0, error: "feed_poll_not_allowed" };
+  // No await in this transaction. Feed health/validators and job completion become visible together.
   const newItems = db.transaction(() => {
     let effectiveFeed = current;
     if (permanentRedirect) {
@@ -171,7 +175,6 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
         setFeedSuggestedUrl(feed.id, permanentRedirect);
       }
     }
-    const count = items ? upsertItems(feed.id, items) : 0;
     const detectedKind = parsed ? detectFeedKind(effectiveFeed.url, parsed.items) : undefined;
     updateFeedAfterPoll(feed.id, {
       ...(parsed ? {

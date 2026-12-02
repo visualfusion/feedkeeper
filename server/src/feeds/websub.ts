@@ -10,7 +10,8 @@ import { enqueueNewItemNotifications, startPushOutbox } from "../pushOutbox.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { createPublicDispatcher } from "./ssrfGuard.js";
 import { parseFeedBody, detectFeedKind, formatFeedAuthor } from "./feedParser.js";
-import { findFeedById, listSubscriberIds, updateFeedAfterPoll, upsertItems, type Feed } from "./repository.js";
+import { findFeedById, listSubscriberIds, updateFeedAfterPoll, upsertItemsBatched, type Feed } from "./repository.js";
+import { readPollSettings } from "./pollSettings.js";
 import { APP_VERSION } from "../version.js";
 
 const DEFAULT_LEASE_SECONDS = 432_000; // 5 days
@@ -282,7 +283,7 @@ websubPublicRouter.post(
         res.status(410).end();
         return;
       }
-      const items = parsed.items.map((item) => ({
+      const items = parsed.items.slice(0, readPollSettings().maxItemsPerPoll).map((item) => ({
         guid: item.guid,
         title: item.title,
         link: item.link,
@@ -299,8 +300,8 @@ websubPublicRouter.post(
       const feedKind = detectFeedKind(current.url, items);
       const nowIso = new Date().toISOString();
 
+      const count = await upsertItemsBatched(feed.id, items);
       const newItems = db.transaction(() => {
-        const count = upsertItems(feed.id, items);
         updateFeedAfterPoll(feed.id, {
           title: parsed.title,
           siteUrl: parsed.link,

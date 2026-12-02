@@ -19,6 +19,7 @@ export function readPollSettings() {
     retryBaseMs: integer("POLL_RETRY_BASE_MS", 5_000, 10, 300_000),
     retryMaxMs: integer("POLL_RETRY_MAX_MS", 300_000, 100, 3_600_000),
     tickMs: integer("POLL_TICK_MS", 1_000, 20, 60_000),
+    maxItemsPerPoll: integer("POLL_MAX_ITEMS", 250, 10, 2_000),
   };
 }
 export type PollSettings = ReturnType<typeof readPollSettings>;

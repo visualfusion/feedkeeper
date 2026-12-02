@@ -6,7 +6,7 @@ test("item state changes require a feed subscription", async () => {
   process.env.SESSION_SECRET = "test-session-secret-at-least-32-characters";
 
   const { db, runMigrations } = await import("../src/db/index.js");
-  const { markItemRead, bookmarkItem, subscribe, upsertItems, listItemsForUser, findItemForUser, updateSubscriptionLabel, addMutedKeyword } = await import("../src/feeds/repository.js");
+  const { markItemRead, bookmarkItem, subscribe, upsertItems, upsertItemsBatched, listItemsForUser, findItemForUser, updateSubscriptionLabel, addMutedKeyword } = await import("../src/feeds/repository.js");
   runMigrations();
 
   const addUser = db.prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, 'hash', ?)");
@@ -85,6 +85,21 @@ test("item state changes require a feed subscription", async () => {
     title: "Renamed slug article",
     publishedAt: "2026-11-24T14:41:00.000Z",
   }]), 1);
+
+  const batchFeedId = Number(db.prepare("INSERT INTO feeds (url) VALUES (?)").run("https://example.test/batch.xml").lastInsertRowid);
+  const batch = Array.from({ length: 7 }, (_, i) => ({
+    guid: `batch-guid-${i}`,
+    title: `Batch Item ${i}`,
+    link: `https://example.test/batch/${i}`,
+    publishedAt: "2026-12-02T12:00:00.000Z",
+  }));
+  const batchInserted = await upsertItemsBatched(batchFeedId, batch, { batchSize: 3 });
+  assert.equal(batchInserted, 7);
+  assert.equal(db.prepare<[number], { c: number }>("SELECT COUNT(*) AS c FROM items WHERE feed_id = ?").get(batchFeedId)?.c, 7);
+
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(() => upsertItemsBatched(batchFeedId, [{ guid: "aborted", title: "Aborted" }], { signal: controller.signal }));
 
   db.close();
 });

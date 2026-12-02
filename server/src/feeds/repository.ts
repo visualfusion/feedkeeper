@@ -1,3 +1,4 @@
+import { setImmediate as yieldTurn } from "node:timers/promises";
 import { config } from "../config.js";
 import { db } from "../db/index.js";
 import { articleText } from "./articleContent.js";
@@ -330,23 +331,24 @@ export function updateFeedAfterPoll(
 /** A tombstone records that its feed still lists the article; once a day is enough for its 90-day expiry. */
 const TOMBSTONE_TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-export function upsertItems(
-  feedId: number,
-  items: Array<{
-    guid: string;
-    title?: string;
-    link?: string;
-    contentSnippet?: string;
-    contentHtml?: string | null;
-    publishedAt?: string;
-    imageUrl?: string | null;
-    author?: string | null;
-    enclosureUrl?: string | null;
-    enclosureType?: string | null;
-    enclosureDurationSeconds?: number | null;
-    chaptersUrl?: string | null;
-  }>,
-): number {
+const UPSERT_BATCH_SIZE = 50;
+
+export interface UpsertItemInput {
+  guid: string;
+  title?: string;
+  link?: string;
+  contentSnippet?: string;
+  contentHtml?: string | null;
+  publishedAt?: string;
+  imageUrl?: string | null;
+  author?: string | null;
+  enclosureUrl?: string | null;
+  enclosureType?: string | null;
+  enclosureDurationSeconds?: number | null;
+  chaptersUrl?: string | null;
+}
+
+function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => number {
   const insert = db.prepare(
     `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -392,7 +394,7 @@ export function upsertItems(
   const tombstone = db.prepare<[number, string], { last_seen_at: string }>("SELECT last_seen_at FROM item_tombstones WHERE feed_id = ? AND guid = ?");
   const touchTombstone = db.prepare("UPDATE item_tombstones SET last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE feed_id = ? AND guid = ?");
   const touchBefore = new Date(Date.now() - TOMBSTONE_TOUCH_INTERVAL_MS).toISOString();
-  const insertMany = db.transaction((rows: typeof items) => {
+  const insertMany = db.transaction((rows: UpsertItemInput[]) => {
     let inserted = 0;
     for (const row of rows) {
       // Retention removed this article; the feed still lists it. Keep it gone instead of adding it again as new.
@@ -468,7 +470,31 @@ export function upsertItems(
     }
     return inserted;
   });
-  return insertMany(items);
+  return insertMany;
+}
+
+export function upsertItems(feedId: number, items: UpsertItemInput[]): number {
+  return createItemBatchUpserter(feedId)(items);
+}
+
+/** Upsert feed items in small transactions, yielding to the event loop between batches so HTTP requests stay responsive. */
+export async function upsertItemsBatched(
+  feedId: number,
+  items: UpsertItemInput[],
+  options: { batchSize?: number; signal?: AbortSignal } = {},
+): Promise<number> {
+  if (items.length === 0) return 0;
+  const batchSize = Math.max(1, options.batchSize ?? UPSERT_BATCH_SIZE);
+  const insertBatch = createItemBatchUpserter(feedId);
+  let inserted = 0;
+  for (let i = 0; i < items.length; i += batchSize) {
+    options.signal?.throwIfAborted();
+    inserted += insertBatch(items.slice(i, i + batchSize));
+    if (i + batchSize < items.length) {
+      await yieldTurn();
+    }
+  }
+  return inserted;
 }
 
 export function listItemsForUser(

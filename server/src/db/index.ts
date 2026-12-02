@@ -15,6 +15,17 @@ db.pragma("foreign_keys = ON");
 db.pragma("busy_timeout = 5000");
 db.pragma("temp_store = MEMORY");
 db.pragma("cache_size = -65536");
+db.pragma("journal_size_limit = 67108864");
+
+if (config.databasePath !== ":memory:") {
+  const walTimer = setInterval(() => {
+    if (!db.open) return;
+    try {
+      db.pragma("wal_checkpoint(PASSIVE)");
+    } catch { /* Best-effort periodic checkpoint; SQLite autocheckpoint remains active. */ }
+  }, 10 * 60_000);
+  walTimer.unref();
+}
 
 function ensureMigrationsTable(): void {
   db.exec(
