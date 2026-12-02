@@ -2,6 +2,18 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.48.1] - 2026-12-02
+
+### Fixed
+- **WebSub callback hardening:** Added dedicated rate limits to `GET` and `POST /websub/callback/:token`, validated `hub.challenge` against a strict character allowlist, and added explicit `text/plain; charset=utf-8` and `X-Content-Type-Options: nosniff` response headers.
+- **Feed media dimension parsing:** Rewrote `parseDimension` in `feedParser.ts` to trim and bound input before matching, eliminating polynomial regular expression backtracking on malformed dimension attributes.
+
+### Changed
+- Updated `fast-xml-parser` to `5.12.1` (resolving GHSA-7cfw-w2rf-f3jc) and the transitive development dependency `minimatch` from `11.0.5` to `11.0.10` (resolving GHSA-cf2h-pxjq-68xw / CVE-2026-140008).
+
+### Upgrade notes
+- No database migrations.
+
 ## [0.48.0] - 2026-12-01
 
 ### Added
