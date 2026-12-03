@@ -9,7 +9,8 @@ import { escapeHtml } from "../oauth/pages.js";
 import { enqueueNewItemNotifications, startPushOutbox } from "../pushOutbox.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { createPublicDispatcher } from "./ssrfGuard.js";
-import { parseFeedBody, detectFeedKind, formatFeedAuthor } from "./feedParser.js";
+import { detectFeedKind, formatFeedAuthor } from "./feedParser.js";
+import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { findFeedById, listSubscriberIds, updateFeedAfterPoll, upsertItemsBatched, type Feed } from "./repository.js";
 import { readPollSettings } from "./pollSettings.js";
 import { APP_VERSION } from "../version.js";
@@ -277,7 +278,7 @@ websubPublicRouter.post(
     }
 
     try {
-      const parsed = await parseFeedBody(bodyText);
+      const parsed = await parseFeedBodyAdaptive(bodyText);
       const current = findFeedById(feed.id);
       if (!current) {
         res.status(410).end();

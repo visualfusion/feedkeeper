@@ -7,7 +7,7 @@ import { isEmptyGallery } from "./galleryContent.js";
 type LeadSource = Pick<Item, "title" | "content_snippet" | "content_html" | "full_content_html">;
 type StoredLead = LeadSource & Pick<Item, "content_lead" | "lead_version">;
 
-const BACKFILL_BATCH = 50;
+const BACKFILL_BATCH = 15;
 const BACKFILL_PAUSE_MS = 100;
 const COMPUTED_LIMIT = 300;
 const computed = new Map<string, string>();

@@ -21,7 +21,8 @@ import { db } from "../db/index.js";
 import { configurePollHostCooldowns, PollQueue, type PollResult } from "./pollQueue.js";
 import { feedRequests, PollDeferredError, sourceHost } from "./requestGate.js";
 import { readPollSettings } from "./pollSettings.js";
-import { detectFeedKind, formatFeedAuthor, itemGuid, itemLink, parseFeedBody, resolveFeedIconUrls, type ParsedFeed } from "./feedParser.js";
+import { detectFeedKind, formatFeedAuthor, itemGuid, itemLink, resolveFeedIconUrls, type ParsedFeed } from "./feedParser.js";
+import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { renewDueWebSubSubscriptions, syncWebSubSubscription } from "./websub.js";
 import { decodeEntities } from "./text.js";
 
@@ -136,7 +137,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
     }
     throw error;
   }
-  const parsed = fetched.notModified ? null : await parseFeedBody(fetched.body);
+  const parsed = fetched.notModified ? null : await parseFeedBodyAdaptive(fetched.body, signal);
   signal.throwIfAborted();
   const current = findFeedById(feed.id);
   if (!current || current.url !== feed.url) throw new PollDeferredError(Date.now(), current ? sourceHost(current.url) : sourceHost(feed.url));
@@ -245,7 +246,7 @@ export function pollingMetrics() { return pollingQueue().metrics(); }
 /** Fetch and parse a feed without storing anything, to validate a URL before switching to it. */
 export async function probeFeed(url: string): Promise<{ title: string | null; itemCount: number }> {
   const fetched = await fetchFeed(url, { priority: "interactive" });
-  const parsed = await parseFeedBody(fetched.body);
+  const parsed = await parseFeedBodyAdaptive(fetched.body);
   return { title: parsed.title ?? null, itemCount: parsed.items.length };
 }
 

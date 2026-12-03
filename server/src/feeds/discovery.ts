@@ -2,7 +2,7 @@ import { fetchFeed } from "./fetcher.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { decodeEntities } from "./text.js";
 import { applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
-import { parseFeedBody } from "./feedParser.js";
+import { parseFeedBodyAdaptive } from "./extractorPool.js";
 
 export interface DiscoveredFeed {
   url: string;
@@ -46,7 +46,7 @@ async function parseFeedAt(url: string): Promise<{ feed: DiscoveredFeed | null; 
     const fetched = await fetchFeed(url, { priority: "interactive" });
     const finalUrl = fetched.finalUrl || url;
     try {
-      const parsed = await parseFeedBody(fetched.body);
+      const parsed = await parseFeedBodyAdaptive(fetched.body);
       if (parsed.title || parsed.description || parsed.items.length > 0) {
         return { feed: { url: finalUrl, title: parsed.title ?? null, type: parsed.mimeType }, html: null, finalUrl };
       }

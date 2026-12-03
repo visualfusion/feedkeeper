@@ -1,12 +1,20 @@
 import { Worker } from "node:worker_threads";
 import type { WorkerExtractionResult } from "./extractorParser.js";
+import type { LeadTaskItem, PreparedLead } from "./extractorWorker.js";
+import { parseFeedBody, type ParsedFeed } from "./feedParser.js";
 
-interface QueuedTask {
+export type { LeadTaskItem, PreparedLead } from "./extractorWorker.js";
+
+type TaskPayload =
+  | { type: "extract"; html: string; url: string }
+  | { type: "parseFeed"; body: string }
+  | { type: "prepareLeads"; items: LeadTaskItem[] };
+
+interface QueuedTask<T = unknown> {
   id: number;
-  html: string;
-  url: string;
+  payload: TaskPayload;
   signal?: AbortSignal;
-  resolve: (result: WorkerExtractionResult) => void;
+  resolve: (result: T) => void;
   reject: (error: Error) => void;
   abortListener?: () => void;
 }
@@ -131,15 +139,15 @@ class ExtractorWorkerPool {
     void slot.worker.terminate().catch(() => {});
   }
 
-  run(html: string, url: string, signal?: AbortSignal): Promise<WorkerExtractionResult> {
+  run<T>(payload: TaskPayload, signal?: AbortSignal): Promise<T> {
     if (this.stopped) return Promise.reject(new DOMException("Extractor pool stopped", "AbortError"));
     if (signal?.aborted) return Promise.reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
 
     return new Promise((resolve, reject) => {
-      const task: QueuedTask = { id: this.nextId++, html, url, signal, resolve, reject };
+      const task: QueuedTask<T> = { id: this.nextId++, payload, signal, resolve, reject };
       if (signal) {
         task.abortListener = () => {
-          const idx = this.queue.indexOf(task);
+          const idx = this.queue.indexOf(task as QueuedTask);
           if (idx !== -1) {
             this.queue.splice(idx, 1);
             reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
@@ -155,7 +163,7 @@ class ExtractorWorkerPool {
         };
         signal.addEventListener("abort", task.abortListener, { once: true });
       }
-      this.queue.push(task);
+      this.queue.push(task as QueuedTask);
       this.pump();
     });
   }
@@ -176,7 +184,7 @@ class ExtractorWorkerPool {
         task.reject(new DOMException("Worker parse deadline exceeded", "TimeoutError"));
         this.pump();
       }, PARSE_TIMEOUT_MS);
-      slot.worker.postMessage({ id: task.id, html: task.html, url: task.url });
+      slot.worker.postMessage({ id: task.id, ...task.payload });
     }
   }
 
@@ -201,7 +209,28 @@ let pool: ExtractorWorkerPool | undefined;
 
 export function parseArticleInWorker(html: string, url: string, signal?: AbortSignal): Promise<WorkerExtractionResult> {
   pool ??= new ExtractorWorkerPool();
-  return pool.run(html, url, signal);
+  return pool.run<WorkerExtractionResult>({ type: "extract", html, url }, signal);
+}
+
+const WORKER_FEED_PARSE_THRESHOLD_CHARS = 32_768;
+
+export function parseFeedInWorker(body: string, signal?: AbortSignal): Promise<ParsedFeed> {
+  pool ??= new ExtractorWorkerPool();
+  return pool.run<ParsedFeed>({ type: "parseFeed", body }, signal);
+}
+
+/** Offloads large feed payloads to the worker pool while avoiding worker-spawn overhead for tiny feeds. */
+export function parseFeedBodyAdaptive(body: string, signal?: AbortSignal): Promise<ParsedFeed> {
+  if (body.length < WORKER_FEED_PARSE_THRESHOLD_CHARS) {
+    return parseFeedBody(body);
+  }
+  return parseFeedInWorker(body, signal);
+}
+
+export function prepareLeadsInWorker(items: LeadTaskItem[], signal?: AbortSignal): Promise<PreparedLead[]> {
+  if (items.length === 0) return Promise.resolve([]);
+  pool ??= new ExtractorWorkerPool();
+  return pool.run<PreparedLead[]>({ type: "prepareLeads", items }, signal);
 }
 
 export async function stopExtractorPool(): Promise<void> {

@@ -3,6 +3,7 @@ import { config } from "../config.js";
 import { db } from "../db/index.js";
 import { articleText } from "./articleContent.js";
 import { LEAD_VERSION } from "./contentNoise.js";
+import { prepareLeadsInWorker, type PreparedLead } from "./extractorPool.js";
 import { isAvatarImageUrl } from "./feedParser.js";
 import { largerHeroImage } from "./heroImage.js";
 import { refreshGalleryClassification, refreshLead } from "./lead.js";
@@ -331,7 +332,7 @@ export function updateFeedAfterPoll(
 /** A tombstone records that its feed still lists the article; once a day is enough for its 90-day expiry. */
 const TOMBSTONE_TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-const UPSERT_BATCH_SIZE = 50;
+const UPSERT_BATCH_SIZE = 15;
 
 export interface UpsertItemInput {
   guid: string;
@@ -346,12 +347,18 @@ export interface UpsertItemInput {
   enclosureType?: string | null;
   enclosureDurationSeconds?: number | null;
   chaptersUrl?: string | null;
+  precomputedLead?: PreparedLead;
 }
 
 function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => number {
   const insert = db.prepare(
     `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (feed_id, guid) DO NOTHING`,
+  );
+  const insertWithLead = db.prepare(
+    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, content_lead, lead_version, is_empty_gallery)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (feed_id, guid) DO NOTHING`,
   );
   const update = db.prepare(
@@ -406,7 +413,7 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
       const existing = findByGuid.get(feedId, row.guid)
         ?? (row.publishedAt && row.title?.trim() ? findByTitleAndPublishedAt.get(feedId, row.publishedAt, row.title) : undefined);
       if (!existing) {
-        const values = [
+        const baseValues = [
           feedId,
           row.guid,
           row.title ?? null,
@@ -421,10 +428,17 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
           row.enclosureDurationSeconds ?? null,
           row.chaptersUrl ?? null,
         ] as const;
-        const result = insert.run(...values);
+        const result = row.precomputedLead
+          ? insertWithLead.run(
+              ...baseValues,
+              row.precomputedLead.contentLead,
+              row.precomputedLead.leadVersion,
+              Number(row.precomputedLead.isEmptyGallery),
+            )
+          : insert.run(...baseValues);
         if (result.changes > 0) {
           inserted++;
-          refreshLead(Number(result.lastInsertRowid));
+          if (!row.precomputedLead) refreshLead(Number(result.lastInsertRowid));
         }
       } else {
         const previous = existing;
@@ -486,10 +500,29 @@ export async function upsertItemsBatched(
   if (items.length === 0) return 0;
   const batchSize = Math.max(1, options.batchSize ?? UPSERT_BATCH_SIZE);
   const insertBatch = createItemBatchUpserter(feedId);
+  const hasGuid = db.prepare<[number, string], { id: number }>("SELECT id FROM items WHERE feed_id = ? AND guid = ?");
+  const hasTombstone = db.prepare<[number, string], { last_seen_at: string }>("SELECT last_seen_at FROM item_tombstones WHERE feed_id = ? AND guid = ?");
   let inserted = 0;
   for (let i = 0; i < items.length; i += batchSize) {
     options.signal?.throwIfAborted();
-    inserted += insertBatch(items.slice(i, i + batchSize));
+    const batch = items.slice(i, i + batchSize);
+    const pendingLeads = batch.filter((row) => !row.precomputedLead && !hasGuid.get(feedId, row.guid) && !hasTombstone.get(feedId, row.guid));
+    if (pendingLeads.length >= 5) {
+      const leads = await prepareLeadsInWorker(
+        pendingLeads.map((row) => ({
+          title: row.title,
+          link: row.link,
+          contentSnippet: row.contentSnippet,
+          contentHtml: row.contentHtml,
+        })),
+        options.signal,
+      );
+      options.signal?.throwIfAborted();
+      pendingLeads.forEach((row, idx) => {
+        row.precomputedLead = leads[idx];
+      });
+    }
+    inserted += insertBatch(batch);
     if (i + batchSize < items.length) {
       await yieldTurn();
     }

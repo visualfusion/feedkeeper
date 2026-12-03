@@ -136,3 +136,39 @@ test("worker pool recycles workers after reaching max tasks and continues parsin
     await stopExtractorPool();
   }
 });
+
+test("worker pool parses feeds and prepares leads off the main event loop", async () => {
+  const { parseFeedInWorker, prepareLeadsInWorker, stopExtractorPool } = await import("../src/feeds/extractorPool.js");
+  const { LEAD_VERSION } = await import("../src/feeds/contentNoise.js");
+  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>Worker Feed</title><link>https://example.com</link>
+      <item><title>First Item</title><guid>g-1</guid><link>https://example.com/1</link>
+      <description><![CDATA[<p>Hello from worker feed parser.</p>]]></description></item>
+    </channel></rss>`;
+  try {
+    const parsed = await parseFeedInWorker(rss);
+    assert.equal(parsed.title, "Worker Feed");
+    assert.equal(parsed.items.length, 1);
+    assert.equal(parsed.items[0]?.guid, "g-1");
+
+    const leads = await prepareLeadsInWorker([
+      {
+        title: "First Item",
+        link: "https://example.com/1",
+        contentHtml: "<p>Hello from worker feed parser.</p>",
+      },
+      {
+        title: "Gallery Item",
+        link: "https://example.com/gallery/1",
+        contentHtml: "<p>Weiterlesen</p>",
+      },
+    ]);
+    assert.equal(leads.length, 2);
+    assert.equal(leads[0]?.leadVersion, LEAD_VERSION);
+    assert.equal(leads[0]?.contentLead, "Hello from worker feed parser.");
+    assert.equal(leads[0]?.isEmptyGallery, false);
+    assert.equal(leads[1]?.isEmptyGallery, true);
+  } finally {
+    await stopExtractorPool();
+  }
+});
