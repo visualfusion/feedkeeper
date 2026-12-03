@@ -2,6 +2,15 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.48.3] - 2026-12-03
+
+### Changed
+- **Worker-offloaded feed parsing and lead computation:** Large feed payloads (`>= 32 KB`) and batch lead/gallery extraction for incoming articles (`>= 5` new items) now run in the worker pool instead of blocking the main HTTP event loop.
+- **Smaller upsert batches:** Reduced `UPSERT_BATCH_SIZE` and lead backfill batch size from `50` to `15` and store precomputed leads directly during `INSERT` to eliminate extra round-trips and keep API requests responsive during large imports.
+
+### Upgrade notes
+- No database migrations.
+
 ## [0.48.2] - 2026-12-02
 
 ### Changed
