@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.49.0] - 2026-12-04
+
+### Added
+- **`feedkeeper setup` command:** Create the first admin account from the terminal with `docker compose exec -it feedkeeper feedkeeper setup` or `npx feedkeeper setup`. The Docker image now ships a `feedkeeper` command for this, and the setup prompt shows a FeedKeeper banner.
+
+### Changed
+- The README quick start explains how to create the first admin from the terminal in Docker.
+
+### Upgrade notes
+- No database migrations.
+
 ## [0.48.3] - 2026-12-03
 
 ### Changed
