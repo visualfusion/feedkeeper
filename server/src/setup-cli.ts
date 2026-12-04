@@ -66,7 +66,24 @@ function readLine(question: string, opts: { mask?: boolean } = {}): Promise<stri
   });
 }
 
+const BANNER = [
+  "  _____             _ _  __",
+  " |  ___|__  ___  __| | |/ /___  ___ _ __   ___ _ __",
+  " | |_ / _ \\/ _ \\/ _` | ' // _ \\/ _ \\ '_ \\ / _ \\ '__|",
+  " |  _|  __/  __/ (_| | . \\  __/  __/ |_) |  __/ |",
+  " |_|  \\___|\\___|\\__,_|_|\\_\\___|\\___| .__/ \\___|_|",
+  "                                   |_|",
+];
+
+/** Prints the wordmark in the terminal's accent colour; plain text when output is piped or NO_COLOR is set. */
+function printBanner(): void {
+  const color = stdout.isTTY === true && !process.env.NO_COLOR;
+  const text = BANNER.join("\n");
+  stdout.write(`${color ? `\u001b[38;5;173m${text}\u001b[0m` : text}\n  Self-hosted RSS reader and MCP server\n\n`);
+}
+
 async function main(): Promise<void> {
+  printBanner();
   runMigrations();
 
   if (hasAnyUser()) {
@@ -74,7 +91,7 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  console.log("FeedKeeper setup — create the first admin account.\n");
+  console.log("Create the first admin account.\n");
   const email = await readLine("Admin email: ");
   const displayName = await readLine("Display name: ");
 

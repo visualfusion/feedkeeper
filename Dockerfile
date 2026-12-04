@@ -61,6 +61,9 @@ COPY --from=builder --chown=node:node /app/server/dist ./server/dist
 COPY --from=builder --chown=node:node /app/web/dist ./web/dist
 COPY --chown=node:node LICENSE THIRD-PARTY-LICENSES.md ./
 
+# Short command for `docker compose exec -it feedkeeper feedkeeper setup`
+RUN printf '#!/bin/sh\nexec node /app/server/dist/feedkeeper.js "$@"\n' > /usr/local/bin/feedkeeper && chmod 755 /usr/local/bin/feedkeeper
+
 USER node
 
 EXPOSE 3000

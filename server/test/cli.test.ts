@@ -159,3 +159,13 @@ test("doctor command accepts --data-dir and --public-url without writing anythin
   assert.equal(parsed.dataDir, "/srv/fk");
   assert.equal(parsed.publicUrl, "https://feeds.example.org");
 });
+
+test("setup command is recognised and persists the environment like a start", () => {
+  const parsed = options(["setup", "--data-dir", "/srv/fk"]);
+  assert.equal(parsed.action, "setup");
+  assert.equal(parsed.dataDir, "/srv/fk");
+  const dataDir = join(scratch, "setup-data");
+  const env: NodeJS.ProcessEnv = {};
+  prepareEnvironment({ ...parsed, dataDir }, env);
+  assert.ok(existsSync(join(dataDir, "session-secret")));
+});

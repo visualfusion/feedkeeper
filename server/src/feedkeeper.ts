@@ -25,6 +25,11 @@ async function main(): Promise<void> {
 
   const prepared = prepareEnvironment(options, process.env);
 
+  if (options.action === "setup") {
+    await import("./setup-cli.js");
+    return;
+  }
+
   if (options.action === "backup" || options.action === "restore") {
     process.argv.splice(2, process.argv.length, ...options.forwarded);
     await import("./backup-cli.js");
