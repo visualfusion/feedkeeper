@@ -157,6 +157,17 @@ export function isBlueskyFeedUrl(rawUrl: string | URL): boolean {
   return parseBlueskyTarget(rawUrl) !== null;
 }
 
+export function isBlueskyPostUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const url = new URL(rawUrl);
+    const host = url.hostname.toLowerCase().replace(/^(www|m)\./, "");
+    return host === "bsky.app" && /^\/profile\/[^/]+\/post\/[^/]+\/?$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** Converts an AT URI (`at://did/app.bsky.feed.post/rkey`) to a canonical `bsky.app` post URL. */
 export function atUriToPostUrl(uri: string | undefined, handleOrDid: string | undefined): string | undefined {
   if (!uri) return undefined;
@@ -419,7 +430,6 @@ export function parseBlueskyFeedPayload(meta: BskyFeedMeta, feedEntries: BskyFee
   });
 
   const icons = meta.avatar ? [meta.avatar] : [];
-  const artworkUrl = meta.avatar ?? meta.banner;
 
   return {
     mimeType: "application/rss+xml",
@@ -427,8 +437,7 @@ export function parseBlueskyFeedPayload(meta: BskyFeedMeta, feedEntries: BskyFee
     description: meta.description,
     link: meta.link,
     icons,
-    logos: artworkUrl ? [artworkUrl] : [],
-    artworkUrl,
+    logos: meta.banner ? [meta.banner] : [],
     items,
   };
 }

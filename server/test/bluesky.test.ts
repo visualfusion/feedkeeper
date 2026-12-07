@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   atUriToPostUrl,
   isBlueskyFeedUrl,
+  isBlueskyPostUrl,
   parseBlueskyFeedPayload,
   parseBlueskyTarget,
   renderBlueskyTextHtml,
@@ -32,6 +33,8 @@ test("parseBlueskyTarget recognizes profiles, RSS aliases, custom feeds, and lis
     rkey: "3k999",
   });
   assert.equal(parseBlueskyTarget("https://bsky.app/profile/visualfusion.de/post/3n3yirzbrjk2o"), null);
+  assert.equal(isBlueskyPostUrl("https://bsky.app/profile/visualfusion.de/post/3n3yirzbrjk2o"), true);
+  assert.equal(isBlueskyPostUrl("https://bsky.app/profile/visualfusion.de"), false);
   assert.equal(isBlueskyFeedUrl("https://example.org/profile/visualfusion.de"), false);
   assert.equal(
     atUriToPostUrl("at://did:plc:abc/app.bsky.feed.post/3n3yirzbrjk2o", "visualfusion.de"),
@@ -148,6 +151,7 @@ test("parseBlueskyFeedPayload renders images, link cards, quotes, videos, repost
   );
 
   assert.equal(parsed.title, "visualfusion (@visualfusion.de)");
+  assert.equal(parsed.artworkUrl, undefined);
   assert.deepEqual(parsed.icons, ["https://cdn.bsky.app/img/avatar/plain/did:plc:author/avatar"]);
   // Thread parts 1 & 2 merged into 1 article -> 3 items total
   assert.equal(parsed.items.length, 3);

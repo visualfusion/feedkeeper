@@ -83,8 +83,8 @@ function scheduleIconMaintenance(feed: Feed, parsed: ParsedFeed | null): void {
         await refreshYouTubeShowMetadata(feed.id, siteUrl, signal).catch(() => {});
       }
       if (iconDue) {
-        const htmlUrls = siteUrl ? await discoverIconUrls(siteUrl, signal) : [];
         const feedUrls = parsed ? resolveFeedIconUrls(parsed, siteUrl || feed.url) : { icons: [], logos: [] };
+        const htmlUrls = isBluesky && feedUrls.icons.length > 0 ? [] : (siteUrl ? await discoverIconUrls(siteUrl, signal) : []);
         signal.throwIfAborted();
         const orderedIcons = isBluesky ? [...feedUrls.icons, ...htmlUrls] : [...htmlUrls, ...feedUrls.icons];
         await refreshFeedIcon(feed.id, siteUrl, orderedIcons, signal, feedUrls.logos);
@@ -210,12 +210,21 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
       } : {}),
       error: null,
     });
+    if (isBlueskyFeedUrl(effectiveFeed.url) && effectiveFeed.artwork_url) {
+      db.prepare("UPDATE feeds SET artwork_url = NULL WHERE id = ?").run(feed.id);
+    }
     if (count > 0 && feed.last_success_at) enqueueNewItemNotifications(feed.id, count);
     db.prepare("DELETE FROM feed_poll_jobs WHERE feed_id = ?").run(feed.id);
     return { count, effectiveFeed };
   })();
   // Push is committed above and dispatched independently of the feed deadline.
   startPushOutbox();
+  if (bskyTarget && parsed?.icons[0] && newItems.effectiveFeed.icon_url !== parsed.icons[0]) {
+    try {
+      updateFeedIcon(feed.id, newItems.effectiveFeed.icon_url);
+      await refreshFeedIcon(feed.id, parsed.link || newItems.effectiveFeed.site_url, parsed.icons, AbortSignal.timeout(4000), parsed.logos);
+    } catch { /* Fall back to background icon maintenance if the avatar CDN is slow. */ }
+  }
   // Icon upkeep is best effort. It runs after this result is returned: the poll slot is free again, and a new subscription that is
   // waiting for the first fetch is answered as soon as the feed is stored, not after the publisher's home page and icons.
   scheduleIconMaintenance(newItems.effectiveFeed, parsed);
