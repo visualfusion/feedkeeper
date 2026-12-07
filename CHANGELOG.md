@@ -2,6 +2,15 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.51.3] - 2026-12-07
+
+### Fixed
+- **Eliminate item table scans (`0055_items_query_indexes.sql`):** Rewrote `listItemsForUser` and non-FTS `searchItemsForUser` to scope by user subscriptions, bookmarks, and notes via covering indexes (`idx_items_feed_eff_pub_v2`, `idx_items_feed_created`) instead of scanning all items across all accounts, and added `idx_items_fulltext_pending` for `scheduleFullTexts`.
+- **Stop Bluesky/Mastodon full-text re-queue loops:** Persist `extraction_status = 'feed_only'` on insert and when `cachedFullText` serves social posts so pending items do not re-enter `full_text_jobs` every 15 seconds.
+
+### Changed
+- **Offload reader HTML cleaning and full-text post-processing to workers:** Added `warmReaderHtml` (`ExtractorWorkerPool`) for uncached API item batches, raised `readerCache` capacity with a 32 MiB memory cap and 512 KB passthrough guard, and moved extracted plain-text length and lead/gallery calculation into the extraction worker.
+
 ## [0.51.2] - 2026-12-07
 
 ### Fixed
