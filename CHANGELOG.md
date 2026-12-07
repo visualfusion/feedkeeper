@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.50.1] - 2026-12-07
+
+### Fixed
+- **DOMPurify security updates:** Updated `dompurify` from `3.4.17` to `3.5.1` to address two `SAFE_FOR_TEMPLATES` template-reassembly bypass advisories.
+
+### Changed
+- Updated development dependencies `@types/react` (`19.3.3`), `vite` (`8.4.1`), and `globals` (`17.15.0`).
+
+### Upgrade notes
+- No database migrations.
+
 ## [0.50.0] - 2026-12-07
 
 ### Added
