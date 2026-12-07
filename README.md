@@ -19,7 +19,7 @@
 
 <br />
 
-FeedKeeper is an RSS, Atom, and JSON Feed reader for news, blogs, podcasts, and YouTube channels. It runs on your own server or Raspberry Pi, stores everything in SQLite, and needs no cloud account.
+FeedKeeper is an RSS, Atom, and JSON Feed reader for news, blogs, Bluesky, podcasts, and YouTube channels. It runs on your own server or Raspberry Pi, stores everything in SQLite, and needs no cloud account.
 
 Alongside the web reader, FeedKeeper includes an authenticated **[Model Context Protocol (MCP)](https://modelcontextprotocol.io)** endpoint so MCP clients can read, search, bookmark, and organize your feeds over a remote connection while your subscriptions stay in your database.
 
@@ -97,6 +97,7 @@ If you use an AI coding assistant on your server or local machine, you can paste
 
 - **Podcasts and persistent audio player.** Detects audio feeds (with manual kind override), shows podcast headers with cover artwork and descriptions, and supports episode artwork (`<itunes:image>`), `<enclosure>`, `itunes:duration`, JSON Feed `attachments`, and `podcast:chapters` (MP3, M4A, FLAC, OGG). A persistent mini-player across the web app offers playback speed controls, clickable chapter markers, and cross-device playback position sync (resetting when an episode finishes).
 - **YouTube channels and video feeds.** Subscribe to YouTube channels from their channel URL without a Google account, browse videos in a 16:9 grid, read `<media:description>` notes, watch inline via `youtube-nocookie.com` or HTML5 video enclosures, and filter with `has:audio` and `has:video`.
+- **Bluesky profiles, custom feeds, and lists.** Subscribe to any Bluesky profile (`bsky.app/profile/<handle>` or `/rss`), custom feed, or list without an account or API key. FeedKeeper uses Bluesky's public ATProto API to show profile avatars as feed icons, clickable links, `@mentions`, and `#hashtags`, images with alt text, link preview cards, quote posts, HLS videos, and merged self-threads, with automatic headline derivation for titleless posts.
 - **Feed discovery.** Paste a direct feed link or a website address (like `example.com/blog`); FeedKeeper finds RSS, Atom, and JSON Feeds (including YouTube channels, Bluesky, Mastodon, GitHub, Codeberg, Substack, Reddit, and Medium), including ones listed on a site's feed overview page, and checks each one before subscribing.
 - **Categories and feed ordering.** Group subscriptions into categories, search and filter the feed list, rename categories in place, and reorder feeds by dragging.
 - **Guided onboarding and starter packs.** Start with curated feed lists by interest (News, Technology, Apple, Development, Science, Design, Gaming, Business, Sport, Culture), each feed with a short description, or use single-website discovery or OPML import. The lists are served to native apps via `GET /api/v1/feed-lists`.
