@@ -2,6 +2,15 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.51.0] - 2026-12-07
+
+### Added
+- **Native Mastodon & Fediverse API adapter:** Automatically resolves Mastodon profile feeds (`/@user.rss` or `/@user`) and hashtag feeds (`/tags/<tag>.rss` or `/tags/<tag>`) via the public `/api/v1` REST API (with RSS/Atom fallback on unsupported instances):
+  - **Profile avatars as feed icons:** Uses the account avatar (`account.avatar`) as the primary feed icon (and syncs it synchronously when missing) instead of falling back to the instance favicon or assigning the avatar as article `artworkUrl`.
+  - **Self-threads & rich post types:** Merges self-reply threads chronologically in the reader, formats polls with results, preserves content warnings (`spoiler_text`), renders link preview cards (`card`), quotes (`quote`), and boosts (`reblog`).
+  - **Media & native MP4 enclosures:** Extracts videos and `gifv` clips as `video/mp4` enclosures with `preview_url` thumbnails and duration, audio clips with artwork, and attached images with alt text.
+  - **Clean reader presentation:** Marks Mastodon status URLs (`feed_only`) so clients display the full post directly without attempting SPA full-text scraping or showing unavailable-article banners, and guards RSS/Atom fallback feeds against Mastodon `/accounts/avatars/` images being treated as hero artwork.
+
 ## [0.50.3] - 2026-12-07
 
 ### Fixed
