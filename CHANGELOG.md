@@ -2,6 +2,15 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.51.1] - 2026-12-07
+
+### Changed
+- **Explicit X & Reddit feed rejection and platform notes:**
+  - Removed the discontinued `.rss` URL rewrite for `reddit.com` from `platformFeedCandidates` and excluded `reddit.com`, `x.com`, and `twitter.com` from Fediverse discovery.
+  - Reject direct subscription and feed-URL updates to `x.com` / `twitter.com` (`x_feeds_unsupported`) and `reddit.com` (`reddit_feeds_unsupported`) before creating empty feeds, with localized explanations in the web reader (`en`, `de`, `ja`, `ru`).
+  - Updated `feedErrorMessage` to show the Reddit discontinuation/blocking notice on HTTP `403`, `404`, `410`, and `429` for existing `reddit.com` subscriptions.
+  - Updated `README.md` to document why X and Reddit are not supported directly due to provider restrictions while noting external RSS bridge compatibility.
+
 ## [0.51.0] - 2026-12-07
 
 ### Added
