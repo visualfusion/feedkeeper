@@ -2,6 +2,13 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.50.3] - 2026-12-07
+
+### Fixed
+- **Bluesky media & avatar CDN bypass:** Resolve `cdn.bsky.app` avatar and post images to ATProto `getBlob` URLs (`bsky.social/xrpc/com.atproto.sync.getBlob`) so server-side icon, image proxy, and offline archive fetches do not hit datacenter `403` blocks, and ensure image URLs match between article body and hero deduplication.
+- **Bluesky MP4 videos & web video detection:** Serve Bluesky video enclosures directly as `video/mp4` via ATProto `getBlob` (with `.m3u8` fallback), recognize `.m3u8`/`application/x-mpegurl` enclosures as video across the web app (`NewspaperGrid`, `ItemsPage`, `MediaPlayer`, `ArticleReaderModal`), and include `icon_hash` cache-busting on web feed icons.
+- **Bluesky icon refresh & stale image replacement:** Trigger synchronous Bluesky avatar sync whenever `feed_icons` has no stored icon, and replace legacy `cdn.bsky.app` item hero URLs on poll.
+
 ## [0.50.2] - 2026-12-07
 
 ### Fixed
