@@ -2,6 +2,18 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.50.0] - 2026-12-07
+
+### Added
+- **Native Bluesky feed adapter:** Profiles (`bsky.app/profile/<handle>` and `/rss`), custom feeds (`/profile/<handle>/feed/<rkey>`), and lists (`/profile/<handle>/lists/<rkey>`) now fetch structured posts via Bluesky's public ATProto AppView API (`public.api.bsky.app`), including profile avatars as feed icons, UTF-8 byte-offset facets (links, `@mentions`, `#hashtags`), images with alt text, external link preview cards, quote posts, HLS videos, repost labels, and chronological self-thread merging.
+- **Automatic headline fallback:** Feed items without a `<title>` (such as Bluesky, Mastodon, and microblog feeds) now derive a clean headline from the first line or sentence of their text across RSS, Atom, and JSON Feeds.
+
+### Changed
+- **HLS video enclosure detection:** `detectFeedKind` now recognizes `application/x-mpegurl`, `application/vnd.apple.mpegurl`, and `.m3u8` enclosures as video rather than audio.
+
+### Upgrade notes
+- No database migrations.
+
 ## [0.49.0] - 2026-12-04
 
 ### Added
