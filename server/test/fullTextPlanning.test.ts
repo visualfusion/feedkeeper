@@ -171,5 +171,21 @@ test("durable full texts share triggers, retry without occupying workers and res
     const scheduledFeeds = db.prepare("SELECT i.feed_id, COUNT(*) n FROM full_text_jobs j JOIN items i ON i.id=j.item_id GROUP BY i.feed_id").all() as { feed_id: number; n: number }[];
     assert.equal(scheduledFeeds.find(r => r.feed_id === firehose)?.n, 10);
     assert.equal(scheduledFeeds.find(r => r.feed_id === normal)?.n, 1);
+
+    // Pending social posts are promoted to feed_only on first cachedFullText check so they do not re-enter the queue.
+    const socialFeed = repo.createFeed(base + "/social", 15).id;
+    repo.subscribe(user, socialFeed);
+    const socialId = Number(
+      db.prepare("INSERT INTO items(feed_id,guid,title,link,content_html,extraction_status) VALUES (?,?,?,?,?,'pending')")
+        .run(socialFeed, "bsky-pending", "Bluesky", "https://bsky.app/profile/alice.bsky.social/post/xyz", "<p>Post</p>")
+        .lastInsertRowid,
+    );
+    const { cachedFullText } = await import("../src/feeds/fullText.js");
+    const socialResult = cachedFullText(user, socialId);
+    assert.equal(socialResult?.ok, true);
+    assert.equal((db.prepare("SELECT extraction_status FROM items WHERE id = ?").get(socialId) as { extraction_status: string }).extraction_status, "feed_only");
+    db.prepare("DELETE FROM full_text_jobs").run();
+    db.prepare("UPDATE items SET extraction_status = 'feed_only' WHERE id <> ?").run(socialId);
+    assert.equal(queue.scheduleFullTexts(), 0);
   } finally { await queue.stopFullTextScheduler(); alternate.closeAllConnections(); await new Promise<void>(done => alternate.close(() => done())); source.closeAllConnections(); await new Promise<void>(done => source.close(() => done())); }
 });

@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { FULL_TEXT_STATUS } from "../items.js";
 import { findArchivedImage, fetchItemImage, withArchivedImages, withProxiedImages } from "../../feeds/archive.js";
+import { warmReaderHtml } from "../../feeds/articleContent.js";
 import { ImageCacheBusyError } from "../../feeds/imageCache.js";
 import { discoverFeeds } from "../../feeds/discovery.js";
 import { loadFullText } from "../../feeds/fullText.js";
@@ -413,7 +414,7 @@ const searchQuery = z.object({
   sort: z.enum(["relevance", "date"]).default("relevance"),
 });
 
-resourcesRouter.get("/search", requireCapability("search.fts"), (req, res) => {
+resourcesRouter.get("/search", requireCapability("search.fts"), async (req, res) => {
   const parsed = searchQuery.safeParse(req.query);
   if (!parsed.success) return invalid(res, parsed.error.flatten());
   const query = parsed.data;
@@ -434,15 +435,17 @@ resourcesRouter.get("/search", requireCapability("search.fts"), (req, res) => {
   const progress = readingPositions(req.user!.id, rows.map((row) => row.id));
   const mediaProgress = mediaPositions(req.user!.id, rows.map((row) => row.id));
   const hasNotes = itemsWithNotes(req.user!.id, rows.map((row) => row.id));
+  const prepared = prepare(rows, req, query.images, withContent);
+  if (withContent) await warmReaderHtml(prepared);
 
   res.json({
     query: query.q,
     total,
-    items: prepare(rows, req, query.images, withContent).map((row) => serializeItem(row, progress, withContent, hasNotes.has(row.id), mediaProgress)),
+    items: prepared.map((row) => serializeItem(row, progress, withContent, hasNotes.has(row.id), mediaProgress)),
   });
 });
 
-resourcesRouter.get("/items", (req, res) => {
+resourcesRouter.get("/items", async (req, res) => {
   const parsed = itemsQuery.safeParse(req.query);
   if (!parsed.success) return invalid(res, parsed.error.flatten());
   const query = parsed.data;
@@ -471,15 +474,17 @@ resourcesRouter.get("/items", (req, res) => {
   const progress = readingPositions(req.user!.id, page.map((row) => row.id));
   const mediaProgress = mediaPositions(req.user!.id, page.map((row) => row.id));
   const hasNotes = itemsWithNotes(req.user!.id, page.map((row) => row.id));
+  const prepared = prepare(page, req, query.images, withContent);
+  if (withContent) await warmReaderHtml(prepared);
   res.json({
-    items: prepare(page, req, query.images, withContent).map((row) => serializeItem(row, progress, withContent, hasNotes.has(row.id), mediaProgress)),
+    items: prepared.map((row) => serializeItem(row, progress, withContent, hasNotes.has(row.id), mediaProgress)),
     newestCursor: page[0] ? encodeCursor(page[0]) : null,
     nextCursor: hasMore && page.length ? encodeCursor(page[page.length - 1]) : null,
   });
 });
 
 // Several articles with all their content in one request, for storing offline copies.
-resourcesRouter.get("/items/bundle", (req, res) => {
+resourcesRouter.get("/items/bundle", async (req, res) => {
   const parsed = z.object({ ids: z.string().regex(/^\d+(,\d+){0,49}$/), images: z.enum(["original", "proxy"]).default("proxy") }).safeParse(req.query);
   if (!parsed.success) return invalid(res, "ids: up to 50 comma separated article ids");
   const ids = [...new Set(parsed.data.ids.split(",").map(Number))];
@@ -488,7 +493,9 @@ resourcesRouter.get("/items/bundle", (req, res) => {
   const progress = readingPositions(req.user!.id, rows.map((row) => row.id));
   const mediaProgress = mediaPositions(req.user!.id, rows.map((row) => row.id));
   const hasNotes = itemsWithNotes(req.user!.id, rows.map((row) => row.id));
-  res.json({ items: prepare(rows, req, parsed.data.images, true).map((row) => serializeItem(row, progress, true, hasNotes.has(row.id), mediaProgress)) });
+  const prepared = prepare(rows, req, parsed.data.images, true);
+  await warmReaderHtml(prepared);
+  res.json({ items: prepared.map((row) => serializeItem(row, progress, true, hasNotes.has(row.id), mediaProgress)) });
 });
 
 // Explicit extraction side effect; read-only devices continue to consume the shared cache.
@@ -504,7 +511,7 @@ resourcesRouter.post("/items/prepare", requireCapability("fulltext"), async (req
   }
 });
 
-resourcesRouter.get("/items/:id", (req, res) => {
+resourcesRouter.get("/items/:id", async (req, res) => {
   const parsed = z.object({ images: z.enum(["original", "proxy"]).default("original") }).safeParse(req.query);
   const row = parsed.success ? findItemForUser(req.user!.id, Number(req.params.id)) : undefined;
   if (!parsed.success) return invalid(res);
@@ -512,7 +519,9 @@ resourcesRouter.get("/items/:id", (req, res) => {
   const progress = readingPositions(req.user!.id, [row.id]);
   const mediaProgress = mediaPositions(req.user!.id, [row.id]);
   const hasNotes = itemsWithNotes(req.user!.id, [row.id]);
-  res.json(serializeItem(prepare([row], req, parsed.data.images)[0], progress, true, hasNotes.has(row.id), mediaProgress));
+  const [prepared] = prepare([row], req, parsed.data.images);
+  await warmReaderHtml([prepared]);
+  res.json(serializeItem(prepared, progress, true, hasNotes.has(row.id), mediaProgress));
 });
 
 resourcesRouter.get("/items/:id/chapters", async (req, res) => {
@@ -551,7 +560,9 @@ resourcesRouter.post("/items/:id/full-text", requireCapability("fulltext"), asyn
   const row = findItemForUser(req.user!.id, id)!;
   const mediaProgress = mediaPositions(req.user!.id, [id]);
   const hasNotes = itemsWithNotes(req.user!.id, [id]);
-  res.json(serializeItem(prepare([row], req, req.query.images === "proxy" ? "proxy" : "original")[0], readingPositions(req.user!.id, [id]), true, hasNotes.has(id), mediaProgress));
+  const [prepared] = prepare([row], req, req.query.images === "proxy" ? "proxy" : "original");
+  await warmReaderHtml([prepared]);
+  res.json(serializeItem(prepared, readingPositions(req.user!.id, [id]), true, hasNotes.has(id), mediaProgress));
 });
 
 const readAllSchema = z.object({ subscriptionId: z.number().int().positive().optional(), folderId: z.number().int().positive().optional() });

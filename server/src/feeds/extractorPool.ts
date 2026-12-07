@@ -1,14 +1,15 @@
 import { Worker } from "node:worker_threads";
 import type { WorkerExtractionResult } from "./extractorParser.js";
-import type { LeadTaskItem, PreparedLead } from "./extractorWorker.js";
+import type { LeadTaskItem, PreparedLead, ReaderHtmlTaskItem } from "./extractorWorker.js";
 import { parseFeedBody, type ParsedFeed } from "./feedParser.js";
 
-export type { LeadTaskItem, PreparedLead } from "./extractorWorker.js";
+export type { LeadTaskItem, PreparedLead, ReaderHtmlTaskItem } from "./extractorWorker.js";
 
 type TaskPayload =
-  | { type: "extract"; html: string; url: string }
+  | { type: "extract"; html: string; url: string; itemTitle?: string | null; contentSnippet?: string | null }
   | { type: "parseFeed"; body: string }
-  | { type: "prepareLeads"; items: LeadTaskItem[] };
+  | { type: "prepareLeads"; items: LeadTaskItem[] }
+  | { type: "cleanReaderHtml"; items: ReaderHtmlTaskItem[] };
 
 interface QueuedTask<T = unknown> {
   id: number;
@@ -29,7 +30,7 @@ interface WorkerSlot {
 
 interface WorkerResponse {
   id: number;
-  result?: WorkerExtractionResult;
+  result?: unknown;
   error?: string;
 }
 
@@ -207,9 +208,17 @@ class ExtractorWorkerPool {
 
 let pool: ExtractorWorkerPool | undefined;
 
-export function parseArticleInWorker(html: string, url: string, signal?: AbortSignal): Promise<WorkerExtractionResult> {
+export function parseArticleInWorker(
+  html: string,
+  url: string,
+  signal?: AbortSignal,
+  meta?: { title?: string | null; contentSnippet?: string | null },
+): Promise<WorkerExtractionResult> {
   pool ??= new ExtractorWorkerPool();
-  return pool.run<WorkerExtractionResult>({ type: "extract", html, url }, signal);
+  return pool.run<WorkerExtractionResult>(
+    { type: "extract", html, url, itemTitle: meta?.title, contentSnippet: meta?.contentSnippet },
+    signal,
+  );
 }
 
 const WORKER_FEED_PARSE_THRESHOLD_CHARS = 32_768;
@@ -231,6 +240,12 @@ export function prepareLeadsInWorker(items: LeadTaskItem[], signal?: AbortSignal
   if (items.length === 0) return Promise.resolve([]);
   pool ??= new ExtractorWorkerPool();
   return pool.run<PreparedLead[]>({ type: "prepareLeads", items }, signal);
+}
+
+export function cleanReaderHtmlInWorker(items: ReaderHtmlTaskItem[], signal?: AbortSignal): Promise<string[]> {
+  if (items.length === 0) return Promise.resolve([]);
+  pool ??= new ExtractorWorkerPool();
+  return pool.run<string[]>({ type: "cleanReaderHtml", items }, signal);
 }
 
 export async function stopExtractorPool(): Promise<void> {

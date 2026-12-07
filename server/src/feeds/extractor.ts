@@ -91,14 +91,25 @@ export async function extractArticleFromUrl(rawUrl: string, fetchImpl: ArticleFe
 }
 
 /** Like extractArticleFromUrl, but reports whether the site answered with a consent wall. */
-export async function extractArticle(rawUrl: string, fetchImpl: ArticleFetch = defaultFetch, priority = 5, authorized: () => boolean = () => true): Promise<ExtractionResult> {
+export async function extractArticle(
+  rawUrl: string,
+  fetchImpl: ArticleFetch = defaultFetch,
+  priority = 5,
+  authorized: () => boolean = () => true,
+  meta?: { title?: string | null; contentSnippet?: string | null },
+): Promise<ExtractionResult> {
   return articleWorkPool().run(sourceHost(rawUrl), signal => {
     if (!authorized()) throw new ArticleAccessDeniedError();
-    return extractArticleContent(rawUrl, fetchImpl, signal);
+    return extractArticleContent(rawUrl, fetchImpl, signal, meta);
   }, priority);
 }
 
-async function extractArticleContent(rawUrl: string, fetchImpl: ArticleFetch, signal: AbortSignal): Promise<ExtractionResult> {
+async function extractArticleContent(
+  rawUrl: string,
+  fetchImpl: ArticleFetch,
+  signal: AbortSignal,
+  meta?: { title?: string | null; contentSnippet?: string | null },
+): Promise<ExtractionResult> {
   signal.throwIfAborted();
   const dispatcher = createPublicDispatcher();
 
@@ -110,7 +121,7 @@ async function extractArticleContent(rawUrl: string, fetchImpl: ArticleFetch, si
     const fetched = await fetchArticleHtml(rawUrl, combinedSignal, dispatcher, fetchImpl, signal);
     if (!fetched) return { status: "failed" };
 
-    return await parseArticleInWorker(fetched.html, fetched.url, combinedSignal);
+    return await parseArticleInWorker(fetched.html, fetched.url, combinedSignal, meta);
   } catch (error) {
     if (error instanceof ArticleHostBusyError) return { status: "throttled", host: error.host, retryAt: error.retryAt, deferred: true };
     if (error instanceof SsrfBlockedError) throw error;

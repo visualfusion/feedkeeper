@@ -101,5 +101,56 @@ test("item state changes require a feed subscription", async () => {
   controller.abort();
   await assert.rejects(() => upsertItemsBatched(batchFeedId, [{ guid: "aborted", title: "Aborted" }], { signal: controller.signal }));
 
+  // Social posts receive extraction_status = 'feed_only' on insert so they never enter the full-text queue.
+  assert.equal(upsertItems(feedId, [
+    { guid: "bsky-1", link: "https://bsky.app/profile/alice.bsky.social/post/abc", title: "Bluesky" },
+    { guid: "masto-1", link: "https://mastodon.social/@alice/123456", title: "Mastodon" },
+  ]), 2);
+  assert.equal(
+    (db.prepare("SELECT extraction_status FROM items WHERE feed_id = ? AND guid = 'bsky-1'").get(feedId) as { extraction_status: string }).extraction_status,
+    "feed_only",
+  );
+  assert.equal(
+    (db.prepare("SELECT extraction_status FROM items WHERE feed_id = ? AND guid = 'masto-1'").get(feedId) as { extraction_status: string }).extraction_status,
+    "feed_only",
+  );
+
+  // listItemsForUser avoids full-table SCAN i and preserves all filter combinations.
+  const userId = Number(db.prepare("INSERT INTO users (email, display_name, password_hash) VALUES (?, ?, ?)").run("repo-test@example.test", "Repo Test", "hash").lastInsertRowid);
+  const folderId = Number(db.prepare("INSERT INTO folders (user_id, name) VALUES (?, ?)").run(userId, "Tech").lastInsertRowid);
+  db.prepare("INSERT INTO subscriptions (user_id, feed_id, folder_id) VALUES (?, ?, ?)").run(userId, feedId, folderId);
+  db.prepare("INSERT INTO user_muted_keywords (user_id, keyword) VALUES (?, ?)").run(userId, "Renamed");
+  const visible = (await import("../src/feeds/repository.js")).listItemsForUser(userId, { sortByAdded: true, limit: 20 });
+  assert.ok(visible.length > 0);
+  assert.ok(visible.every((row) => !row.title?.includes("Renamed")));
+
+  const otherFeedId = Number(db.prepare("INSERT INTO feeds (url) VALUES (?)").run("https://example.test/unsub.xml").lastInsertRowid);
+  const savedUnsubId = Number(db.prepare("INSERT INTO items (feed_id, guid, title, content_snippet) VALUES (?, ?, ?, ?)").run(otherFeedId, "unsub-saved", "Renamed but saved", "Saved").lastInsertRowid);
+  db.prepare("INSERT INTO item_bookmarks (user_id, item_id) VALUES (?, ?)").run(userId, savedUnsubId);
+  const bookmarked = (await import("../src/feeds/repository.js")).listItemsForUser(userId, { bookmarkedOnly: true, limit: 20 });
+  assert.equal(bookmarked.length, 1);
+  assert.equal(bookmarked[0]?.id, savedUnsubId);
+
+  const unreadInFolder = (await import("../src/feeds/repository.js")).listItemsForUser(userId, { folderId, unreadOnly: true, limit: 20 });
+  assert.ok(unreadInFolder.some((row) => row.guid === "bsky-1"));
+
+  for (const sql of [
+    `WITH accessible AS (
+       SELECT i.id, i.created_at FROM subscriptions s JOIN items i ON i.feed_id = s.feed_id WHERE s.user_id = ?
+       UNION SELECT i.id, i.created_at FROM item_bookmarks b JOIN items i ON i.id = b.item_id WHERE b.user_id = ?
+       UNION SELECT i.id, i.created_at FROM item_notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ?
+     ), ordered AS MATERIALIZED (SELECT a.id FROM accessible a ORDER BY a.created_at DESC, a.id DESC)
+     SELECT o.id FROM ordered o JOIN items i ON i.id = o.id LIMIT 50`,
+    `WITH accessible AS (
+       SELECT i.id, COALESCE(julianday(i.published_at), julianday(i.created_at)) AS eff_pub, i.created_at FROM subscriptions s JOIN items i ON i.feed_id = s.feed_id WHERE s.user_id = ?
+       UNION SELECT i.id, COALESCE(julianday(i.published_at), julianday(i.created_at)) AS eff_pub, i.created_at FROM item_bookmarks b JOIN items i ON i.id = b.item_id WHERE b.user_id = ?
+       UNION SELECT i.id, COALESCE(julianday(i.published_at), julianday(i.created_at)) AS eff_pub, i.created_at FROM item_notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ?
+     ), ordered AS MATERIALIZED (SELECT a.id FROM accessible a ORDER BY a.eff_pub DESC, a.created_at DESC, a.id DESC)
+     SELECT o.id FROM ordered o JOIN items i ON i.id = o.id LIMIT 50`,
+  ]) {
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(userId, userId, userId) as Array<{ detail: string }>;
+    assert.equal(plan.some((step) => step.detail === "SCAN i"), false, `unexpected full table scan: ${JSON.stringify(plan)}`);
+  }
+
   db.close();
 });

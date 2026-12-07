@@ -168,6 +168,18 @@ test("worker pool parses feeds and prepares leads off the main event loop", asyn
     assert.equal(leads[0]?.contentLead, "Hello from worker feed parser.");
     assert.equal(leads[0]?.isEmptyGallery, false);
     assert.equal(leads[1]?.isEmptyGallery, true);
+
+    const { MAX_CLEAN_READER_HTML_CHARS, readerHtml, warmReaderHtml } = await import("../src/feeds/articleContent.js");
+    const largeChunk = `<p>${"word ".repeat(8_000)}</p><div class="share-buttons">Share</div>`;
+    await warmReaderHtml([
+      { title: "Warm 1", content_html: largeChunk, link: "https://example.test/warm-1" },
+      { title: "Warm 2", full_content_html: largeChunk, link: "https://example.test/warm-2" },
+    ]);
+    const cleanedWarm = readerHtml(largeChunk, "Warm 1", null, "https://example.test/warm-1");
+    assert.ok(cleanedWarm && !cleanedWarm.includes("share-buttons"));
+
+    const oversized = `<p>${"x".repeat(MAX_CLEAN_READER_HTML_CHARS + 100)}</p>`;
+    assert.equal(readerHtml(oversized, "Huge", null, "https://example.test/huge"), oversized);
   } finally {
     await stopExtractorPool();
   }

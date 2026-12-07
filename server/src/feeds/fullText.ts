@@ -44,7 +44,10 @@ export function cachedFullText(userId: number, itemId: number, force = false): F
   }
   if (!item.link) return { ok: false, error: "item_has_no_link" };
   if (mode === "never") return { ok: false, error: "full_text_disabled" };
-  if (!force && (item.extraction_status === "feed_only" || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link))) return { ok: true, id: itemId, fullContentHtml: item.content_html ?? "", cached: true };
+  if (!force && (item.extraction_status === "feed_only" || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link))) {
+    if (item.extraction_status !== "feed_only") recordAttempt(itemId, "feed_only");
+    return { ok: true, id: itemId, fullContentHtml: item.content_html ?? "", cached: true };
+  }
   if (!force && item.extraction_retry_at && Date.parse(item.extraction_retry_at) > Date.now() && !db.prepare("SELECT 1 FROM full_text_jobs WHERE item_id=?").get(itemId)) {
     const status = item.extraction_status;
     return { ok: false, error: ["consent_wall", "paywall", "bot_blocked", "timeout", "partial"].includes(status) ? status as FullTextError : "could_not_extract_content" };
@@ -64,7 +67,13 @@ export async function executeFullText(userId: number, itemId: number, force: boo
   if (cached) return cached;
   const item = findItemById(itemId)!;
   try {
-    const result = await extractArticle(item.link!, undefined, priority, () => authorizedFullTextRequester(itemId, userId) !== undefined);
+    const result = await extractArticle(
+      item.link!,
+      undefined,
+      priority,
+      () => authorizedFullTextRequester(itemId, userId) !== undefined,
+      { title: item.title, contentSnippet: item.content_snippet },
+    );
     if (articleWorkPool().isClosing) return { ok: false, error: "queue_full" };
     if (authorizedFullTextRequester(itemId, userId) === undefined) return { ok: false, error: "capability_not_available" };
     if (result.status === "throttled") return { ok: false, error: "source_busy", retryable: true, retryAt: result.retryAt, host: result.host, deferred: result.deferred };
@@ -77,8 +86,11 @@ export async function executeFullText(userId: number, itemId: number, force: boo
     }
     const current = findItemById(itemId);
     if (!current || current.link !== item.link) return { ok: false, error: "item_not_found" };
-    if (improvesContent(current, result.article.contentHtml)) {
-      db.transaction(() => { updateItemFullContent(itemId, result.article.contentHtml); recordAttempt(itemId, "ready"); })();
+    if (improvesContent(current, result.article.contentHtml, result.article.plainTextLength)) {
+      db.transaction(() => {
+        updateItemFullContent(itemId, result.article.contentHtml, result.article.preparedLead);
+        recordAttempt(itemId, "ready");
+      })();
     } else recordAttempt(itemId, current.full_content_html ? "ready" : "feed_only");
     return { ok: true, id: itemId, fullContentHtml: findItemById(itemId)!.full_content_html || current.content_html || "",
       title: result.article.title, byline: result.article.byline, cached: false };

@@ -6,6 +6,7 @@ import { isVideoTeaser } from "./content/noise/videoTeasers.js";
 import { isBlueskyPostUrl } from "./bluesky.js";
 import { isMastodonPostUrl } from "./mastodon.js";
 import { cleanReaderHtml, cleanSnippet, derivedText } from "./contentNoise.js";
+import { cleanReaderHtmlInWorker, type ReaderHtmlTaskItem } from "./extractorPool.js";
 
 /**
  * Plain publisher content, shared by readers, search consumers and MCP. Deliberately not cleaned: length decisions
@@ -19,8 +20,37 @@ export function articleText(html: string | null | undefined): string {
   return (fragment.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
-const READER_CACHE_LIMIT = 600;
+const READER_CACHE_LIMIT = 2000;
+const READER_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+export const MAX_CLEAN_READER_HTML_CHARS = 512_000;
+const WORKER_READER_HTML_THRESHOLD_CHARS = 32_768;
+const WORKER_READER_HTML_CHUNK_ITEMS = 12;
+const WORKER_READER_HTML_CHUNK_CHARS = 250_000;
+
 const readerCache = new Map<string, string>();
+let readerCacheBytes = 0;
+
+function readerCacheKey(html: string, title?: string | null, author?: string | null, url?: string | null): string {
+  return createHash("sha1").update(title ?? "").update("\0").update(author ?? "").update("\0").update(url ?? "").update("\0").update(html).digest("base64");
+}
+
+function setReaderCache(key: string, value: string): void {
+  const previous = readerCache.get(key);
+  if (previous !== undefined) {
+    readerCacheBytes -= previous.length * 2;
+    readerCache.delete(key);
+  }
+  const valueBytes = value.length * 2;
+  if (valueBytes > READER_CACHE_MAX_BYTES) return;
+  while (readerCache.size >= READER_CACHE_LIMIT || (readerCacheBytes + valueBytes > READER_CACHE_MAX_BYTES && readerCache.size > 0)) {
+    const oldestKey = readerCache.keys().next().value as string;
+    const oldestValue = readerCache.get(oldestKey)!;
+    readerCacheBytes -= oldestValue.length * 2;
+    readerCache.delete(oldestKey);
+  }
+  readerCache.set(key, value);
+  readerCacheBytes += valueBytes;
+}
 
 /**
  * Article HTML as a reader shows it, without breadcrumbs, repeated headline and similar page chrome. Computed when
@@ -28,13 +58,74 @@ const readerCache = new Map<string, string>();
  */
 export function readerHtml(html: string | null | undefined, title?: string | null, author?: string | null, url?: string | null): string | null {
   if (!html) return html ?? null;
-  const key = createHash("sha1").update(title ?? "").update("\0").update(author ?? "").update("\0").update(url ?? "").update("\0").update(html).digest("base64");
+  if (html.length > MAX_CLEAN_READER_HTML_CHARS) return html;
+  const key = readerCacheKey(html, title, author, url);
   const cached = readerCache.get(key);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    readerCache.delete(key);
+    readerCache.set(key, cached);
+    return cached;
+  }
   const cleaned = cleanReaderHtml(html, title, {}, author, url);
-  if (readerCache.size >= READER_CACHE_LIMIT) readerCache.delete(readerCache.keys().next().value as string);
-  readerCache.set(key, cleaned);
+  setReaderCache(key, cleaned);
   return cleaned;
+}
+
+/** Pre-cleans uncached reader HTML in worker threads so API serialization does not stall the main event loop. */
+export async function warmReaderHtml(
+  items: Array<{ content_html?: string | null; full_content_html?: string | null; title?: string | null; author?: string | null; link?: string | null }>,
+  signal?: AbortSignal,
+): Promise<void> {
+  const pending: Array<{ key: string; task: ReaderHtmlTaskItem }> = [];
+  const seen = new Set<string>();
+  let totalChars = 0;
+
+  for (const item of items) {
+    for (const html of [item.content_html, item.full_content_html]) {
+      if (!html || html.length > MAX_CLEAN_READER_HTML_CHARS) continue;
+      const key = readerCacheKey(html, item.title, item.author, item.link);
+      if (readerCache.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      pending.push({ key, task: { html, title: item.title, author: item.author, url: item.link } });
+      totalChars += html.length;
+    }
+  }
+
+  if (pending.length === 0) return;
+  if (totalChars < WORKER_READER_HTML_THRESHOLD_CHARS) {
+    for (const entry of pending) {
+      if (!readerCache.has(entry.key)) {
+        setReaderCache(entry.key, cleanReaderHtml(entry.task.html, entry.task.title, {}, entry.task.author, entry.task.url));
+      }
+    }
+    return;
+  }
+
+  let index = 0;
+  while (index < pending.length) {
+    signal?.throwIfAborted();
+    const chunk: typeof pending = [];
+    let chunkChars = 0;
+    while (index < pending.length && chunk.length < WORKER_READER_HTML_CHUNK_ITEMS) {
+      const next = pending[index];
+      if (chunk.length > 0 && chunkChars + next.task.html.length > WORKER_READER_HTML_CHUNK_CHARS) break;
+      chunk.push(next);
+      chunkChars += next.task.html.length;
+      index++;
+    }
+    try {
+      const cleaned = await cleanReaderHtmlInWorker(chunk.map((entry) => entry.task), signal);
+      for (let i = 0; i < chunk.length; i++) {
+        setReaderCache(chunk[i].key, cleaned[i] ?? chunk[i].task.html);
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      console.warn("[readerHtml] worker cleaning failed, serving stored HTML:", error instanceof Error ? error.message : String(error));
+      for (const entry of chunk) {
+        setReaderCache(entry.key, entry.task.html);
+      }
+    }
+  }
 }
 
 export function contentMetadata(item: Item) {
@@ -51,8 +142,8 @@ export function sourceText(item: Item) {
 }
 
 /** Prefer existing substantive publisher text over a shorter extracted teaser. */
-export function improvesContent(item: Item, extracted: string): boolean {
-  const candidate = articleText(extracted).length;
+export function improvesContent(item: Item, extracted: string, extractedTextLength?: number): boolean {
+  const candidate = extractedTextLength ?? articleText(extracted).length;
   const existing = articleText(item.full_content_html || item.content_html).length;
   return candidate >= 200 && candidate >= existing * 0.9;
 }

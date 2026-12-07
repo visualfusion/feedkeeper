@@ -10,6 +10,8 @@ import { refreshGalleryClassification, refreshLead } from "./lead.js";
 import { decodeEntities, plainTitle } from "./text.js";
 import { unwrapRedirectLink } from "./redirectLinks.js";
 import { appendSearchOperatorConditions, parseSearchQuery } from "./searchQuery.js";
+import { isBlueskyPostUrl } from "./bluesky.js";
+import { isMastodonPostUrl } from "./mastodon.js";
 import type { FeedKind } from "./feedParser.js";
 
 export interface Feed {
@@ -352,13 +354,13 @@ export interface UpsertItemInput {
 
 function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => number {
   const insert = db.prepare(
-    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, extraction_status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (feed_id, guid) DO NOTHING`,
   );
   const insertWithLead = db.prepare(
-    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, content_lead, lead_version, is_empty_gallery)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, extraction_status, content_lead, lead_version, is_empty_gallery)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (feed_id, guid) DO NOTHING`,
   );
   const update = db.prepare(
@@ -427,6 +429,7 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
           row.enclosureType ?? null,
           row.enclosureDurationSeconds ?? null,
           row.chaptersUrl ?? null,
+          isBlueskyPostUrl(row.link) || isMastodonPostUrl(row.link) ? "feed_only" : "pending",
         ] as const;
         const result = row.precomputedLead
           ? insertWithLead.run(
@@ -559,101 +562,148 @@ export function listItemsForUser(
   feed_icon_url: string | null;
   bookmarked_at: string | null;
 })[] {
-  // Saved and annotated articles stay visible after unsubscribing.
-  const conditions: string[] = [];
-  const params: unknown[] = [];
-  if (opts.bookmarkedOnly) {
-    conditions.push("b.item_id IS NOT NULL");
-  } else {
-    conditions.push(`(s.id IS NOT NULL OR b.item_id IS NOT NULL OR
-      EXISTS (SELECT 1 FROM item_notes access_note WHERE access_note.item_id = i.id AND access_note.user_id = ?))`);
-    params.push(userId);
+  const needsEffPub = !opts.sortByAdded && !opts.bookmarkedOnly;
+  const effPubExpr = "COALESCE(julianday(i.published_at), julianday(i.created_at)) AS eff_pub";
+
+  const scopeConditions: string[] = [];
+  const scopeParams: unknown[] = [];
+  if (opts.feedId) {
+    scopeConditions.push("i.feed_id = ?");
+    scopeParams.push(opts.feedId);
   }
+  if (opts.since) {
+    scopeConditions.push("i.created_at > ?");
+    scopeParams.push(opts.since);
+  }
+  if (opts.before) {
+    scopeConditions.push("(i.created_at < ? OR (i.created_at = ? AND i.id < ?))");
+    scopeParams.push(opts.before.createdAt, opts.before.createdAt, opts.before.id);
+  }
+  if (opts.after) {
+    scopeConditions.push("(i.created_at > ? OR (i.created_at = ? AND i.id > ?))");
+    scopeParams.push(opts.after.createdAt, opts.after.createdAt, opts.after.id);
+  }
+  if (needsEffPub && opts.publishedSince) {
+    scopeConditions.push("COALESCE(julianday(i.published_at), julianday(i.created_at)) >= julianday(?)");
+    scopeParams.push(opts.publishedSince);
+  }
+  if (needsEffPub && opts.publishedUntil) {
+    scopeConditions.push("COALESCE(julianday(i.published_at), julianday(i.created_at)) <= julianday(?)");
+    scopeParams.push(opts.publishedUntil);
+  }
+  const scopeSql = scopeConditions.length ? ` AND ${scopeConditions.join(" AND ")}` : "";
+
+  let accessibleSql: string;
+  let accessibleParams: unknown[];
+  if (opts.bookmarkedOnly) {
+    accessibleSql = `
+      SELECT i.id, i.created_at, b.created_at AS bookmarked_at
+      FROM item_bookmarks b
+      JOIN items i ON i.id = b.item_id
+      ${opts.folderId ? "JOIN subscriptions s ON s.feed_id = i.feed_id AND s.user_id = ? AND s.folder_id = ?" : ""}
+      WHERE b.user_id = ?${scopeSql}`;
+    accessibleParams = [...(opts.folderId ? [userId, opts.folderId] : []), userId, ...scopeParams];
+  } else if (opts.folderId) {
+    accessibleSql = `
+      SELECT i.id, i.created_at${needsEffPub ? `, ${effPubExpr}` : ""}
+      FROM subscriptions s
+      JOIN items i ON i.feed_id = s.feed_id
+      WHERE s.user_id = ? AND s.folder_id = ?${scopeSql}`;
+    accessibleParams = [userId, opts.folderId, ...scopeParams];
+  } else {
+    const selectCols = `i.id, i.created_at${needsEffPub ? `, ${effPubExpr}` : ""}`;
+    accessibleSql = `
+      SELECT ${selectCols}
+      FROM subscriptions s
+      JOIN items i ON i.feed_id = s.feed_id
+      WHERE s.user_id = ?${scopeSql}
+      UNION
+      SELECT ${selectCols}
+      FROM item_bookmarks b
+      JOIN items i ON i.id = b.item_id
+      WHERE b.user_id = ?${scopeSql}
+      UNION
+      SELECT ${selectCols}
+      FROM item_notes n
+      JOIN items i ON i.id = n.item_id
+      WHERE n.user_id = ?${scopeSql}`;
+    accessibleParams = [userId, ...scopeParams, userId, ...scopeParams, userId, ...scopeParams];
+  }
+
+  const orderedOrderBy = opts.sortByAdded
+    ? "a.created_at DESC, a.id DESC"
+    : opts.bookmarkedOnly
+      ? "a.bookmarked_at DESC, a.id DESC"
+      : "a.eff_pub DESC, a.created_at DESC, a.id DESC";
+  const orderedSql = opts.unreadOnly
+    ? `SELECT a.id FROM accessible a LEFT JOIN item_reads r ON r.item_id = a.id AND r.user_id = ? WHERE r.item_id IS NULL ORDER BY ${orderedOrderBy}`
+    : `SELECT a.id FROM accessible a ORDER BY ${orderedOrderBy}`;
+  const orderedParams = opts.unreadOnly ? [userId] : [];
 
   // Keep the stored item available to direct reads and sync; deliberate saves/notes override stream filtering.
-  conditions.push(`(i.is_empty_gallery = 0 OR b.item_id IS NOT NULL OR
-    EXISTS (SELECT 1 FROM item_notes gallery_note WHERE gallery_note.item_id = i.id AND gallery_note.user_id = ?))`);
-  params.push(userId);
+  const pageConditions: string[] = [
+    `(i.is_empty_gallery = 0 OR b.item_id IS NOT NULL OR
+      EXISTS (SELECT 1 FROM item_notes gallery_note WHERE gallery_note.item_id = i.id AND gallery_note.user_id = ?))`,
+  ];
+  const pageParams: unknown[] = [userId];
 
-  if (opts.feedId) {
-    conditions.push("i.feed_id = ?");
-    params.push(opts.feedId);
+  if (!needsEffPub && opts.publishedSince) {
+    pageConditions.push("COALESCE(julianday(i.published_at), julianday(i.created_at)) >= julianday(?)");
+    pageParams.push(opts.publishedSince);
   }
-  if (opts.folderId) {
-    conditions.push("s.folder_id = ?");
-    params.push(opts.folderId);
-  }
-  if (opts.unreadOnly) {
-    conditions.push("r.item_id IS NULL");
-  }
-  if (opts.bookmarkedOnly) {
-    conditions.push("b.item_id IS NOT NULL");
+  if (!needsEffPub && opts.publishedUntil) {
+    pageConditions.push("COALESCE(julianday(i.published_at), julianday(i.created_at)) <= julianday(?)");
+    pageParams.push(opts.publishedUntil);
   }
   // The word filter tidies the stream; it never hides what the user deliberately saved.
   if (!opts.includeMuted && !opts.bookmarkedOnly) {
-    conditions.push(
-      `NOT EXISTS (
-        SELECT 1 FROM user_muted_keywords m
-        WHERE m.user_id = ?
-          AND (
-            INSTR(LOWER(COALESCE(i.title, '')), LOWER(m.keyword)) > 0
-            OR INSTR(LOWER(COALESCE(i.content_snippet, '')), LOWER(m.keyword)) > 0
-          )
-      )`,
+    const hasMutedKeywords = Boolean(
+      db.prepare<[number], { 1: number }>("SELECT 1 FROM user_muted_keywords WHERE user_id = ? LIMIT 1").get(userId),
     );
-    params.push(userId);
+    if (hasMutedKeywords) {
+      pageConditions.push(
+        `NOT EXISTS (
+          SELECT 1 FROM user_muted_keywords m
+          WHERE m.user_id = ?
+            AND (
+              INSTR(LOWER(COALESCE(i.title, '')), LOWER(m.keyword)) > 0
+              OR INSTR(LOWER(COALESCE(i.content_snippet, '')), LOWER(m.keyword)) > 0
+            )
+        )`,
+      );
+      pageParams.push(userId);
+    }
   }
   if (opts.search) {
     const parsedSearch = parseSearchQuery(opts.search);
-    appendSearchOperatorConditions(parsedSearch, userId, conditions, params);
+    appendSearchOperatorConditions(parsedSearch, userId, pageConditions, pageParams);
     if (parsedSearch.textQuery) {
       // Saved articles are searched in their archived full text too.
       const fields = ["i.title", "i.content_snippet", ...(opts.bookmarkedOnly ? ["i.full_content_html", "i.content_html"] : [])];
-      conditions.push(
+      pageConditions.push(
         `(${fields.map((field) => `INSTR(LOWER(COALESCE(${field}, '')), LOWER(?)) > 0`).join(" OR ")} OR i.id IN (SELECT item_id FROM item_notes WHERE user_id = ? AND INSTR(LOWER(content), LOWER(?)) > 0))`,
       );
-      params.push(...fields.map(() => parsedSearch.textQuery), userId, parsedSearch.textQuery);
+      pageParams.push(...fields.map(() => parsedSearch.textQuery), userId, parsedSearch.textQuery);
     }
-  }
-  if (opts.since) {
-    conditions.push("i.created_at > ?");
-    params.push(opts.since);
-  }
-  // Feeds without a parseable publish date fall back to when FeedKeeper stored the item.
-  if (opts.publishedSince) {
-    conditions.push("COALESCE(julianday(i.published_at), julianday(i.created_at)) >= julianday(?)");
-    params.push(opts.publishedSince);
-  }
-  if (opts.publishedUntil) {
-    conditions.push("COALESCE(julianday(i.published_at), julianday(i.created_at)) <= julianday(?)");
-    params.push(opts.publishedUntil);
-  }
-  if (opts.before) {
-    conditions.push("(i.created_at < ? OR (i.created_at = ? AND i.id < ?))");
-    params.push(opts.before.createdAt, opts.before.createdAt, opts.before.id);
-  }
-  if (opts.after) {
-    conditions.push("(i.created_at > ? OR (i.created_at = ? AND i.id > ?))");
-    params.push(opts.after.createdAt, opts.after.createdAt, opts.after.id);
   }
 
   const limit = Math.min(opts.limit ?? 50, 200);
   const offset = Math.max(opts.offset ?? 0, 0);
-  params.push(limit, offset);
   const orderBy = opts.sortByAdded ? "i.created_at DESC, i.id DESC" : opts.bookmarkedOnly ? "b.created_at DESC, i.id DESC" : "COALESCE(julianday(i.published_at), julianday(i.created_at)) DESC, i.created_at DESC, i.id DESC";
 
-  // Page IDs before loading HTML. User/feed and user/item keys make these joins unique.
-  // Keep selection and loading in one statement so they share the same read snapshot.
+  // Narrow to the user's feeds/bookmarks/notes via indexes, sort, and apply slow filters only until LIMIT + OFFSET.
   return db
     .prepare(
-      `WITH page AS (
-         SELECT i.id
-         FROM items i
+      `WITH accessible AS (${accessibleSql}),
+       ordered AS MATERIALIZED (${orderedSql}),
+       page AS (
+         SELECT o.id
+         FROM ordered o
+         JOIN items i ON i.id = o.id
          LEFT JOIN subscriptions s ON s.feed_id = i.feed_id AND s.user_id = ?
          LEFT JOIN item_reads r ON r.item_id = i.id AND r.user_id = ?
          LEFT JOIN item_bookmarks b ON b.item_id = i.id AND b.user_id = ?
-         WHERE ${conditions.join(" AND ")}
-         ORDER BY ${orderBy}
+         WHERE ${pageConditions.join(" AND ")}
          LIMIT ? OFFSET ?
        )
        SELECT i.*,
@@ -673,7 +723,19 @@ export function listItemsForUser(
        LEFT JOIN item_bookmarks b ON b.item_id = i.id AND b.user_id = ?
        ORDER BY ${orderBy}`,
     )
-    .all(userId, userId, userId, ...params, userId, userId, userId) as (Item & {
+    .all(
+      ...accessibleParams,
+      ...orderedParams,
+      userId,
+      userId,
+      userId,
+      ...pageParams,
+      limit,
+      offset,
+      userId,
+      userId,
+      userId,
+    ) as (Item & {
       read: boolean;
       bookmarked: boolean;
       feed_title: string | null;
@@ -946,9 +1008,14 @@ export function findItemById(id: number): Item | undefined {
   return db.prepare<[number], Item>("SELECT * FROM items WHERE id = ?").get(id);
 }
 
-export function updateItemFullContent(id: number, fullContentHtml: string): void {
-  db.prepare("UPDATE items SET full_content_html = ? WHERE id = ?").run(fullContentHtml, id);
-  refreshLead(id);
+export function updateItemFullContent(id: number, fullContentHtml: string, precomputedLead?: PreparedLead): void {
+  if (precomputedLead) {
+    db.prepare("UPDATE items SET full_content_html = ?, content_lead = ?, lead_version = ?, is_empty_gallery = ? WHERE id = ?")
+      .run(fullContentHtml, precomputedLead.contentLead, precomputedLead.leadVersion, Number(precomputedLead.isEmptyGallery), id);
+  } else {
+    db.prepare("UPDATE items SET full_content_html = ? WHERE id = ?").run(fullContentHtml, id);
+    refreshLead(id);
+  }
   upgradeHeroImage(id, fullContentHtml);
 }
 
@@ -1268,17 +1335,40 @@ export function searchItemsForUser(
     }
   }
 
+  const accessibleScopeCte = !fts
+    ? `accessible_ids AS (
+        ${opts.folderId
+          ? `SELECT i.id FROM subscriptions s JOIN items i ON i.feed_id = s.feed_id WHERE s.user_id = ? AND s.folder_id = ?${opts.feedId ? " AND i.feed_id = ?" : ""}`
+          : `SELECT i.id FROM subscriptions s JOIN items i ON i.feed_id = s.feed_id WHERE s.user_id = ?${opts.feedId ? " AND i.feed_id = ?" : ""}
+             UNION
+             SELECT i.id FROM item_bookmarks b JOIN items i ON i.id = b.item_id WHERE b.user_id = ?${opts.feedId ? " AND i.feed_id = ?" : ""}
+             UNION
+             SELECT i.id FROM item_notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ?${opts.feedId ? " AND i.feed_id = ?" : ""}`
+        }
+      )`
+    : "";
+  const accessibleScopeParams: unknown[] = !fts
+    ? opts.folderId
+      ? [userId, opts.folderId, ...(opts.feedId ? [opts.feedId] : [])]
+      : [
+          userId, ...(opts.feedId ? [opts.feedId] : []),
+          userId, ...(opts.feedId ? [opts.feedId] : []),
+          userId, ...(opts.feedId ? [opts.feedId] : []),
+        ]
+    : [];
+
   // Count total matches
   const totalRow = db.prepare<unknown[], { count: number }>(`
+    ${accessibleScopeCte ? `WITH ${accessibleScopeCte}` : ""}
     SELECT COUNT(DISTINCT i.id) AS count
-    FROM items i
+    FROM ${accessibleScopeCte ? "accessible_ids a JOIN items i ON i.id = a.id" : "items i"}
     JOIN feeds f ON f.id = i.feed_id
     LEFT JOIN subscriptions s ON s.feed_id = i.feed_id AND s.user_id = ?
     LEFT JOIN item_reads r ON r.item_id = i.id AND r.user_id = ?
     LEFT JOIN item_bookmarks b ON b.item_id = i.id AND b.user_id = ?
     LEFT JOIN item_notes n ON n.item_id = i.id AND n.user_id = ?
     WHERE ${conditions.join(" AND ")}
-  `).get(userId, userId, userId, userId, ...params);
+  `).get(...accessibleScopeParams, userId, userId, userId, userId, ...params);
   const total = totalRow?.count ?? 0;
 
   const limit = Math.min(opts.limit ?? 30, 100);
@@ -1292,11 +1382,14 @@ export function searchItemsForUser(
   const ranked = opts.sort !== "date" && fts;
   // Materialize once: a virtual-table MATCH in the LEFT JOIN repeats the full ranking scan for each article.
   // Page IDs before loading HTML to avoid copying large content blobs into temporary B-trees during sorting.
+  const ctes: string[] = [];
+  if (ranked) ctes.push("ranked_matches AS MATERIALIZED (SELECT rowid, rank FROM items_fts WHERE items_fts MATCH ?)");
+  if (accessibleScopeCte) ctes.push(accessibleScopeCte);
   const querySql = `
-    ${ranked ? "WITH ranked_matches AS MATERIALIZED (SELECT rowid, rank FROM items_fts WHERE items_fts MATCH ?)," : "WITH"}
+    WITH ${ctes.length ? `${ctes.join(", ")}, ` : ""}
     page AS (
       SELECT i.id
-      FROM items i
+      FROM ${accessibleScopeCte ? "accessible_ids a JOIN items i ON i.id = a.id" : "items i"}
       JOIN feeds f ON f.id = i.feed_id
       LEFT JOIN subscriptions s ON s.feed_id = i.feed_id AND s.user_id = ?
       LEFT JOIN item_reads r ON r.item_id = i.id AND r.user_id = ?
@@ -1330,6 +1423,7 @@ export function searchItemsForUser(
 
   const queryParams = [
     ...(ranked ? [fts] : []),
+    ...accessibleScopeParams,
     userId,
     userId,
     userId,

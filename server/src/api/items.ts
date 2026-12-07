@@ -17,7 +17,7 @@ import {
 import { loadFullText, type FullTextError } from "../feeds/fullText.js";
 import { loadItemChapters } from "../feeds/chapters.js";
 import { mediaPositions, upsertMediaPosition } from "../feeds/mediaPosition.js";
-import { readerHtml } from "../feeds/articleContent.js";
+import { readerHtml, warmReaderHtml } from "../feeds/articleContent.js";
 import { cleanSnippet } from "../feeds/contentNoise.js";
 import { fetchItemImage, pruneArchive, scheduleArchive, withArchivedImages, withProxiedImages } from "../feeds/archive.js";
 import { ImageCacheBusyError } from "../feeds/imageCache.js";
@@ -52,7 +52,7 @@ const listQuerySchema = z.object({
   offline: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
 });
 
-itemsRouter.get("/", (req, res) => {
+itemsRouter.get("/", async (req, res) => {
   const parsed = listQuerySchema.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() });
@@ -63,6 +63,7 @@ itemsRouter.get("/", (req, res) => {
   const archived = withArchivedImages(listItemsForUser(req.user!.id, parsed.data), origin);
   // Offline copies also get the images of articles that are not archived, through this server.
   const items = parsed.data.offline ? withProxiedImages(archived, origin) : archived;
+  await warmReaderHtml(items);
   const positions = mediaPositions(req.user!.id, items.map((item) => item.id));
   res.json(
     items.map(({ content_lead: _lead, lead_version: _leadVersion, ...item }) => ({
@@ -152,6 +153,12 @@ itemsRouter.post("/:itemId/extract-content", async (req, res) => {
 
   const currentItem = findItemById(result.id);
   const [served] = withArchivedImages([{ id: result.id, link: currentItem?.link ?? null, full_content_html: result.fullContentHtml }], requestOrigin(req));
+  await warmReaderHtml([{
+    full_content_html: served.full_content_html,
+    title: result.title ?? currentItem?.title,
+    author: currentItem?.author,
+    link: currentItem?.link,
+  }]);
   res.json({
     id: result.id,
     full_content_html: readerHtml(served.full_content_html, result.title ?? currentItem?.title, currentItem?.author, currentItem?.link),

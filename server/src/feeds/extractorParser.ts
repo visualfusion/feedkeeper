@@ -10,6 +10,8 @@ export interface ExtractedArticle {
   textContent: string;
   excerpt: string | null;
   siteName: string | null;
+  plainTextLength?: number;
+  preparedLead?: { contentLead: string; leadVersion: number; isEmptyGallery: boolean };
 }
 
 export type WorkerExtractionResult =
