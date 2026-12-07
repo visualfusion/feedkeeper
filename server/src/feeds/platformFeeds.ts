@@ -91,15 +91,19 @@ export function platformFeedCandidates(url: URL): string[] {
 }
 
 /**
- * Mastodon / Fediverse profiles (`https://instance/@handle`) expose an RSS feed at `/@handle.rss`,
- * often without a `<link rel="alternate">` on their SPA shell. Checked as a fallback after HTML discovery.
+ * Mastodon / Fediverse profiles (`https://instance/@handle`) and tags (`https://instance/tags/name`)
+ * expose an RSS feed at `/@handle.rss` or `/tags/name.rss`, often without a `<link rel="alternate">`
+ * on their SPA shell. Checked as a fallback after HTML discovery.
  */
 export function fediverseFeedCandidate(url: URL): string | null {
   const host = url.hostname.toLowerCase().replace(/^(www|m)\./, "");
-  if (host === "medium.com" || host === "youtube.com" || host === "substack.com" || host === "tiktok.com") return null;
+  if (host === "medium.com" || host === "youtube.com" || host === "substack.com" || host === "tiktok.com" || host === "bsky.app") return null;
   const segments = url.pathname.split("/").filter(Boolean);
   if (segments[0]?.startsWith("@") && /^@[A-Za-z0-9_.-]{1,100}$/.test(segments[0])) {
     return `${url.origin}/${segments[0]}.rss`;
+  }
+  if (segments[0] === "tags" && segments[1] && /^[A-Za-z0-9_.-]{1,100}$/.test(segments[1])) {
+    return `${url.origin}/tags/${segments[1]}.rss`;
   }
   return null;
 }

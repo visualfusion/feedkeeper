@@ -49,8 +49,10 @@ test("platform pages lead to their feed address", () => {
 test("fediverse and YouTube handle helpers extract feed candidates", () => {
   assert.equal(fediverseFeedCandidate(new URL("https://mastodon.social/@gargron")), "https://mastodon.social/@gargron.rss");
   assert.equal(fediverseFeedCandidate(new URL("https://chaos.social/@user/123456")), "https://chaos.social/@user.rss");
+  assert.equal(fediverseFeedCandidate(new URL("https://fosstodon.org/tags/rss")), "https://fosstodon.org/tags/rss.rss");
   assert.equal(fediverseFeedCandidate(new URL("https://medium.com/@kentcdodds")), null);
   assert.equal(fediverseFeedCandidate(new URL("https://www.youtube.com/@mkbhd")), null);
+  assert.equal(fediverseFeedCandidate(new URL("https://bsky.app/@visualfusion")), null);
 
   assert.equal(
     youtubeChannelFeedFromHtml('<html><script>var x={"channelId":"UCBJycsmduvYEL83R_U4JriQ"};</script></html>', new URL("https://www.youtube.com/@mkbhd")),

@@ -1,6 +1,7 @@
 import { canAccessItem } from "../feeds/repository.js";
 import { isVideoTeaser } from "../feeds/content/noise/videoTeasers.js";
 import { isBlueskyPostUrl } from "../feeds/bluesky.js";
+import { isMastodonPostUrl } from "../feeds/mastodon.js";
 import { db } from "../db/index.js";
 import {
   listFoldersForUser,
@@ -131,7 +132,7 @@ function loadItemContents(userId: number, itemIds: number[]): Map<number, Record
     if (!canAccessItem(userId, row.id)) continue;
     // A video's page has no text to fetch: its card is the whole content (see `contentMetadata`).
     const isVideo = isVideoTeaser(row.short_html, row.title);
-    const feedOnly = isVideo || (row.source !== "reader" && isBlueskyPostUrl(row.link));
+    const feedOnly = isVideo || (row.source !== "reader" && (isBlueskyPostUrl(row.link) || isMastodonPostUrl(row.link)));
     result.set(row.id, {
       revision: row.content_revision,
       source: row.source,

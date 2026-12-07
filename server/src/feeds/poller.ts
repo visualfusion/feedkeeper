@@ -24,6 +24,7 @@ import { readPollSettings } from "./pollSettings.js";
 import { detectFeedKind, formatFeedAuthor, itemGuid, itemLink, resolveFeedIconUrls, type ParsedFeed } from "./feedParser.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { fetchBlueskyFeed, isBlueskyFeedUrl, parseBlueskyTarget } from "./bluesky.js";
+import { fetchMastodonFeed, isMastodonFeedUrl, parseMastodonTarget } from "./mastodon.js";
 import { renewDueWebSubSubscriptions, syncWebSubSubscription } from "./websub.js";
 import { decodeEntities } from "./text.js";
 
@@ -70,9 +71,9 @@ async function refreshYouTubeShowMetadata(feedId: number, siteUrl: string, signa
  */
 function scheduleIconMaintenance(feed: Feed, parsed: ParsedFeed | null): void {
   const siteUrl = parsed?.link || feed.site_url;
-  const isBluesky = isBlueskyFeedUrl(feed.url);
+  const isSocialAvatarFeed = isBlueskyFeedUrl(feed.url) || isMastodonFeedUrl(feed.url);
   const hasStoredIcon = Boolean(getFeedIconHash(feed.id));
-  const avatarUpgrade = Boolean(isBluesky && parsed?.icons[0] && (!hasStoredIcon || feed.icon_url !== parsed.icons[0]));
+  const avatarUpgrade = Boolean(isSocialAvatarFeed && parsed?.icons[0] && (!hasStoredIcon || feed.icon_url !== parsed.icons[0]));
   const needsYouTubeShowMeta = isYouTubeChannelUrl(siteUrl) && (!feed.artwork_url || !feed.description);
   const iconDue = iconCheckDue(feed.icon_checked_at) || avatarUpgrade;
   if (!iconDue && !needsYouTubeShowMeta) return;
@@ -85,9 +86,9 @@ function scheduleIconMaintenance(feed: Feed, parsed: ParsedFeed | null): void {
       }
       if (iconDue) {
         const feedUrls = parsed ? resolveFeedIconUrls(parsed, siteUrl || feed.url) : { icons: [], logos: [] };
-        const htmlUrls = isBluesky && feedUrls.icons.length > 0 ? [] : (siteUrl ? await discoverIconUrls(siteUrl, signal) : []);
+        const htmlUrls = isSocialAvatarFeed && feedUrls.icons.length > 0 ? [] : (siteUrl ? await discoverIconUrls(siteUrl, signal) : []);
         signal.throwIfAborted();
-        const orderedIcons = isBluesky ? [...feedUrls.icons, ...htmlUrls] : [...htmlUrls, ...feedUrls.icons];
+        const orderedIcons = isSocialAvatarFeed ? [...feedUrls.icons, ...htmlUrls] : [...htmlUrls, ...feedUrls.icons];
         await refreshFeedIcon(feed.id, siteUrl, orderedIcons, signal, feedUrls.logos);
       }
     } catch { /* Keep the successful poll; icon failures are best effort. */ }
@@ -130,6 +131,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   const needsShowBackfill = !feed.artwork_url && !feed.description;
   const priority = interactive ? "interactive" : "background";
   const bskyTarget = parseBlueskyTarget(feed.url);
+  const mastodonTarget = bskyTarget ? null : parseMastodonTarget(feed.url);
   let fetched: Awaited<ReturnType<typeof fetchFeed>> | null = null;
   let parsed: ParsedFeed | null = null;
 
@@ -141,6 +143,12 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
       if (bskyTarget.kind !== "profile" || !bskyTarget.isRssAlias || (error instanceof FeedHttpError && error.status < 500)) {
         throw error;
       }
+    }
+  } else if (mastodonTarget) {
+    try {
+      parsed = await fetchMastodonFeed(feed.url, { signal, priority });
+    } catch {
+      // Fall back to standard RSS/Atom polling if a Fediverse host has temporary API issues.
     }
   }
 
@@ -211,7 +219,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
       } : {}),
       error: null,
     });
-    if (isBlueskyFeedUrl(effectiveFeed.url) && effectiveFeed.artwork_url) {
+    if ((isBlueskyFeedUrl(effectiveFeed.url) || isMastodonFeedUrl(effectiveFeed.url)) && effectiveFeed.artwork_url) {
       db.prepare("UPDATE feeds SET artwork_url = NULL WHERE id = ?").run(feed.id);
     }
     if (count > 0 && feed.last_success_at) enqueueNewItemNotifications(feed.id, count);
@@ -221,11 +229,11 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   // Push is committed above and dispatched independently of the feed deadline.
   startPushOutbox();
   const hasStoredIcon = Boolean(getFeedIconHash(feed.id));
-  if (bskyTarget && parsed?.icons[0] && (!hasStoredIcon || newItems.effectiveFeed.icon_url !== parsed.icons[0])) {
+  if ((bskyTarget || (mastodonTarget && parsed)) && parsed?.icons[0] && (!hasStoredIcon || newItems.effectiveFeed.icon_url !== parsed.icons[0])) {
     try {
       updateFeedIcon(feed.id, newItems.effectiveFeed.icon_url);
       await refreshFeedIcon(feed.id, parsed.link || newItems.effectiveFeed.site_url, parsed.icons, AbortSignal.timeout(6000), parsed.logos);
-    } catch { /* Fall back to background icon maintenance if the avatar PDS is slow. */ }
+    } catch { /* Fall back to background icon maintenance if the avatar host is slow. */ }
   }
   // Icon upkeep is best effort. It runs after this result is returned: the poll slot is free again, and a new subscription that is
   // waiting for the first fetch is answered as soon as the feed is stored, not after the publisher's home page and icons.
@@ -280,6 +288,10 @@ export async function probeFeed(url: string): Promise<{ title: string | null; it
   if (isBlueskyFeedUrl(url)) {
     const parsed = await fetchBlueskyFeed(url, { priority: "interactive" });
     return { title: parsed.title ?? null, itemCount: parsed.items.length };
+  }
+  if (isMastodonFeedUrl(url)) {
+    const parsed = await fetchMastodonFeed(url, { priority: "interactive" });
+    if (parsed) return { title: parsed.title ?? null, itemCount: parsed.items.length };
   }
   const fetched = await fetchFeed(url, { priority: "interactive" });
   const parsed = await parseFeedBodyAdaptive(fetched.body);

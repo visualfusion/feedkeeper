@@ -289,7 +289,8 @@ export function isAvatarImageUrl(url: string): boolean {
     const host = parsed.hostname.toLowerCase();
     return host === "avatars.githubusercontent.com" ||
       host.endsWith(".avatars.githubusercontent.com") ||
-      (host === "cdn.bsky.app" && parsed.pathname.startsWith("/img/avatar/"));
+      (host === "cdn.bsky.app" && parsed.pathname.startsWith("/img/avatar/")) ||
+      parsed.pathname.includes("/accounts/avatars/");
   } catch {
     return false;
   }

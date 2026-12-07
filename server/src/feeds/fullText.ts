@@ -10,6 +10,7 @@ import { canAccessItem, findItemById, findSubscriptionFullTextMode, updateItemFu
 import { clearFullTextBlocks, recordFullTextBlock } from "./fullTextBackoff.js";
 import { sourceHost } from "./requestGate.js";
 import { isBlueskyPostUrl } from "./bluesky.js";
+import { isMastodonPostUrl } from "./mastodon.js";
 
 // Kept for integrations importing the old constant; retries now belong to individual articles.
 export const FULL_TEXT_BLOCK_THRESHOLD = 2;
@@ -43,7 +44,7 @@ export function cachedFullText(userId: number, itemId: number, force = false): F
   }
   if (!item.link) return { ok: false, error: "item_has_no_link" };
   if (mode === "never") return { ok: false, error: "full_text_disabled" };
-  if (!force && (item.extraction_status === "feed_only" || isBlueskyPostUrl(item.link))) return { ok: true, id: itemId, fullContentHtml: item.content_html ?? "", cached: true };
+  if (!force && (item.extraction_status === "feed_only" || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link))) return { ok: true, id: itemId, fullContentHtml: item.content_html ?? "", cached: true };
   if (!force && item.extraction_retry_at && Date.parse(item.extraction_retry_at) > Date.now() && !db.prepare("SELECT 1 FROM full_text_jobs WHERE item_id=?").get(itemId)) {
     const status = item.extraction_status;
     return { ok: false, error: ["consent_wall", "paywall", "bot_blocked", "timeout", "partial"].includes(status) ? status as FullTextError : "could_not_extract_content" };

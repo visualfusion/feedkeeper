@@ -8,6 +8,7 @@ import { sourceHost } from "./requestGate.js";
 import { canAccessItem, findSubscriptionFullTextMode, findItemById } from "./repository.js";
 import { isBackgroundFullTextLinkPaused, isBackgroundFullTextPaused, pruneFullTextBlocks } from "./fullTextBackoff.js";
 import { isBlueskyPostUrl } from "./bluesky.js";
+import { isMastodonPostUrl } from "./mastodon.js";
 
 db.function("background_full_text_paused", (link: string) => Number(isBackgroundFullTextLinkPaused(link)));
 
@@ -104,7 +105,7 @@ export function enqueueArticleContents(userId: number, ids: number[]): number[] 
     const queued: number[] = [];
     for (const id of unique) {
       const item = findItemById(id)!;
-      if (item.full_content_html || item.extraction_status === "feed_only" || isBlueskyPostUrl(item.link) || findSubscriptionFullTextMode(userId, item.feed_id) === "never") continue;
+      if (item.full_content_html || item.extraction_status === "feed_only" || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link) || findSubscriptionFullTextMode(userId, item.feed_id) === "never") continue;
       if (item.extraction_retry_at && Date.parse(item.extraction_retry_at) > Date.now()) continue;
       ensureRoom(id);
       add.run(id, userId); queued.push(id);

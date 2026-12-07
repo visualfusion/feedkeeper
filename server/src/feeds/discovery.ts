@@ -4,6 +4,7 @@ import { decodeEntities } from "./text.js";
 import { applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { fetchBlueskyFeed, isBlueskyFeedUrl } from "./bluesky.js";
+import { fetchMastodonFeed, isMastodonFeedUrl } from "./mastodon.js";
 
 export interface DiscoveredFeed {
   url: string;
@@ -49,6 +50,16 @@ async function parseFeedAt(url: string): Promise<{ feed: DiscoveredFeed | null; 
       return { feed: { url, title: parsed.title ?? null, type: parsed.mimeType }, html: null, finalUrl: url };
     } catch {
       // Fall back to standard feed discovery (e.g. /rss) if the public API is unavailable.
+    }
+  }
+  if (isMastodonFeedUrl(url)) {
+    try {
+      const parsed = await fetchMastodonFeed(url, { priority: "interactive" });
+      if (parsed) {
+        return { feed: { url, title: parsed.title ?? null, type: parsed.mimeType }, html: null, finalUrl: url };
+      }
+    } catch {
+      // Fall back to standard feed discovery if the instance API is unavailable.
     }
   }
   try {
