@@ -53,3 +53,31 @@ export function decodeEntities(text: string | null | undefined): string | null |
   }
   return current;
 }
+
+/**
+ * Derives a compact headline from item text when a feed (e.g. Bluesky, Mastodon, microblogs) omits `<title>`.
+ * Prefers the first non-empty line or sentence and truncates cleanly at a word boundary.
+ */
+export function deriveTitleFromText(text: string | null | undefined, maxLength = 84): string | undefined {
+  if (!text) return undefined;
+  const decoded = decodeEntities(text) ?? text;
+  const lines = decoded
+    .replace(/<(?:br|\/p|\/div|\/li|\/blockquote)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  const firstLine = lines[0];
+  if (!firstLine) return undefined;
+  if (firstLine.length <= maxLength) return firstLine;
+
+  const sentenceMatch = /^(.{20,}?[.!?])(?:\s|$)/.exec(firstLine);
+  if (sentenceMatch && sentenceMatch[1].length <= maxLength) {
+    return sentenceMatch[1];
+  }
+
+  const slice = firstLine.slice(0, maxLength - 1);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxLength * 0.45) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,:;—–-]+$/, "").trimEnd()}…`;
+}

@@ -23,6 +23,7 @@ import { feedRequests, PollDeferredError, sourceHost } from "./requestGate.js";
 import { readPollSettings } from "./pollSettings.js";
 import { detectFeedKind, formatFeedAuthor, itemGuid, itemLink, resolveFeedIconUrls, type ParsedFeed } from "./feedParser.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
+import { fetchBlueskyFeed, isBlueskyFeedUrl, parseBlueskyTarget } from "./bluesky.js";
 import { renewDueWebSubSubscriptions, syncWebSubSubscription } from "./websub.js";
 import { decodeEntities } from "./text.js";
 
@@ -69,8 +70,10 @@ async function refreshYouTubeShowMetadata(feedId: number, siteUrl: string, signa
  */
 function scheduleIconMaintenance(feed: Feed, parsed: ParsedFeed | null): void {
   const siteUrl = parsed?.link || feed.site_url;
+  const isBluesky = isBlueskyFeedUrl(feed.url);
+  const avatarUpgrade = Boolean(isBluesky && parsed?.icons[0] && feed.icon_url !== parsed.icons[0]);
   const needsYouTubeShowMeta = isYouTubeChannelUrl(siteUrl) && (!feed.artwork_url || !feed.description);
-  const iconDue = iconCheckDue(feed.icon_checked_at);
+  const iconDue = iconCheckDue(feed.icon_checked_at) || avatarUpgrade;
   if (!iconDue && !needsYouTubeShowMeta) return;
   if (iconDue) updateFeedIcon(feed.id, feed.icon_url);
   const signal = AbortSignal.timeout(readPollSettings().attemptTimeoutMs);
@@ -83,7 +86,8 @@ function scheduleIconMaintenance(feed: Feed, parsed: ParsedFeed | null): void {
         const htmlUrls = siteUrl ? await discoverIconUrls(siteUrl, signal) : [];
         const feedUrls = parsed ? resolveFeedIconUrls(parsed, siteUrl || feed.url) : { icons: [], logos: [] };
         signal.throwIfAborted();
-        await refreshFeedIcon(feed.id, siteUrl, [...htmlUrls, ...feedUrls.icons], signal, feedUrls.logos);
+        const orderedIcons = isBluesky ? [...feedUrls.icons, ...htmlUrls] : [...htmlUrls, ...feedUrls.icons];
+        await refreshFeedIcon(feed.id, siteUrl, orderedIcons, signal, feedUrls.logos);
       }
     } catch { /* Keep the successful poll; icon failures are best effort. */ }
   })();
@@ -123,21 +127,38 @@ async function trySuggestReplacementForGoneFeed(feed: Feed): Promise<void> {
 async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean): Promise<PollResult> {
   // Backfill show artwork and description once for feeds created before 0.47.0 even if the server returns 304 for cached validators.
   const needsShowBackfill = !feed.artwork_url && !feed.description;
-  let fetched;
-  try {
-    fetched = await fetchFeed(feed.url, {
-      etag: needsShowBackfill ? undefined : feed.etag ?? undefined,
-      lastModified: needsShowBackfill ? undefined : feed.last_modified ?? undefined,
-      signal,
-      priority: interactive ? "interactive" : "background",
-    });
-  } catch (error) {
-    if (error instanceof FeedHttpError && error.status === 410) {
-      await trySuggestReplacementForGoneFeed(feed);
+  const priority = interactive ? "interactive" : "background";
+  const bskyTarget = parseBlueskyTarget(feed.url);
+  let fetched: Awaited<ReturnType<typeof fetchFeed>> | null = null;
+  let parsed: ParsedFeed | null = null;
+
+  if (bskyTarget) {
+    try {
+      parsed = await fetchBlueskyFeed(feed.url, { signal, priority });
+    } catch (error) {
+      // For /profile/<actor>/rss, fall back to the XML RSS feed on transient API errors; custom feeds/lists require the API.
+      if (bskyTarget.kind !== "profile" || !bskyTarget.isRssAlias || (error instanceof FeedHttpError && error.status < 500)) {
+        throw error;
+      }
     }
-    throw error;
   }
-  const parsed = fetched.notModified ? null : await parseFeedBodyAdaptive(fetched.body, signal);
+
+  if (!parsed) {
+    try {
+      fetched = await fetchFeed(feed.url, {
+        etag: needsShowBackfill ? undefined : feed.etag ?? undefined,
+        lastModified: needsShowBackfill ? undefined : feed.last_modified ?? undefined,
+        signal,
+        priority,
+      });
+    } catch (error) {
+      if (error instanceof FeedHttpError && error.status === 410) {
+        await trySuggestReplacementForGoneFeed(feed);
+      }
+      throw error;
+    }
+    parsed = fetched.notModified ? null : await parseFeedBodyAdaptive(fetched.body, signal);
+  }
   signal.throwIfAborted();
   const current = findFeedById(feed.id);
   if (!current || current.url !== feed.url) throw new PollDeferredError(Date.now(), current ? sourceHost(current.url) : sourceHost(feed.url));
@@ -158,7 +179,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
     enclosureDurationSeconds: item.enclosureDurationSeconds,
     chaptersUrl: item.chaptersUrl,
   }));
-  const permanentRedirect = fetched.permanentRedirectUrl && !isUrlBlocked(fetched.permanentRedirectUrl)
+  const permanentRedirect = fetched?.permanentRedirectUrl && !isUrlBlocked(fetched.permanentRedirectUrl)
     ? fetched.permanentRedirectUrl
     : undefined;
   const count = items ? await upsertItemsBatched(feed.id, items, { signal }) : 0;
@@ -184,8 +205,8 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
         description: parsed.description,
         artworkUrl: parsed.artworkUrl,
         detectedKind,
-        etag: fetched.etag,
-        lastModified: fetched.lastModified,
+        etag: fetched?.etag ?? undefined,
+        lastModified: fetched?.lastModified ?? undefined,
       } : {}),
       error: null,
     });
@@ -198,9 +219,9 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   // Icon upkeep is best effort. It runs after this result is returned: the poll slot is free again, and a new subscription that is
   // waiting for the first fetch is answered as soon as the feed is stored, not after the publisher's home page and icons.
   scheduleIconMaintenance(newItems.effectiveFeed, parsed);
-  const hubUrl = fetched.hubUrl ?? parsed?.hubUrl;
+  const hubUrl = fetched?.hubUrl ?? parsed?.hubUrl;
   if (hubUrl) {
-    const topicUrl = fetched.selfUrl ?? parsed?.selfUrl ?? newItems.effectiveFeed.url;
+    const topicUrl = fetched?.selfUrl ?? parsed?.selfUrl ?? newItems.effectiveFeed.url;
     void syncWebSubSubscription(newItems.effectiveFeed, hubUrl, topicUrl).catch(() => {});
   }
   return { newItems: newItems.count, error: null };
@@ -245,6 +266,10 @@ export function pollingMetrics() { return pollingQueue().metrics(); }
 
 /** Fetch and parse a feed without storing anything, to validate a URL before switching to it. */
 export async function probeFeed(url: string): Promise<{ title: string | null; itemCount: number }> {
+  if (isBlueskyFeedUrl(url)) {
+    const parsed = await fetchBlueskyFeed(url, { priority: "interactive" });
+    return { title: parsed.title ?? null, itemCount: parsed.items.length };
+  }
   const fetched = await fetchFeed(url, { priority: "interactive" });
   const parsed = await parseFeedBodyAdaptive(fetched.body);
   return { title: parsed.title ?? null, itemCount: parsed.items.length };

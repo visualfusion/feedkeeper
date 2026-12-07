@@ -47,6 +47,9 @@ export function platformFeedCandidates(url: URL): string[] {
 
   if (host === "bsky.app") {
     if (segments[0] === "profile" && segments[1] && /^[A-Za-z0-9._:-]{1,253}$/.test(segments[1])) {
+      if ((segments[2] === "feed" || segments[2] === "lists") && segments[3] && /^[A-Za-z0-9._~:-]{1,128}$/.test(segments[3])) {
+        return [`https://bsky.app/profile/${segments[1]}/${segments[2]}/${segments[3]}`];
+      }
       return [`https://bsky.app/profile/${segments[1]}/rss`];
     }
     return [];

@@ -28,6 +28,8 @@ test("platform pages lead to their feed address", () => {
 
   assert.deepEqual(candidates("https://bsky.app/profile/bsky.app"), ["https://bsky.app/profile/bsky.app/rss"]);
   assert.deepEqual(candidates("https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3k"), ["https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/rss"]);
+  assert.deepEqual(candidates("https://bsky.app/profile/visualfusion.de/feed/aaabbb"), ["https://bsky.app/profile/visualfusion.de/feed/aaabbb"]);
+  assert.deepEqual(candidates("https://bsky.app/profile/visualfusion.de/lists/3klist"), ["https://bsky.app/profile/visualfusion.de/lists/3klist"]);
   assert.deepEqual(candidates("https://bsky.app/"), []);
 
   assert.deepEqual(candidates("https://github.com/visualfusion/feedkeeper"), ["https://github.com/visualfusion/feedkeeper/releases.atom"]);

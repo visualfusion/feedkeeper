@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeEntities, plainTitle } from "../src/feeds/text.js";
+import { decodeEntities, deriveTitleFromText, plainTitle } from "../src/feeds/text.js";
+import { parseFeedBody } from "../src/feeds/feedParser.js";
 
 test("titles lose leftover and double-encoded HTML entities", () => {
   assert.equal(decodeEntities("Meta&#8217;s Muse AI"), "Meta’s Muse AI");
@@ -45,4 +46,23 @@ test("a title loses the inline markup a feed puts around the search term", () =>
   // Not markup: an angle bracket in a real title stays.
   assert.equal(plainTitle("Why a < b matters"), "Why a < b matters");
   assert.equal(plainTitle("Use the <script> tag with care"), "Use the <script> tag with care");
+});
+
+test("items without a title derive a clean headline from their text", async () => {
+  assert.equal(deriveTitleFromText("First line of a microblog post.\n\nSecond paragraph."), "First line of a microblog post.");
+  assert.equal(
+    deriveTitleFromText("Morning coffee and planning FeedKeeper 1.2. Feedback from Bluesky reshaped the list and added new features."),
+    "Morning coffee and planning FeedKeeper 1.2.",
+  );
+  assert.equal(deriveTitleFromText("   \n  "), undefined);
+
+  const parsed = await parseFeedBody(`<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>Microblog</title>
+      <item>
+        <link>https://example.org/p/1</link>
+        <description>Short status update without a title tag.&#xA;&#xA;More details follow here.</description>
+        <guid>p-1</guid>
+      </item>
+    </channel></rss>`);
+  assert.equal(parsed.items[0]?.title, "Short status update without a title tag.");
 });

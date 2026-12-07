@@ -2,7 +2,7 @@ import Parser from "rss-parser";
 import { normalizePublishedAt } from "./dates.js";
 import { authorLine } from "./author.js";
 import { unwrapRedirectLink } from "./redirectLinks.js";
-import { decodeEntities, plainTitle } from "./text.js";
+import { decodeEntities, deriveTitleFromText, plainTitle } from "./text.js";
 
 export type FeedMimeType = "application/rss+xml" | "application/feed+json";
 
@@ -502,9 +502,9 @@ function parseJsonFeed(body: string): ParsedFeed {
     const rawId = typeof entry.id === "string" && entry.id !== "" ? entry.id : typeof entry.id === "number" ? String(entry.id) : undefined;
     const rawLink = asNonEmptyString(entry.url) ?? asNonEmptyString(entry.external_url);
     const link = itemLink({ link: rawLink, guid: rawId });
-    const itemTitle = plainTitle(asNonEmptyString(entry.title));
     const contentHtml = asNonEmptyString(entry.content_html) ?? null;
     const snippetSource = asNonEmptyString(entry.summary) ?? asNonEmptyString(entry.content_text) ?? contentHtml ?? undefined;
+    const itemTitle = plainTitle(asNonEmptyString(entry.title)) ?? deriveTitleFromText(snippetSource);
 
     const media = extractJsonFeedMedia(entry);
 
@@ -653,9 +653,10 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
       const mediaDescription = extractXmlMediaDescription(item);
       const rawSnippet = item.contentSnippet ?? item.content ?? mediaDescription;
       const rawHtml = item.contentEncoded ?? item["content:encoded"] ?? item.content ?? null;
+      const itemTitle = plainTitle(item.title) ?? deriveTitleFromText(rawSnippet ?? rawHtml);
       return {
-        guid: itemGuid(item),
-        title: plainTitle(item.title),
+        guid: itemGuid({ ...item, title: itemTitle }),
+        title: itemTitle,
         link: itemLink(item),
         contentSnippet: decodeEntities(rawSnippet) ?? undefined,
         contentHtml: rawHtml ?? (mediaDescription ? escapePlainDescriptionHtml(mediaDescription) : null),
@@ -678,6 +679,14 @@ function isYouTubeUrl(rawUrl: string | null | undefined): boolean {
   }
 }
 
+function isVideoEnclosure(enclosureType?: string | null, enclosureUrl?: string | null): boolean {
+  const mime = enclosureType?.toLowerCase().split(";")[0]?.trim();
+  if (mime && (mime.startsWith("video/") || mime === "application/x-mpegurl" || mime === "application/vnd.apple.mpegurl")) {
+    return true;
+  }
+  return Boolean(enclosureUrl && /\.m3u8(?:$|\?)/i.test(enclosureUrl));
+}
+
 /** Classifies a feed as `audio`, `video`, or `article` from its URL and recent items. */
 export function detectFeedKind(
   feedUrl: string,
@@ -689,7 +698,7 @@ export function detectFeedKind(
   let audioCount = 0;
   let videoCount = 0;
   for (const item of sample) {
-    if (item.enclosureType?.toLowerCase().startsWith("video/") || isYouTubeUrl(item.link)) {
+    if (isVideoEnclosure(item.enclosureType, item.enclosureUrl) || isYouTubeUrl(item.link)) {
       videoCount++;
     } else if (item.enclosureUrl) {
       audioCount++;

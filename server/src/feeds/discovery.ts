@@ -3,6 +3,7 @@ import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { decodeEntities } from "./text.js";
 import { applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
+import { fetchBlueskyFeed, isBlueskyFeedUrl } from "./bluesky.js";
 
 export interface DiscoveredFeed {
   url: string;
@@ -42,6 +43,14 @@ function sameUrl(a: string, b: string): boolean {
 }
 
 async function parseFeedAt(url: string): Promise<{ feed: DiscoveredFeed | null; html: string | null; finalUrl: string }> {
+  if (isBlueskyFeedUrl(url)) {
+    try {
+      const parsed = await fetchBlueskyFeed(url, { priority: "interactive" });
+      return { feed: { url, title: parsed.title ?? null, type: parsed.mimeType }, html: null, finalUrl: url };
+    } catch {
+      // Fall back to standard feed discovery (e.g. /rss) if the public API is unavailable.
+    }
+  }
   try {
     const fetched = await fetchFeed(url, { priority: "interactive" });
     const finalUrl = fetched.finalUrl || url;
