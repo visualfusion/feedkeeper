@@ -2,6 +2,13 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.51.2] - 2026-12-07
+
+### Fixed
+- **Apple Podcasts storefront lookup:** Extract the optional two-letter country code from Apple Podcasts URLs (`/de/podcast/...`) via `applePodcastCountry` and pass `country=...` to the iTunes lookup API so region-specific podcasts resolve reliably.
+- **Sync feed icon updates (`0054_sync_feed_icons.sql`):** Added SQLite triggers (`trg_changes_feed_icon_insert`, `trg_changes_feed_icon_update`) so clients receive a `subscription` sync change whenever a feed's cached icon hash is stored or updated.
+- **Mastodon HTML tag stripping:** Hardened HTML tag stripping in the Mastodon adapter (`stripHtmlTags`) and updated `README.md`.
+
 ## [0.51.1] - 2026-12-07
 
 ### Changed
