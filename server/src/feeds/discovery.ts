@@ -1,7 +1,7 @@
 import { fetchFeed } from "./fetcher.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { decodeEntities, stripHtmlTags } from "./text.js";
-import { applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
+import { applePodcastCountry, applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { fetchBlueskyFeed, isBlueskyFeedUrl } from "./bluesky.js";
 import { fetchMastodonFeed, isMastodonFeedUrl } from "./mastodon.js";
@@ -109,7 +109,9 @@ async function platformFeed(url: URL): Promise<DiscoveredFeed | null> {
   const podcastId = applePodcastId(url);
   if (podcastId) {
     try {
-      const lookup = await fetchFeed(`https://itunes.apple.com/lookup?id=${podcastId}&entity=podcast`, { priority: "interactive" });
+      const country = applePodcastCountry(url);
+      const query = country ? `id=${podcastId}&country=${country}&entity=podcast` : `id=${podcastId}&entity=podcast`;
+      const lookup = await fetchFeed(`https://itunes.apple.com/lookup?${query}`, { priority: "interactive" });
       const feedUrl = feedUrlFromAppleLookup(lookup.body);
       if (feedUrl) candidates.push((await assertPublicFeedUrl(feedUrl)).toString());
     } catch {

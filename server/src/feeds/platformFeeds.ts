@@ -124,6 +124,12 @@ export function applePodcastId(url: URL): string | null {
   return /\/id(\d{4,12})(?:[/?]|$)/.exec(url.pathname)?.[1] ?? null;
 }
 
+/** Optional two-letter storefront code from an Apple Podcasts URL (`/de/podcast/...`). */
+export function applePodcastCountry(url: URL): string | null {
+  if (url.hostname.toLowerCase() !== "podcasts.apple.com") return null;
+  return /^\/([a-z]{2})\/podcast\//i.exec(url.pathname)?.[1]?.toLowerCase() ?? null;
+}
+
 /** The feed address in the answer of Apple's lookup service, if it names one. */
 export function feedUrlFromAppleLookup(body: string): string | null {
   try {

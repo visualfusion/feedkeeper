@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  applePodcastCountry,
   applePodcastId,
   fediverseFeedCandidate,
   feedUrlFromAppleLookup,
@@ -71,6 +72,8 @@ test("fediverse and YouTube handle helpers extract feed candidates", () => {
 test("an Apple Podcasts address gives the show's id and the lookup answer its feed", () => {
   assert.equal(applePodcastId(new URL("https://podcasts.apple.com/de/podcast/lage-der-nation/id1204393114")), "1204393114");
   assert.equal(applePodcastId(new URL("https://podcasts.apple.com/us/podcast/x/id1204393114?i=1000")), "1204393114");
+  assert.equal(applePodcastCountry(new URL("https://podcasts.apple.com/de/podcast/lage-der-nation/id1204393114")), "de");
+  assert.equal(applePodcastCountry(new URL("https://podcasts.apple.com/podcast/x/id1204393114")), null);
   assert.equal(applePodcastId(new URL("https://example.org/podcast/id1204393114")), null);
   assert.equal(feedUrlFromAppleLookup('{"results":[{"kind":"podcast","feedUrl":"https://example.org/feed.xml"}]}'), "https://example.org/feed.xml");
   assert.equal(feedUrlFromAppleLookup('{"results":[]}'), null);
