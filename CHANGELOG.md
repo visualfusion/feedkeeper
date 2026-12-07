@@ -2,6 +2,14 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.50.2] - 2026-12-07
+
+### Fixed
+- **Bluesky reader & icon polish:**
+  - Mark Bluesky posts (`bsky.app/profile/*/post/*`) as `feed_only` so clients display the full post directly without showing "The full article is not available right now" or attempting SPA extraction.
+  - Stop setting `artworkUrl` on Bluesky feeds (and clear stale `artwork_url` values on poll) so text-only posts do not inherit the profile avatar as an article hero image.
+  - Refresh Bluesky avatar icons synchronously on upgrade without waiting for HTML icon discovery so the profile avatar appears immediately on the first sync.
+
 ## [0.50.1] - 2026-12-07
 
 ### Fixed
