@@ -18,9 +18,12 @@ export function feedErrorMessage(t: TFunction, code: string, feedUrl?: string | 
   const http = /^feed_http_(\d{3})$/.exec(code);
   if (http) {
     const status = Number(http[1]);
+    if (isRedditHost(feedUrl) && (status === 403 || status === 404 || status === 410 || status === 429)) {
+      return t("feeds.errors.redditLimited");
+    }
     if (status === 404 || status === 410) return t("feeds.errors.notFound", { status });
     if (status === 401 || status === 403) return t("feeds.errors.refused", { status });
-    if (status === 429) return isRedditHost(feedUrl) ? t("feeds.errors.redditLimited") : t("feeds.errors.limited");
+    if (status === 429) return t("feeds.errors.limited");
     if (status >= 400 && status < 500 && status !== 408 && status !== 425) return t("feeds.errors.rejected", { status });
     return t("feeds.errors.unavailable", { status });
   }

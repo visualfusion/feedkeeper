@@ -59,6 +59,8 @@
     "unsubscribeConfirm": "Unsubscribe from \"{{title}}\"?",
     "unread": "{{count}} unread",
     "alreadySubscribed": "You are already subscribed to this feed.",
+    "xUnsupported": "X does not offer public RSS feeds or free API access. Follow Mastodon or Bluesky profiles instead, or use an externally generated RSS feed.",
+    "redditUnsupported": "Reddit discontinued public RSS feeds and blocks server requests. Follow open platforms instead, or use an externally generated RSS feed.",
     "noFeedsFoundOnPage": "No RSS or Atom feeds found on this webpage.",
     "interval": "Checks every",
     "minutesShort": "{{count}} min",
@@ -105,7 +107,7 @@
       "refused": "The source refuses access (error {{status}}).",
       "rejected": "The source rejected the request (error {{status}}).",
       "limited": "The source limits requests. FeedKeeper tries again later.",
-      "redditLimited": "Reddit currently blocks automatic server requests for this feed.",
+      "redditLimited": "Reddit discontinued public RSS feeds and blocks automatic server requests.",
       "timeout": "The source did not answer in time. FeedKeeper tries again automatically.",
       "network": "The source could not be reached. FeedKeeper tries again automatically.",
       "invalidFeed": "The answer is not a valid feed."

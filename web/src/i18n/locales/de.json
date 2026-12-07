@@ -59,6 +59,8 @@
     "unsubscribeConfirm": "\"{{title}}\" wirklich abbestellen?",
     "unread": "{{count}} ungelesen",
     "alreadySubscribed": "Dieser Feed ist bereits abonniert.",
+    "xUnsupported": "X bietet keine öffentlichen RSS-Feeds und keinen freien API-Zugang an. Folge stattdessen Mastodon oder Bluesky oder nutze einen extern erzeugten RSS-Feed.",
+    "redditUnsupported": "Reddit hat öffentliche RSS-Feeds eingestellt und blockiert Serverabrufe. Folge stattdessen offenen Plattformen oder nutze einen extern erzeugten RSS-Feed.",
     "noFeedsFoundOnPage": "Auf dieser Website wurde kein RSS- oder Atom-Feed gefunden.",
     "interval": "Prüfintervall",
     "minutesShort": "{{count}} Min.",
@@ -105,7 +107,7 @@
       "refused": "Die Quelle verweigert den Zugriff (Fehler {{status}}).",
       "rejected": "Die Quelle hat die Anfrage abgelehnt (Fehler {{status}}).",
       "limited": "Die Quelle begrenzt die Abrufe. FeedKeeper versucht es später erneut.",
-      "redditLimited": "Reddit blockiert derzeit automatische Serverabrufe für diesen Feed.",
+      "redditLimited": "Reddit hat öffentliche RSS-Feeds eingestellt und blockiert automatische Serverabrufe.",
       "timeout": "Die Quelle hat nicht rechtzeitig geantwortet. FeedKeeper versucht es automatisch erneut.",
       "network": "Die Quelle war nicht erreichbar. FeedKeeper versucht es automatisch erneut.",
       "invalidFeed": "Die Antwort ist kein gültiger Feed."

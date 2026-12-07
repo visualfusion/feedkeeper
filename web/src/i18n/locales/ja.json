@@ -59,6 +59,8 @@
     "unsubscribeConfirm": "「{{title}}」の購読を解除しますか？",
     "unread": "未読{{count}}件",
     "alreadySubscribed": "このフィードはすでに購読されています。",
+    "xUnsupported": "Xは公開RSSフィードや無償のAPIアクセスを提供していません。MastodonやBlueskyをフォローするか、外部で生成したRSSフィードをご利用ください。",
+    "redditUnsupported": "Redditは公開RSSフィードを終了し、サーバーからの取得をブロックしています。ほかの公開プラットフォームや外部で生成したRSSフィードをご利用ください。",
     "noFeedsFoundOnPage": "このWebページからRSS/Atomフィードが見つかりませんでした。",
     "interval": "確認間隔",
     "minutesShort": "{{count}}分",
@@ -105,7 +107,7 @@
       "refused": "ソースがアクセスを拒否しています（エラー{{status}}）。",
       "rejected": "ソースがリクエストを拒否しました（エラー{{status}}）。",
       "limited": "ソースがリクエストを制限しています。FeedKeeperが後で再試行します。",
-      "redditLimited": "現在、Redditはこのフィードへのサーバーからの自動取得をブロックしています。",
+      "redditLimited": "Redditは公開RSSフィードを終了し、サーバーからの自動取得をブロックしています。",
       "timeout": "ソースが時間内に応答しませんでした。FeedKeeperが自動的に再試行します。",
       "network": "ソースに接続できませんでした。FeedKeeperが自動的に再試行します。",
       "invalidFeed": "応答が有効なフィードではありません。"

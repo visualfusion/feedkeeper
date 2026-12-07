@@ -16,17 +16,19 @@ const GITHUB_RESERVED = new Set([
 const YOUTUBE_CHANNEL_ID = /^UC[A-Za-z0-9_-]{10,64}$/;
 const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
+export type UnsupportedPlatform = "x" | "reddit";
+
+/** Returns why a host cannot be subscribed directly because it blocks public feeds/APIs. */
+export function unsupportedPlatformReason(url: URL): UnsupportedPlatform | null {
+  const host = url.hostname.toLowerCase();
+  if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com")) return "x";
+  if (host === "reddit.com" || host.endsWith(".reddit.com")) return "reddit";
+  return null;
+}
+
 export function platformFeedCandidates(url: URL): string[] {
   const host = url.hostname.toLowerCase().replace(/^(www|old|new|m)\./, "");
   const segments = url.pathname.split("/").filter(Boolean);
-
-  if (host === "reddit.com") {
-    // /r/name, /r/name/top, /user/name: every one of them has a feed at the end of its base path.
-    if ((segments[0] === "r" || segments[0] === "user") && segments[1] && SAFE_SEGMENT.test(segments[1])) {
-      return [`https://www.reddit.com/${segments[0]}/${segments[1]}/.rss`];
-    }
-    return [];
-  }
 
   if (host === "medium.com") {
     const first = segments[0];
@@ -97,7 +99,7 @@ export function platformFeedCandidates(url: URL): string[] {
  */
 export function fediverseFeedCandidate(url: URL): string | null {
   const host = url.hostname.toLowerCase().replace(/^(www|m)\./, "");
-  if (host === "medium.com" || host === "youtube.com" || host === "substack.com" || host === "tiktok.com" || host === "bsky.app") return null;
+  if (host === "medium.com" || host === "youtube.com" || host === "substack.com" || host === "tiktok.com" || host === "bsky.app" || host === "reddit.com" || host === "x.com" || host === "twitter.com") return null;
   const segments = url.pathname.split("/").filter(Boolean);
   if (segments[0]?.startsWith("@") && /^@[A-Za-z0-9_.-]{1,100}$/.test(segments[0])) {
     return `${url.origin}/${segments[0]}.rss`;

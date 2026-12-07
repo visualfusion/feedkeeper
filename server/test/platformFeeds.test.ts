@@ -5,15 +5,17 @@ import {
   fediverseFeedCandidate,
   feedUrlFromAppleLookup,
   platformFeedCandidates,
+  unsupportedPlatformReason,
   youtubeChannelFeedFromHtml,
 } from "../src/feeds/platformFeeds.js";
 
 const candidates = (address: string) => platformFeedCandidates(new URL(address));
 
 test("platform pages lead to their feed address", () => {
-  assert.deepEqual(candidates("https://www.reddit.com/r/apple"), ["https://www.reddit.com/r/apple/.rss"]);
-  assert.deepEqual(candidates("https://old.reddit.com/r/swift/top/?t=week"), ["https://www.reddit.com/r/swift/.rss"]);
-  assert.deepEqual(candidates("https://reddit.com/user/spez"), ["https://www.reddit.com/user/spez/.rss"]);
+  // Reddit discontinued public RSS feeds and blocks server scraping.
+  assert.deepEqual(candidates("https://www.reddit.com/r/apple"), []);
+  assert.deepEqual(candidates("https://old.reddit.com/r/swift/top/?t=week"), []);
+  assert.deepEqual(candidates("https://reddit.com/user/spez"), []);
   assert.deepEqual(candidates("https://reddit.com/"), []);
 
   assert.deepEqual(candidates("https://medium.com/@kentcdodds"), ["https://medium.com/feed/@kentcdodds"]);
@@ -53,6 +55,8 @@ test("fediverse and YouTube handle helpers extract feed candidates", () => {
   assert.equal(fediverseFeedCandidate(new URL("https://medium.com/@kentcdodds")), null);
   assert.equal(fediverseFeedCandidate(new URL("https://www.youtube.com/@mkbhd")), null);
   assert.equal(fediverseFeedCandidate(new URL("https://bsky.app/@visualfusion")), null);
+  assert.equal(fediverseFeedCandidate(new URL("https://www.reddit.com/@user")), null);
+  assert.equal(fediverseFeedCandidate(new URL("https://x.com/@visualfusion")), null);
 
   assert.equal(
     youtubeChannelFeedFromHtml('<html><script>var x={"channelId":"UCBJycsmduvYEL83R_U4JriQ"};</script></html>', new URL("https://www.youtube.com/@mkbhd")),
@@ -71,4 +75,14 @@ test("an Apple Podcasts address gives the show's id and the lookup answer its fe
   assert.equal(feedUrlFromAppleLookup('{"results":[{"kind":"podcast","feedUrl":"https://example.org/feed.xml"}]}'), "https://example.org/feed.xml");
   assert.equal(feedUrlFromAppleLookup('{"results":[]}'), null);
   assert.equal(feedUrlFromAppleLookup("not json"), null);
+});
+
+test("unsupported platforms (X and Reddit) are identified for clear user feedback", () => {
+  assert.equal(unsupportedPlatformReason(new URL("https://x.com/visualfusion")), "x");
+  assert.equal(unsupportedPlatformReason(new URL("https://twitter.com/visualfusion")), "x");
+  assert.equal(unsupportedPlatformReason(new URL("https://mobile.twitter.com/visualfusion")), "x");
+  assert.equal(unsupportedPlatformReason(new URL("https://www.reddit.com/r/apple")), "reddit");
+  assert.equal(unsupportedPlatformReason(new URL("https://old.reddit.com/r/swift")), "reddit");
+  assert.equal(unsupportedPlatformReason(new URL("https://mastodon.social/@visualfusion")), null);
+  assert.equal(unsupportedPlatformReason(new URL("https://bsky.app/profile/visualfusion.de")), null);
 });

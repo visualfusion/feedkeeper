@@ -1,7 +1,7 @@
 import { fetchFeed } from "./fetcher.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { decodeEntities } from "./text.js";
-import { applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
+import { applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { fetchBlueskyFeed, isBlueskyFeedUrl } from "./bluesky.js";
 import { fetchMastodonFeed, isMastodonFeedUrl } from "./mastodon.js";
@@ -129,6 +129,7 @@ async function platformFeed(url: URL): Promise<DiscoveredFeed | null> {
  */
 export async function discoverFeeds(inputUrl: string): Promise<DiscoveredFeed[]> {
   const validated = await assertPublicFeedUrl(inputUrl);
+  if (unsupportedPlatformReason(validated)) return [];
   const targetUrl = validated.toString();
 
   // 0. Platforms whose feed address follows from the page address (and which often hide the page from us).

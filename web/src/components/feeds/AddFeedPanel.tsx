@@ -40,6 +40,10 @@ export function AddFeedPanel({ folderOptions, defaultFolderId, initialUrl = "", 
         setCandidates((err.data as { feeds: DiscoveredFeed[] }).feeds);
       } else if (err instanceof ApiError && err.code === "already_subscribed") {
         toast.error(t("feeds.alreadySubscribed"));
+      } else if (err instanceof ApiError && err.code === "x_feeds_unsupported") {
+        toast.error(t("feeds.xUnsupported"));
+      } else if (err instanceof ApiError && err.code === "reddit_feeds_unsupported") {
+        toast.error(t("feeds.redditUnsupported"));
       } else if (err instanceof ApiError && (err.code === "no_feeds_found" || err.code === "invalid_feed")) {
         toast.error(t("feeds.noFeedsFoundOnPage"));
       } else {
