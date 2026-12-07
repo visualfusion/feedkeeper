@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeEntities, deriveTitleFromText, plainTitle } from "../src/feeds/text.js";
+import { decodeEntities, deriveTitleFromText, plainTitle, stripHtmlTags } from "../src/feeds/text.js";
 import { parseFeedBody } from "../src/feeds/feedParser.js";
 
 test("titles lose leftover and double-encoded HTML entities", () => {
@@ -65,4 +65,6 @@ test("items without a title derive a clean headline from their text", async () =
       </item>
     </channel></rss>`);
   assert.equal(parsed.items[0]?.title, "Short status update without a title tag.");
+  assert.equal(stripHtmlTags("<p>Hello <b>world</b></p>"), "Hello world");
+  assert.ok(!stripHtmlTags("<scrip<script>>alert(1)</script>").includes("<script"));
 });

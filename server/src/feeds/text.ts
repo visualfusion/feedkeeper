@@ -54,6 +54,17 @@ export function decodeEntities(text: string | null | undefined): string | null |
   return current;
 }
 
+/** Strips HTML tags cleanly in a loop so nested or malformed markup cannot reconstruct a tag. */
+export function stripHtmlTags(input: string, replacement = ""): string {
+  let text = input;
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]+>/g, replacement);
+  } while (text !== previous);
+  return text;
+}
+
 /**
  * Derives a compact headline from item text when a feed (e.g. Bluesky, Mastodon, microblogs) omits `<title>`.
  * Prefers the first non-empty line or sentence and truncates cleanly at a word boundary.
@@ -61,9 +72,10 @@ export function decodeEntities(text: string | null | undefined): string | null |
 export function deriveTitleFromText(text: string | null | undefined, maxLength = 84): string | undefined {
   if (!text) return undefined;
   const decoded = decodeEntities(text) ?? text;
-  const lines = decoded
-    .replace(/<(?:br|\/p|\/div|\/li|\/blockquote)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+  const lines = stripHtmlTags(
+    decoded.replace(/<(?:br|\/p|\/div|\/li|\/blockquote)\b[^>]*>/gi, "\n"),
+    " ",
+  )
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean);

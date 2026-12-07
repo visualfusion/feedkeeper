@@ -1,6 +1,6 @@
 import { fetchFeed } from "./fetcher.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
-import { decodeEntities } from "./text.js";
+import { decodeEntities, stripHtmlTags } from "./text.js";
 import { applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { fetchBlueskyFeed, isBlueskyFeedUrl } from "./bluesky.js";
@@ -236,15 +236,5 @@ function getAttr(attrsStr: string, attrName: string): string | null {
   const match = regex.exec(attrsStr);
   if (!match) return null;
   return match[1] ?? match[2] ?? match[3] ?? null;
-}
-
-function stripHtmlTags(input: string): string {
-  let text = input;
-  let previous: string;
-  do {
-    previous = text;
-    text = text.replace(/<[^>]+>/g, "");
-  } while (text !== previous);
-  return text;
 }
 

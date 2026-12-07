@@ -1,7 +1,7 @@
 import type { RequestPriority } from "./requestGate.js";
 import type { ParsedFeed, ParsedFeedItem } from "./feedParser.js";
 import { FeedHttpError, fetchFeed } from "./fetcher.js";
-import { decodeEntities, deriveTitleFromText } from "./text.js";
+import { decodeEntities, deriveTitleFromText, stripHtmlTags } from "./text.js";
 
 const NON_MASTODON_HOSTS = new Set([
   "medium.com",
@@ -203,11 +203,9 @@ export function cleanMastodonHtml(html: string | undefined): string {
 }
 
 function htmlToPlainText(html: string): string {
-  const decoded = decodeEntities(
-    html
-      .replace(/<(?:br|\/p|\/div|\/li|\/blockquote)\b[^>]*>/gi, "\n")
-      .replace(/<[^>]+>/g, ""),
-  ) ?? "";
+  const withoutBreaks = html.replace(/<(?:br|\/p|\/div|\/li|\/blockquote)\b[^>]*>/gi, "\n");
+  const stripped = stripHtmlTags(withoutBreaks);
+  const decoded = decodeEntities(stripped) ?? "";
   return decoded
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())
