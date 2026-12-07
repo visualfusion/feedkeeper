@@ -451,7 +451,8 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
         const keptPrevious = retained !== null && next !== retained;
         const nextSnippet = keptPrevious ? null : row.contentSnippet ?? null;
         const previousImageIsLegacyYouTubeSwf = Boolean(previous.image_url && /^https?:\/\/(?:www\.)?youtube\.com\/v\//i.test(previous.image_url));
-        const reusablePreviousImage = previous.image_url && !isAvatarImageUrl(previous.image_url) && !previousImageIsLegacyYouTubeSwf ? previous.image_url : null;
+        const previousIsLegacyBskyCdn = Boolean(previous.image_url && /^https:\/\/cdn\.bsky\.app\/img\//i.test(previous.image_url));
+        const reusablePreviousImage = previous.image_url && !isAvatarImageUrl(previous.image_url) && !previousImageIsLegacyYouTubeSwf && !previousIsLegacyBskyCdn ? previous.image_url : null;
         const nextImage = largerHeroImage(row.imageUrl, retained, row.link ?? previous.link ?? null) ?? reusablePreviousImage ?? row.imageUrl ?? null;
 
         const changed = (row.title !== undefined && row.title !== previous.title) ||

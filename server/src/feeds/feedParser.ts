@@ -285,8 +285,11 @@ function cleanImageUrl(url: string): string {
 
 export function isAvatarImageUrl(url: string): boolean {
   try {
-    const host = new URL(url.trim()).hostname.toLowerCase();
-    return host === "avatars.githubusercontent.com" || host.endsWith(".avatars.githubusercontent.com");
+    const parsed = new URL(url.trim());
+    const host = parsed.hostname.toLowerCase();
+    return host === "avatars.githubusercontent.com" ||
+      host.endsWith(".avatars.githubusercontent.com") ||
+      (host === "cdn.bsky.app" && parsed.pathname.startsWith("/img/avatar/"));
   } catch {
     return false;
   }

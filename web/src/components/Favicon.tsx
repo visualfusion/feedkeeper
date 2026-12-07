@@ -28,6 +28,7 @@ interface FaviconProps {
   fallbackName?: string;
   /** The feed, whose icon this server can deliver; it is kept for offline use. */
   feedId?: number;
+  iconHash?: string | null;
   /** Icon declared by the site, discovered by the server; tried before guessing /favicon.ico. */
   iconUrl?: string | null;
   siteUrl?: string | null;
@@ -36,8 +37,8 @@ interface FaviconProps {
   className: string;
 }
 
-export function Favicon({ feedId, iconUrl, siteUrl, feedUrl, articleUrl, fallbackName, className }: FaviconProps) {
-  const sourceKey = JSON.stringify([feedId, iconUrl, siteUrl, feedUrl, articleUrl]);
+export function Favicon({ feedId, iconHash, iconUrl, siteUrl, feedUrl, articleUrl, fallbackName, className }: FaviconProps) {
+  const sourceKey = JSON.stringify([feedId, iconHash, iconUrl, siteUrl, feedUrl, articleUrl]);
   const [loaded, setLoaded] = useState<{ key: string; url: string } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
 
@@ -48,7 +49,9 @@ export function Favicon({ feedId, iconUrl, siteUrl, feedUrl, articleUrl, fallbac
     async function findFavicon() {
       // When feedId is present, the server is the authoritative source for the feed icon.
       if (feedId) {
-        const serverIconUrl = `/api/feeds/${feedId}/icon`;
+        const serverIconUrl = iconHash
+          ? `/api/feeds/${feedId}/icon?v=${encodeURIComponent(iconHash)}`
+          : `/api/feeds/${feedId}/icon`;
         if (await loadFavicon(serverIconUrl)) {
           if (!cancelled) setLoaded({ key: sourceKey, url: serverIconUrl });
         } else if (!cancelled) setFailedKey(sourceKey);

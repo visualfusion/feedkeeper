@@ -3,7 +3,7 @@ import { FeedHttpError, fetchFeed } from "./fetcher.js";
 import { discoverFeeds } from "./discovery.js";
 import { isHostBlocked } from "./blockedHosts.js";
 import { discoverIconUrls, iconCheckDue } from "./icon.js";
-import { refreshFeedIcon } from "./feedIcon.js";
+import { getFeedIconHash, refreshFeedIcon } from "./feedIcon.js";
 import { enqueueNewItemNotifications, startPushOutbox, stopPushOutbox } from "../pushOutbox.js";
 import { hasUserCapability } from "../auth/capabilities.js";
 import {
@@ -71,7 +71,8 @@ async function refreshYouTubeShowMetadata(feedId: number, siteUrl: string, signa
 function scheduleIconMaintenance(feed: Feed, parsed: ParsedFeed | null): void {
   const siteUrl = parsed?.link || feed.site_url;
   const isBluesky = isBlueskyFeedUrl(feed.url);
-  const avatarUpgrade = Boolean(isBluesky && parsed?.icons[0] && feed.icon_url !== parsed.icons[0]);
+  const hasStoredIcon = Boolean(getFeedIconHash(feed.id));
+  const avatarUpgrade = Boolean(isBluesky && parsed?.icons[0] && (!hasStoredIcon || feed.icon_url !== parsed.icons[0]));
   const needsYouTubeShowMeta = isYouTubeChannelUrl(siteUrl) && (!feed.artwork_url || !feed.description);
   const iconDue = iconCheckDue(feed.icon_checked_at) || avatarUpgrade;
   if (!iconDue && !needsYouTubeShowMeta) return;
@@ -219,11 +220,12 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   })();
   // Push is committed above and dispatched independently of the feed deadline.
   startPushOutbox();
-  if (bskyTarget && parsed?.icons[0] && newItems.effectiveFeed.icon_url !== parsed.icons[0]) {
+  const hasStoredIcon = Boolean(getFeedIconHash(feed.id));
+  if (bskyTarget && parsed?.icons[0] && (!hasStoredIcon || newItems.effectiveFeed.icon_url !== parsed.icons[0])) {
     try {
       updateFeedIcon(feed.id, newItems.effectiveFeed.icon_url);
-      await refreshFeedIcon(feed.id, parsed.link || newItems.effectiveFeed.site_url, parsed.icons, AbortSignal.timeout(4000), parsed.logos);
-    } catch { /* Fall back to background icon maintenance if the avatar CDN is slow. */ }
+      await refreshFeedIcon(feed.id, parsed.link || newItems.effectiveFeed.site_url, parsed.icons, AbortSignal.timeout(6000), parsed.logos);
+    } catch { /* Fall back to background icon maintenance if the avatar PDS is slow. */ }
   }
   // Icon upkeep is best effort. It runs after this result is returned: the poll slot is free again, and a new subscription that is
   // waiting for the first fetch is answered as soon as the feed is stored, not after the publisher's home page and icons.

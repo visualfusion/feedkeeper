@@ -224,7 +224,7 @@ export function FeedRow({ feed, editing, refreshing, highlighted = false, folder
           </span>
         )}
 
-        <Favicon feedId={feed.id} iconUrl={feed.icon_url} siteUrl={feed.site_url} feedUrl={feed.url} fallbackName={name} className="h-5 w-5 shrink-0 rounded object-contain text-xs leading-none" />
+        <Favicon feedId={feed.id} iconHash={feed.icon_hash} iconUrl={feed.icon_url} siteUrl={feed.site_url} feedUrl={feed.url} fallbackName={name} className="h-5 w-5 shrink-0 rounded object-contain text-xs leading-none" />
 
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">

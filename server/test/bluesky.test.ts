@@ -129,9 +129,17 @@ test("parseBlueskyFeedPayload renders images, link cards, quotes, videos, repost
       post: {
         uri: "at://did:plc:author/app.bsky.feed.post/vid1",
         author: { did: "did:plc:author", handle: "visualfusion.de", displayName: "visualfusion" },
-        record: { text: "", createdAt: "2026-12-04T09:00:00Z" },
+        record: {
+          text: "",
+          createdAt: "2026-12-04T09:00:00Z",
+          embed: {
+            $type: "app.bsky.embed.video",
+            video: { $type: "blob", ref: { $link: "bafkreividblob123" }, mimeType: "video/mp4" },
+          },
+        },
         embed: {
           $type: "app.bsky.embed.video#view",
+          cid: "bafkreividblob123",
           playlist: "https://video.cdn.bsky.app/hls/did:plc:author/vid/playlist.m3u8",
           thumbnail: "https://video.cdn.bsky.app/hls/did:plc:author/vid/thumbnail.jpg",
           alt: "Demo clip",
@@ -152,7 +160,9 @@ test("parseBlueskyFeedPayload renders images, link cards, quotes, videos, repost
 
   assert.equal(parsed.title, "visualfusion (@visualfusion.de)");
   assert.equal(parsed.artworkUrl, undefined);
-  assert.deepEqual(parsed.icons, ["https://cdn.bsky.app/img/avatar/plain/did:plc:author/avatar"]);
+  assert.deepEqual(parsed.icons, [
+    "https://bsky.social/xrpc/com.atproto.sync.getBlob?did=did%3Aplc%3Aauthor&cid=avatar",
+  ]);
   // Thread parts 1 & 2 merged into 1 article -> 3 items total
   assert.equal(parsed.items.length, 3);
 
@@ -171,8 +181,11 @@ test("parseBlueskyFeedPayload renders images, link cards, quotes, videos, repost
   const videoItem = parsed.items[2];
   assert.equal(videoItem.title, "Demo clip");
   assert.equal(videoItem.imageUrl, "https://video.cdn.bsky.app/hls/did:plc:author/vid/thumbnail.jpg");
-  assert.equal(videoItem.enclosureUrl, "https://video.cdn.bsky.app/hls/did:plc:author/vid/playlist.m3u8");
-  assert.equal(videoItem.enclosureType, "application/x-mpegURL");
+  assert.equal(
+    videoItem.enclosureUrl,
+    "https://bsky.social/xrpc/com.atproto.sync.getBlob?did=did%3Aplc%3Aauthor&cid=bafkreividblob123",
+  );
+  assert.equal(videoItem.enclosureType, "video/mp4");
   assert.equal(detectFeedKind("https://bsky.app/profile/visualfusion.de/rss", parsed.items), "article");
   assert.equal(detectFeedKind("https://bsky.app/profile/visualfusion.de/rss", [videoItem]), "video");
 });

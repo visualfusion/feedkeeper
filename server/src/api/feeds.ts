@@ -54,7 +54,12 @@ feedsRouter.get("/:feedId/icon", iconLimiter, async (req, res) => {
     res.status(404).json({ error: "not_found" });
     return;
   }
-  res.setHeader("Cache-Control", "private, max-age=86400");
+  const v = typeof req.query.v === "string" ? req.query.v : "";
+  if (v && v === icon.hash) {
+    res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+  } else {
+    res.setHeader("Cache-Control", "private, no-cache");
+  }
   // SVG icons must never run scripts, even when opened directly.
   res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
   res.type(icon.mime).send(icon.buffer);

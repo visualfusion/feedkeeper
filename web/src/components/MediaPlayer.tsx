@@ -14,6 +14,14 @@ export function formatMediaDuration(seconds: number): string {
   return `${minutes}:${String(secs).padStart(2, "0")}`;
 }
 
+export function isVideoEnclosure(enclosureType?: string | null, enclosureUrl?: string | null): boolean {
+  const mime = enclosureType?.toLowerCase().split(";")[0]?.trim();
+  if (mime && (mime.startsWith("video/") || mime === "application/x-mpegurl" || mime === "application/vnd.apple.mpegurl")) {
+    return true;
+  }
+  return Boolean(enclosureUrl && /\.m3u8(?:$|\?)/i.test(enclosureUrl));
+}
+
 export function youtubeVideoId(rawUrl?: string | null): string | null {
   if (!rawUrl) return null;
   try {
@@ -53,7 +61,7 @@ export function MediaPlayer({ item }: { item: Item }) {
   const restoredForItemRef = useRef<number | null>(null);
   const lastSavedAtRef = useRef<number>(0);
 
-  const isVideo = item.enclosure_type?.toLowerCase().startsWith("video/") ?? false;
+  const isVideo = isVideoEnclosure(item.enclosure_type, item.enclosure_url);
   const ytId = !item.enclosure_url ? youtubeVideoId(item.link) : null;
 
   useEffect(() => {

@@ -155,6 +155,7 @@ export interface Feed {
   full_text_mode: "auto" | "never";
   full_text_blocked_at: string | null;
   icon_url: string | null;
+  icon_hash?: string | null;
   /** 1 when new articles of this feed trigger a notification. */
   notify: number;
   /** 1 when this feed's unread articles count towards the number on the app icon. */

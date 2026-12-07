@@ -49,11 +49,18 @@ export interface BskyExternal {
   thumb?: string;
 }
 
+export interface BskyRecordEmbed {
+  $type?: string;
+  video?: { ref?: { $link?: string }; mimeType?: string };
+  media?: { video?: { ref?: { $link?: string }; mimeType?: string } };
+}
+
 export interface BskyRecordValue {
   $type?: string;
   text?: string;
   facets?: BskyFacet[];
   createdAt?: string;
+  embed?: BskyRecordEmbed;
   reply?: {
     root?: { uri?: string };
     parent?: { uri?: string };
@@ -71,6 +78,7 @@ export interface BskyViewRecord {
 
 export interface BskyEmbed {
   $type?: string;
+  cid?: string;
   images?: BskyImage[];
   external?: BskyExternal;
   playlist?: string;
@@ -126,6 +134,29 @@ function safeHttpUrl(raw: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Resolves `cdn.bsky.app` image URLs to ATProto PDS `getBlob` URLs so server-side fetches
+ * (icons, proxy images, offline archives) bypass BunnyCDN datacenter-IP 403 blocks.
+ */
+export function bskyBlobUrlFromCdn(raw: string | undefined): string | null {
+  const safe = safeHttpUrl(raw);
+  if (!safe) return null;
+  try {
+    const parsed = new URL(safe);
+    if (parsed.hostname.toLowerCase() !== "cdn.bsky.app") return safe;
+    const match = /^\/img\/(?:avatar|feed_fullsize|feed_thumbnail)\/plain\/(did:[^/]+)\/([^/@?]+)/i.exec(parsed.pathname);
+    if (!match) return safe;
+    return `https://bsky.social/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(match[1])}&cid=${encodeURIComponent(match[2])}`;
+  } catch {
+    return safe;
+  }
+}
+
+function pdsBlobUrl(did: string | undefined, cid: string | undefined): string | null {
+  if (!did || !cid) return null;
+  return `https://bsky.social/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`;
 }
 
 /** Recognizes Bluesky profile, RSS-alias, custom-feed, and list URLs. */
@@ -233,6 +264,8 @@ function renderEmbedHtml(
   embed: BskyEmbed | undefined,
   postUrl: string | undefined,
   mediaOut: { imageUrl: string | null; enclosureUrl: string | null; enclosureType: string | null },
+  authorDid?: string,
+  recordEmbed?: BskyRecordEmbed,
   depth = 0,
 ): string {
   if (!embed || depth > 2) return "";
@@ -241,9 +274,9 @@ function renderEmbedHtml(
   if (type.startsWith("app.bsky.embed.images") && Array.isArray(embed.images)) {
     return embed.images
       .map((img) => {
-        const src = safeHttpUrl(img.fullsize) ?? safeHttpUrl(img.thumb);
+        const src = bskyBlobUrlFromCdn(img.fullsize) ?? bskyBlobUrlFromCdn(img.thumb);
         if (!src) return "";
-        if (!mediaOut.imageUrl) mediaOut.imageUrl = safeHttpUrl(img.thumb) ?? src;
+        if (!mediaOut.imageUrl) mediaOut.imageUrl = src;
         const alt = img.alt?.trim() ?? "";
         const caption = alt ? `<figcaption>${escapeHtml(alt)}</figcaption>` : "";
         return `<figure><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}">${caption}</figure>`;
@@ -255,7 +288,7 @@ function renderEmbedHtml(
     const ext = embed.external;
     const href = safeHttpUrl(ext.uri);
     if (!href) return "";
-    const thumb = safeHttpUrl(ext.thumb);
+    const thumb = bskyBlobUrlFromCdn(ext.thumb);
     if (!mediaOut.imageUrl && thumb) mediaOut.imageUrl = thumb;
     let host = "";
     try { host = new URL(href).hostname.replace(/^www\./, ""); } catch { /* ignore */ }
@@ -268,21 +301,28 @@ function renderEmbedHtml(
 
   if (type.startsWith("app.bsky.embed.video")) {
     const thumb = safeHttpUrl(embed.thumbnail);
+    const videoCid = recordEmbed?.video?.ref?.$link ?? recordEmbed?.media?.video?.ref?.$link ?? embed.cid;
+    const mp4 = pdsBlobUrl(authorDid, videoCid);
     const playlist = safeHttpUrl(embed.playlist);
     if (!mediaOut.imageUrl && thumb) mediaOut.imageUrl = thumb;
-    if (!mediaOut.enclosureUrl && playlist) {
-      mediaOut.enclosureUrl = playlist;
-      mediaOut.enclosureType = "application/x-mpegURL";
+    if (!mediaOut.enclosureUrl) {
+      if (mp4) {
+        mediaOut.enclosureUrl = mp4;
+        mediaOut.enclosureType = recordEmbed?.video?.mimeType || recordEmbed?.media?.video?.mimeType || "video/mp4";
+      } else if (playlist) {
+        mediaOut.enclosureUrl = playlist;
+        mediaOut.enclosureType = "application/x-mpegURL";
+      }
     }
-    const alt = embed.alt?.trim() || "Video";
-    const poster = thumb ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(alt)}">` : "";
-    const watchLink = postUrl ? `<figcaption><a href="${escapeHtml(postUrl)}">Watch video on Bluesky</a></figcaption>` : "";
-    return poster || watchLink ? `<figure>${poster}${watchLink}</figure>` : "";
+    if (!mediaOut.enclosureUrl && postUrl) {
+      return `<p><a href="${escapeHtml(postUrl)}">Watch video on Bluesky</a></p>`;
+    }
+    return "";
   }
 
   if (type.startsWith("app.bsky.embed.recordWithMedia")) {
-    const mediaHtml = renderEmbedHtml(embed.media, postUrl, mediaOut, depth + 1);
-    const recordHtml = embed.record ? renderEmbedHtml({ $type: "app.bsky.embed.record#view", record: embed.record }, postUrl, mediaOut, depth + 1) : "";
+    const mediaHtml = renderEmbedHtml(embed.media, postUrl, mediaOut, authorDid, recordEmbed, depth + 1);
+    const recordHtml = embed.record ? renderEmbedHtml({ $type: "app.bsky.embed.record#view", record: embed.record }, postUrl, mediaOut, undefined, undefined, depth + 1) : "";
     return `${mediaHtml}${recordHtml}`;
   }
 
@@ -294,7 +334,7 @@ function renderEmbedHtml(
     const quoteUrl = atUriToPostUrl(rec.uri, rec.author?.handle);
     const quoteText = rec.value?.text ? renderBlueskyTextHtml(rec.value.text, rec.value.facets) : "";
     const quoteEmbeds = (rec.embeds ?? [])
-      .map((nested) => renderEmbedHtml(nested, quoteUrl, mediaOut, depth + 1))
+      .map((nested) => renderEmbedHtml(nested, quoteUrl, mediaOut, rec.author?.did, rec.value?.embed, depth + 1))
       .join("");
     const linkLine = quoteUrl ? `<p><a href="${escapeHtml(quoteUrl)}">View quoted post</a></p>` : "";
     return `<blockquote><p><strong>${escapeHtml(authorName)}</strong>${escapeHtml(authorHandle)}</p>${quoteText}${quoteEmbeds}${linkLine}</blockquote>`;
@@ -400,7 +440,7 @@ export function parseBlueskyFeedPayload(meta: BskyFeedMeta, feedEntries: BskyFee
     for (const entry of group.entries) {
       const partUrl = atUriToPostUrl(entry.post.uri, entry.post.author.handle);
       const textHtml = renderBlueskyTextHtml(entry.post.record?.text ?? "", entry.post.record?.facets);
-      const embedHtml = renderEmbedHtml(entry.post.embed, partUrl, mediaOut);
+      const embedHtml = renderEmbedHtml(entry.post.embed, partUrl, mediaOut, entry.post.author.did, entry.post.record?.embed);
       const combined = `${textHtml}${embedHtml}`;
       if (combined) partsHtml.push(combined);
     }
@@ -429,7 +469,9 @@ export function parseBlueskyFeedPayload(meta: BskyFeedMeta, feedEntries: BskyFee
     };
   });
 
-  const icons = meta.avatar ? [meta.avatar] : [];
+  const resolvedAvatar = bskyBlobUrlFromCdn(meta.avatar);
+  const icons = resolvedAvatar ? [resolvedAvatar] : [];
+  const resolvedBanner = bskyBlobUrlFromCdn(meta.banner);
 
   return {
     mimeType: "application/rss+xml",
@@ -437,7 +479,7 @@ export function parseBlueskyFeedPayload(meta: BskyFeedMeta, feedEntries: BskyFee
     description: meta.description,
     link: meta.link,
     icons,
-    logos: meta.banner ? [meta.banner] : [],
+    logos: resolvedBanner ? [resolvedBanner] : [],
     items,
   };
 }
@@ -481,8 +523,8 @@ export async function fetchBlueskyFeed(
         title,
         description: profile.description?.trim() || undefined,
         link: `https://bsky.app/profile/${encodeURIComponent(profile.handle)}`,
-        avatar: safeHttpUrl(profile.avatar) ?? undefined,
-        banner: safeHttpUrl(profile.banner) ?? undefined,
+        avatar: bskyBlobUrlFromCdn(profile.avatar) ?? undefined,
+        banner: bskyBlobUrlFromCdn(profile.banner) ?? undefined,
       },
       feedRes.feed ?? [],
     );
@@ -508,7 +550,7 @@ export async function fetchBlueskyFeed(
         title: `${name} (@${creatorHandle})`,
         description: view?.description?.trim() || undefined,
         link: `https://bsky.app/profile/${encodeURIComponent(creatorHandle)}/feed/${encodeURIComponent(target.rkey)}`,
-        avatar: safeHttpUrl(view?.avatar ?? view?.creator?.avatar) ?? undefined,
+        avatar: bskyBlobUrlFromCdn(view?.avatar ?? view?.creator?.avatar) ?? undefined,
       },
       feedRes.feed ?? [],
     );
@@ -531,7 +573,7 @@ export async function fetchBlueskyFeed(
       title: `${name} (@${creatorHandle})`,
       description: list?.description?.trim() || undefined,
       link: `https://bsky.app/profile/${encodeURIComponent(creatorHandle)}/lists/${encodeURIComponent(target.rkey)}`,
-      avatar: safeHttpUrl(list?.avatar ?? list?.creator?.avatar) ?? undefined,
+      avatar: bskyBlobUrlFromCdn(list?.avatar ?? list?.creator?.avatar) ?? undefined,
     },
     feedRes.feed ?? [],
   );
