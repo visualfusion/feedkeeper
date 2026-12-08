@@ -128,6 +128,25 @@ export async function warmReaderHtml(
   }
 }
 
+/** Pre-cleans reader HTML for an HTTP response, aborting queued or running worker tasks if the client disconnects. */
+export async function warmReaderHtmlForResponse(
+  items: Parameters<typeof warmReaderHtml>[0],
+  res: { once(event: "close", listener: () => void): unknown; off?(event: "close", listener: () => void): unknown; writableFinished: boolean },
+): Promise<boolean> {
+  const controller = new AbortController();
+  const onClose = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", onClose);
+  try {
+    await warmReaderHtml(items, controller.signal);
+    return !controller.signal.aborted;
+  } catch (error) {
+    if (controller.signal.aborted && error instanceof Error && error.name === "AbortError") return false;
+    throw error;
+  } finally {
+    res.off?.("close", onClose);
+  }
+}
+
 export function contentMetadata(item: Item) {
   const source = item.full_content_html ? "reader" : item.content_html ? "feed" : "snippet";
   // A video's page or a social post has no separate full text to fetch: its feed content is complete.

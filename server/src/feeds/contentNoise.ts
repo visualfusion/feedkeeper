@@ -43,16 +43,72 @@ function normalized(value: string): string {
   return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
+const BLOCK_TAGS = new Set(["P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "FIGCAPTION", "DT", "DD", "TD", "TH", "PRE"]);
+
 function leafBlocks(root: ParentNode): Element[] {
-  return [...root.querySelectorAll(`${BLOCKS}, div`)].filter(element =>
-    !element.querySelector(BLOCKS) && (element.tagName !== "DIV" || !element.querySelector("div")));
+  const hasBlockDescendant = new Set<Element>();
+  const candidates: Element[] = [];
+  const doc = root.ownerDocument;
+  if (!doc) return candidates;
+  const walker = doc.createTreeWalker(root, 1);
+  for (let node = walker.nextNode() as Element | null; node; node = walker.nextNode() as Element | null) {
+    const tag = node.tagName;
+    const isBlock = BLOCK_TAGS.has(tag);
+    if (!isBlock && tag !== "DIV") continue;
+    candidates.push(node);
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      if (isBlock || parent.tagName === "DIV") hasBlockDescendant.add(parent);
+    }
+  }
+  return candidates.filter((element) => !hasBlockDescendant.has(element));
 }
 
-function charsBefore(root: DocumentFragment, element: Element): number {
-  const range = root.ownerDocument.createRange();
-  range.setStart(root, 0);
-  range.setEndBefore(element);
-  return flat(range.toString()).length;
+function createCharOffsetIndex(root: DocumentFragment): { before(element: Element): number; invalidate(): void } {
+  const offsets = new Map<Element, number>();
+  let dirty = true;
+  const rebuild = () => {
+    offsets.clear();
+    let count = 0;
+    let hadNonSpace = false;
+    let pendingSpace = false;
+    const walker = root.ownerDocument.createTreeWalker(root, 1 | 4);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType === 1) {
+        offsets.set(node as Element, count);
+        continue;
+      }
+      const collapsed = ((node as Text).data ?? "").replace(/\s+/g, " ");
+      if (collapsed === "") continue;
+      if (collapsed === " ") {
+        if (hadNonSpace) pendingSpace = true;
+        continue;
+      }
+      const startsSpace = collapsed.startsWith(" ");
+      const endsSpace = collapsed.endsWith(" ");
+      const coreLen = collapsed.length - (startsSpace ? 1 : 0) - (endsSpace ? 1 : 0);
+      if (coreLen > 0) {
+        if (hadNonSpace && (pendingSpace || startsSpace)) count += 1;
+        count += coreLen;
+        hadNonSpace = true;
+        pendingSpace = endsSpace;
+      }
+    }
+    dirty = false;
+  };
+  return {
+    before(element: Element): number {
+      if (dirty) rebuild();
+      const cached = offsets.get(element);
+      if (cached !== undefined) return cached;
+      const range = root.ownerDocument.createRange();
+      range.setStart(root, 0);
+      range.setEndBefore(element);
+      return flat(range.toString()).length;
+    },
+    invalidate() {
+      dirty = true;
+    },
+  };
 }
 
 const BREADCRUMB_MARKERS = [
@@ -110,11 +166,13 @@ function isStructuredData(text: string): boolean {
 function removeReaderNoise(root: DocumentFragment, title: string | null | undefined, stats: NoiseStats, author?: string | null): boolean {
   let changed = false;
   const total = (root.textContent ?? "").length;
+  const chars = createCharOffsetIndex(root);
   const drop = (element: Element, rule: string) => {
     if (!element.parentNode) return;
     const parent = element.parentNode;
     element.remove();
     pruneEmpty(parent);
+    chars.invalidate();
     stats[rule] = (stats[rule] ?? 0) + 1;
     changed = true;
   };
@@ -135,7 +193,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   for (const list of root.querySelectorAll("ol, ul")) {
     const items = [...list.children].filter(child => child.tagName === "LI");
     if (items.length < 2 || items.length > 8) continue;
-    const before = charsBefore(root, list);
+    const before = chars.before(list);
     const isHead = before <= 300;
     const isTail = (total - before) <= TAIL_CHARACTERS;
     if (!isHead && !isTail) continue;
@@ -150,7 +208,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   // Inline breadcrumb trail near the start ("You are here: Home » News » Title" or "Home › News › Title").
   for (const block of leafBlocks(root)) {
     if (!block.parentNode) continue;
-    if (charsBefore(root, block) > 300) break;
+    if (chars.before(block) > 300) break;
     const text = flat(block.textContent);
     if (text.length === 0 || text.length > 300 || block.querySelector("img, picture, video, iframe")) continue;
     const links = block.querySelectorAll("a[href]").length;
@@ -170,6 +228,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     for (const item of items) {
       if (flat(item.textContent) !== "" || item.querySelector("img, picture, video, audio, iframe, svg, canvas, object, embed")) continue;
       item.remove();
+      chars.invalidate();
       removedEmpty++;
       stats["empty-list-item"] = (stats["empty-list-item"] ?? 0) + 1;
       changed = true;
@@ -214,7 +273,8 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   const authorKeys = (author ?? "").split(",").map(name => normalized(name)).filter(Boolean);
   if (authorKeys.length > 0) {
     for (const box of [...root.querySelectorAll("div, section, aside")]) {
-      if (!root.contains(box) || charsBefore(root, box) > 400) continue;
+      if (!root.contains(box)) continue;
+      if (chars.before(box) > 400) break;
       if (box.querySelector("h1, h2, h3, ul, ol, table, blockquote, video, audio, iframe")) continue;
       const boxText = flat(box.textContent);
       if (!boxText || boxText.length > 350) continue;
@@ -238,7 +298,8 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
 
   // Standalone author avatar near the start (linked to an author/correspondent profile, no caption or prose).
   for (const block of [...root.querySelectorAll("p, div")]) {
-    if (!root.contains(block) || charsBefore(root, block) > 600) continue;
+    if (!root.contains(block)) continue;
+    if (chars.before(block) > 600) break;
     if (block.querySelector("p, div, figcaption, h1, h2, h3, h4, h5, h6")) continue;
     if (flat(block.textContent) !== "") continue;
     const images = [...block.querySelectorAll("img")];
@@ -258,8 +319,9 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   // Some publishers use an inline wrapper as a standalone byline. Never treat spans inside prose as metadata.
   for (const span of root.querySelectorAll("span")) {
     if (!root.contains(span) || span.closest(BLOCKS) || span.querySelector(`${BLOCKS}, div`)) continue;
+    if (chars.before(span) > 800) break;
     const text = flat(span.textContent);
-    if (text.length > 60 || !BYLINE.test(text) || charsBefore(root, span) > 800) continue;
+    if (text.length > 60 || !BYLINE.test(text)) continue;
     if ([...(span.parentNode?.childNodes ?? [])].some(node => node !== span && node.nodeType === 3 && flat(node.textContent))) continue;
     if ([...(span.parentElement?.children ?? [])].some(sibling => sibling !== span &&
       !sibling.matches(`${BLOCKS}, div, article, section, header, footer, figure, ul, ol, table, aside`) && flat(sibling.textContent))) continue;
@@ -284,7 +346,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
 
     // Near the start, a line that is only a date or a reading time repeats what the reader shows in its own head.
     if (!pastStart && text.length <= 120) {
-      const before = charsBefore(root, block);
+      const before = chars.before(block);
       if (before > 800) {
         pastStart = true;
       } else {
@@ -304,7 +366,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     // A block that holds a picture is more than the repeated headline: the picture stays.
     if (headline && normalized(text) === headline && (position < 4 || (heading && position < 14)) && !block.querySelector("img, picture, video")) { drop(block, "title-repeat"); continue; }
     // A link to the story itself at the very start ("JUST IN <headline> (12:21)"): the headline plus a short label or time.
-    if (headline.length >= 8 && position < 4 && block.querySelector("a[href]") && !block.querySelector("img, picture, video") && charsBefore(root, block) <= 300) {
+    if (headline.length >= 8 && position < 4 && block.querySelector("a[href]") && !block.querySelector("img, picture, video") && chars.before(block) <= 300) {
       const own = normalized(text);
       if (own !== headline && own.includes(headline) && own.length <= headline.length + 24) { drop(block, "title-repeat"); continue; }
     }
@@ -312,7 +374,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     if (/^[>›»|/·•–—-]+$/.test(text)) { drop(block, "separator"); continue; }
     if (/^(Audiobeitrag|Videobeitrag|Bildbeitrag|Autoplay)$/i.test(text) || (position < 8 && /^(Bild|Photo|写真)$/i.test(text))) { drop(block, "player"); continue; }
     if (!block.querySelector("img, picture, video, audio, iframe") && /^[\w\-. ]{3,120}\.(?:jpe?g|png|webp|gif|avif)$/i.test(text)) { drop(block, "filename"); continue; }
-    if (!pastStart && text.length <= 70 && block.querySelector("time") && charsBefore(root, block) <= 600) {
+    if (!pastStart && text.length <= 70 && block.querySelector("time") && chars.before(block) <= 600) {
       const rest = flat(text.replace(flat(block.querySelector("time")?.textContent), ""));
       // A short category link next to the date ("2026年11月17日 17時54分 AI") is the section chip of the dateline.
       const chips = [...block.querySelectorAll("a")].map(anchor => flat(anchor.textContent));
@@ -335,7 +397,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   // A comment section's house rules at the end of the text: no reader has comments, so heading and what follows go.
   for (const block of leafBlocks(root)) {
     if (!block.parentNode || !COMMENT_RULES_HEADING.test(flat(block.textContent))) continue;
-    if (total - charsBefore(root, block) > TAIL_CHARACTERS) continue;
+    if (total - chars.before(block) > TAIL_CHARACTERS) continue;
     let node: Node = block;
     while (node.parentNode && node !== root) {
       while (node.nextSibling) node.nextSibling.remove();
@@ -348,7 +410,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   // A consent wall, tracking choice or publisher welcome at the end: heading and everything below go.
   for (const block of leafBlocks(root)) {
     if (!block.parentNode || !CONSENT_WALL_HEADING.test(flat(block.textContent))) continue;
-    if (total - charsBefore(root, block) > TAIL_CHARACTERS) continue;
+    if (total - chars.before(block) > TAIL_CHARACTERS) continue;
     let node: Node = block;
     while (node.parentNode && node !== root) {
       while (node.nextSibling) node.nextSibling.remove();
@@ -361,7 +423,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   // The tag cloud at the foot of a page ("Tags", "注目ワード") and the page navigation below it: heading and everything after go.
   for (const block of [...root.querySelectorAll("h2, h3, h4, h5, h6")]) {
     if (!block.parentNode || !TAG_HEADINGS.some(pattern => pattern.test(flat(block.textContent)))) continue;
-    if (total - charsBefore(root, block) > TAIL_CHARACTERS) continue;
+    if (total - chars.before(block) > TAIL_CHARACTERS) continue;
     let node: Node = block;
     while (node.parentNode && node !== root) {
       while (node.nextSibling) node.nextSibling.remove();
@@ -409,7 +471,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       if (!box.parentNode || box.querySelector("article, main, img, picture, video, audio, iframe")) continue;
       if (box.querySelectorAll("p, h2, h3, h4").length < 2) continue;
       const text = flat(box.textContent);
-      if (text === "" || text.length > 400 || charsBefore(root, box) / total < 0.5) continue;
+      if (text === "" || text.length > 400 || chars.before(box) / total < 0.5) continue;
       if (BOILERPLATE_NEWSLETTER.some(pattern => pattern.test(text))) drop(box, "newsletter-box");
     }
   }
@@ -419,7 +481,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     for (const block of [...root.querySelectorAll("p, h2, h3, h4")]) {
       if (!block.parentNode || block.querySelector("img, picture, video, audio, iframe, a[href]")) continue;
       const text = flat(block.textContent);
-      if (!text || charsBefore(root, block) / total < 0.5 || !BOILERPLATE_ORPHAN_HEADINGS.some(p => p.test(text))) continue;
+      if (!text || chars.before(block) / total < 0.5 || !BOILERPLATE_ORPHAN_HEADINGS.some(p => p.test(text))) continue;
       let after: Element | null = block.nextElementSibling;
       while (after?.tagName === "HR") after = after.nextElementSibling;
       const hasList = after && (after.matches("ul, ol") || Boolean(after.querySelector("ul, ol, a[href]")) && flat(after.textContent).length < 240 && !after.matches("h1, h2, h3, h4, h5, h6, p"));

@@ -5,7 +5,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { FULL_TEXT_STATUS } from "../items.js";
 import { findArchivedImage, fetchItemImage, withArchivedImages, withProxiedImages } from "../../feeds/archive.js";
-import { warmReaderHtml } from "../../feeds/articleContent.js";
+import { warmReaderHtmlForResponse } from "../../feeds/articleContent.js";
 import { ImageCacheBusyError } from "../../feeds/imageCache.js";
 import { discoverFeeds } from "../../feeds/discovery.js";
 import { loadFullText } from "../../feeds/fullText.js";
@@ -436,7 +436,7 @@ resourcesRouter.get("/search", requireCapability("search.fts"), async (req, res)
   const mediaProgress = mediaPositions(req.user!.id, rows.map((row) => row.id));
   const hasNotes = itemsWithNotes(req.user!.id, rows.map((row) => row.id));
   const prepared = prepare(rows, req, query.images, withContent);
-  if (withContent) await warmReaderHtml(prepared);
+  if (withContent && !(await warmReaderHtmlForResponse(prepared, res))) return;
 
   res.json({
     query: query.q,
@@ -475,7 +475,7 @@ resourcesRouter.get("/items", async (req, res) => {
   const mediaProgress = mediaPositions(req.user!.id, page.map((row) => row.id));
   const hasNotes = itemsWithNotes(req.user!.id, page.map((row) => row.id));
   const prepared = prepare(page, req, query.images, withContent);
-  if (withContent) await warmReaderHtml(prepared);
+  if (withContent && !(await warmReaderHtmlForResponse(prepared, res))) return;
   res.json({
     items: prepared.map((row) => serializeItem(row, progress, withContent, hasNotes.has(row.id), mediaProgress)),
     newestCursor: page[0] ? encodeCursor(page[0]) : null,
@@ -494,7 +494,7 @@ resourcesRouter.get("/items/bundle", async (req, res) => {
   const mediaProgress = mediaPositions(req.user!.id, rows.map((row) => row.id));
   const hasNotes = itemsWithNotes(req.user!.id, rows.map((row) => row.id));
   const prepared = prepare(rows, req, parsed.data.images, true);
-  await warmReaderHtml(prepared);
+  if (!(await warmReaderHtmlForResponse(prepared, res))) return;
   res.json({ items: prepared.map((row) => serializeItem(row, progress, true, hasNotes.has(row.id), mediaProgress)) });
 });
 
@@ -520,7 +520,7 @@ resourcesRouter.get("/items/:id", async (req, res) => {
   const mediaProgress = mediaPositions(req.user!.id, [row.id]);
   const hasNotes = itemsWithNotes(req.user!.id, [row.id]);
   const [prepared] = prepare([row], req, parsed.data.images);
-  await warmReaderHtml([prepared]);
+  if (!(await warmReaderHtmlForResponse([prepared], res))) return;
   res.json(serializeItem(prepared, progress, true, hasNotes.has(row.id), mediaProgress));
 });
 
@@ -561,7 +561,7 @@ resourcesRouter.post("/items/:id/full-text", requireCapability("fulltext"), asyn
   const mediaProgress = mediaPositions(req.user!.id, [id]);
   const hasNotes = itemsWithNotes(req.user!.id, [id]);
   const [prepared] = prepare([row], req, req.query.images === "proxy" ? "proxy" : "original");
-  await warmReaderHtml([prepared]);
+  if (!(await warmReaderHtmlForResponse([prepared], res))) return;
   res.json(serializeItem(prepared, readingPositions(req.user!.id, [id]), true, hasNotes.has(id), mediaProgress));
 });
 
