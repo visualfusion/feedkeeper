@@ -10,8 +10,7 @@ import { refreshGalleryClassification, refreshLead } from "./lead.js";
 import { decodeEntities, plainTitle } from "./text.js";
 import { unwrapRedirectLink } from "./redirectLinks.js";
 import { appendSearchOperatorConditions, parseSearchQuery } from "./searchQuery.js";
-import { isBlueskyPostUrl } from "./bluesky.js";
-import { isMastodonPostUrl } from "./mastodon.js";
+import { isFeedOnlyItem } from "./articleContent.js";
 import type { FeedKind } from "./feedParser.js";
 
 export interface Feed {
@@ -429,7 +428,7 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
           row.enclosureType ?? null,
           row.enclosureDurationSeconds ?? null,
           row.chaptersUrl ?? null,
-          isBlueskyPostUrl(row.link) || isMastodonPostUrl(row.link) ? "feed_only" : "pending",
+          isFeedOnlyItem({ link: row.link, enclosure_url: row.enclosureUrl }) ? "feed_only" : "pending",
         ] as const;
         const result = row.precomputedLead
           ? insertWithLead.run(

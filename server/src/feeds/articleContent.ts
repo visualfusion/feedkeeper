@@ -147,11 +147,15 @@ export async function warmReaderHtmlForResponse(
   }
 }
 
+export function isFeedOnlyItem(item: { link?: string | null; enclosure_url?: string | null }): boolean {
+  return Boolean(item.enclosure_url) || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link);
+}
+
 export function contentMetadata(item: Item) {
   const source = item.full_content_html ? "reader" : item.content_html ? "feed" : "snippet";
   // A video's page or a social post has no separate full text to fetch: its feed content is complete.
   const videoCard = !item.full_content_html && isVideoTeaser(item.content_html, item.title);
-  const feedOnly = videoCard || (!item.full_content_html && (isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link)));
+  const feedOnly = videoCard || (!item.full_content_html && isFeedOnlyItem(item));
   return { revision: item.content_revision, source, status: feedOnly ? "feed_only" : item.extraction_status,
     attemptedAt: item.extraction_attempted_at, retryAt: feedOnly ? null : item.extraction_retry_at, isEmptyGallery: Boolean(item.is_empty_gallery), ...(videoCard ? { isVideo: true } : {}) };
 }

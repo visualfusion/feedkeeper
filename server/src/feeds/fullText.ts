@@ -4,13 +4,11 @@ import { db } from "../db/index.js";
 import { articleWorkPool, ArticleWorkBusyError, ArticleAccessDeniedError, ArticleHostBusyError } from "./articleWorkPool.js";
 import { requestFullText, authorizedFullTextRequester } from "./fullTextQueue.js";
 import { SsrfBlockedError } from "./ssrfGuard.js";
-import { improvesContent } from "./articleContent.js";
+import { improvesContent, isFeedOnlyItem } from "./articleContent.js";
 import { refreshLead } from "./lead.js";
 import { canAccessItem, findItemById, findSubscriptionFullTextMode, updateItemFullContent } from "./repository.js";
 import { clearFullTextBlocks, recordFullTextBlock } from "./fullTextBackoff.js";
 import { sourceHost } from "./requestGate.js";
-import { isBlueskyPostUrl } from "./bluesky.js";
-import { isMastodonPostUrl } from "./mastodon.js";
 
 // Kept for integrations importing the old constant; retries now belong to individual articles.
 export const FULL_TEXT_BLOCK_THRESHOLD = 2;
@@ -44,7 +42,7 @@ export function cachedFullText(userId: number, itemId: number, force = false): F
   }
   if (!item.link) return { ok: false, error: "item_has_no_link" };
   if (mode === "never") return { ok: false, error: "full_text_disabled" };
-  if (!force && (item.extraction_status === "feed_only" || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link))) {
+  if (!force && (item.extraction_status === "feed_only" || isFeedOnlyItem(item))) {
     if (item.extraction_status !== "feed_only") recordAttempt(itemId, "feed_only");
     return { ok: true, id: itemId, fullContentHtml: item.content_html ?? "", cached: true };
   }

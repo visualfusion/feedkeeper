@@ -187,5 +187,24 @@ test("durable full texts share triggers, retry without occupying workers and res
     db.prepare("DELETE FROM full_text_jobs").run();
     db.prepare("UPDATE items SET extraction_status = 'feed_only' WHERE id <> ?").run(socialId);
     assert.equal(queue.scheduleFullTexts(), 0);
+
+    // Media enclosures (podcasts/videos) skip automatic full-text extraction so long transcripts are never fetched.
+    const podcastFeed = repo.createFeed(base + "/podcast", 15).id;
+    repo.subscribe(user, podcastFeed);
+    repo.upsertItems(podcastFeed, [{
+      guid: "ep-1",
+      title: "Episode 1",
+      link: base + "/podcast/ep-1",
+      contentHtml: "<p>Show notes</p>",
+      enclosureUrl: base + "/podcast/ep-1.mp3",
+      enclosureType: "audio/mpeg",
+    }]);
+    const episode = db.prepare("SELECT id, extraction_status FROM items WHERE feed_id = ? AND guid = 'ep-1'").get(podcastFeed) as { id: number; extraction_status: string };
+    assert.equal(episode.extraction_status, "feed_only");
+    assert.deepEqual(queue.enqueueArticleContents(user, [episode.id]), []);
+    assert.equal(queue.scheduleFullTexts(), 0);
+    const episodeResult = await loadFullText(user, episode.id);
+    assert.equal(episodeResult.ok, true);
+    assert.equal(requests.get("/podcast/ep-1"), undefined);
   } finally { await queue.stopFullTextScheduler(); alternate.closeAllConnections(); await new Promise<void>(done => alternate.close(() => done())); source.closeAllConnections(); await new Promise<void>(done => source.close(() => done())); }
 });
