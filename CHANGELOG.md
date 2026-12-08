@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.51.5] - 2026-12-08
+
+### Changed
+- **Skip automatic full-text extraction for media enclosures (`0056_media_items_feed_only.sql`):** Podcast and video items with a media enclosure (`enclosure_url`) are now marked `feed_only` on ingest and skipped by background/automatic full-text scheduling so long episode transcripts are not fetched. Migration `0056_media_items_feed_only.sql` clears previously extracted `full_content_html` on enclosure items and bumps `content_revision` so clients refresh to the lighter feed show notes.
+
 ## [0.51.4] - 2026-12-08
 
 ### Fixed
