@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.51.4] - 2026-12-08
+
+### Fixed
+- **Eliminate quadratic DOM walks in reader cleaning:** Replaced `range.toString()` offset scans (`charsBefore`) and nested `querySelector` calls (`leafBlocks`) in `contentNoise.ts` with linear `TreeWalker` passes, cutting processing time for large podcast transcripts and long articles from several seconds to under half a second.
+- **Abort worker cleaning on client disconnect:** Added `warmReaderHtmlForResponse` so `/api/items` and `/api/v1` endpoints cancel queued or running worker cleaning tasks immediately when the client closes the connection.
+
 ## [0.51.3] - 2026-12-07
 
 ### Fixed
