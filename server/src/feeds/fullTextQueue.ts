@@ -142,6 +142,9 @@ let stopping = false;
 let scheduled = false;
 let lastScheduledAt = 0;
 const PUMP_REFILL_COOLDOWN_MS = 5_000;
+const MAX_DEFERRED_RETRIES = 5;
+const DEFERRED_RETRY_PAUSE_MS = 3600_000;
+const deferrals = new Map<number, number>();
 const startedAt = Date.now();
 let completed = 0;
 let failed = 0;
@@ -234,11 +237,13 @@ function pump() {
     let host: string;
     try { host = sourceHost(job.link ?? ""); } catch {
       db.prepare("DELETE FROM full_text_jobs WHERE item_id=?").run(job.item_id);
+      deferrals.delete(job.item_id);
       finishListeners(job.item_id, { ok: false, error: "item_has_no_link" }); continue;
     }
     // Drop planned work so paused sources cannot fill the queue. The planner can select it again after the pause.
     if (job.priority < 4 && isBackgroundFullTextPaused(host)) {
       db.prepare("DELETE FROM full_text_jobs WHERE item_id=?").run(job.item_id);
+      deferrals.delete(job.item_id);
       continue;
     }
     const cooldown = db.prepare<[string], { retry_at: string }>("SELECT retry_at FROM full_text_hosts WHERE host=?").get(host);
@@ -265,22 +270,36 @@ async function execute(job: Job, host: string) {
       throttled++;
       deferFullTextHost(result.host ?? host, result.retryAt);
     }
-    if (!result.ok && result.retryable && (result.deferred || job.attempts < 2)) {
-      const delay = Math.min(60_000, 1000 * 2 ** job.attempts) * (0.5 + Math.random() * 0.5);
-      const retryAt = Math.max(Date.now() + delay, result.retryAt ?? 0);
-      db.transaction(() => {
-        db.prepare("UPDATE full_text_jobs SET attempts=attempts+?,available_at=? WHERE item_id=?").run(result.deferred ? 0 : 1, new Date(retryAt).toISOString(), job.item_id);
-        db.prepare("UPDATE items SET extraction_status='pending',extraction_retry_at=NULL WHERE id=?").run(job.item_id);
-
-      })();
-      retries++; return;
-    }
     if (!result.ok && result.retryable) {
-      const retryAt = Math.max(Date.now() + 7 * 86400_000, result.retryAt ?? 0);
-      db.prepare("UPDATE items SET extraction_status=?,extraction_retry_at=? WHERE id=?")
-        .run(result.error === "source_busy" ? "bot_blocked" : "failed", new Date(retryAt).toISOString(), job.item_id);
+      const deferredCount = result.deferred ? (deferrals.get(job.item_id) ?? 0) + 1 : 0;
+      const shouldRetry = result.deferred ? deferredCount <= MAX_DEFERRED_RETRIES : job.attempts < 2;
+      if (shouldRetry) {
+        if (result.deferred) deferrals.set(job.item_id, deferredCount);
+        const attemptPower = result.deferred ? Math.min(6, deferredCount) : job.attempts;
+        const baseMs = Number(process.env.FULLTEXT_DEFERRED_BASE_MS ?? 1000);
+        const retryBaseMs = result.deferred && Number.isFinite(baseMs) && baseMs >= 10 ? baseMs : 1000;
+        const delay = Math.min(60_000, retryBaseMs * 2 ** attemptPower) * (0.5 + Math.random() * 0.5);
+        const retryAt = Math.max(Date.now() + delay, result.retryAt ?? 0);
+        db.transaction(() => {
+          db.prepare("UPDATE full_text_jobs SET attempts=attempts+?,available_at=? WHERE item_id=?").run(result.deferred ? 0 : 1, new Date(retryAt).toISOString(), job.item_id);
+          db.prepare("UPDATE items SET extraction_status='pending',extraction_retry_at=NULL WHERE id=?").run(job.item_id);
+
+        })();
+        retries++; return;
+      }
+      deferrals.delete(job.item_id);
+      if (result.deferred) {
+        const retryAt = Math.max(Date.now() + DEFERRED_RETRY_PAUSE_MS, result.retryAt ?? 0);
+        db.prepare("UPDATE items SET extraction_status='pending',extraction_retry_at=? WHERE id=?")
+          .run(new Date(retryAt).toISOString(), job.item_id);
+      } else {
+        const retryAt = Math.max(Date.now() + 7 * 86400_000, result.retryAt ?? 0);
+        db.prepare("UPDATE items SET extraction_status=?,extraction_retry_at=? WHERE id=?")
+          .run(result.error === "source_busy" ? "bot_blocked" : "failed", new Date(retryAt).toISOString(), job.item_id);
+      }
     }
     db.prepare("DELETE FROM full_text_jobs WHERE item_id=?").run(job.item_id);
+    deferrals.delete(job.item_id);
     completed++; if (!result.ok) failed++; finishListeners(job.item_id, result);
   } catch {
     // A database failure retains the restart record and fails the current waiters explicitly.
@@ -331,6 +350,7 @@ export async function stopFullTextScheduler() {
   if (seedTimer) clearInterval(seedTimer);
   seedTimer = undefined;
   for (const id of listeners.keys()) finishListeners(id, { ok: false, error: "queue_full" });
+  deferrals.clear();
   await articleWorkPool().close();
   await Promise.all(active.values());
 }

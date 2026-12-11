@@ -39,6 +39,10 @@ test("durable full texts share triggers, retry without occupying workers and res
   const body = "<html><title>Local fixture</title><article><h1>Local fixture</h1><p>" + "A useful article with facts and context. ".repeat(100) + "</p></article></html>";
   const source = createServer((req, res) => {
     const path = req.url!; starts.push(path); requests.set(path, (requests.get(path) ?? 0) + 1);
+    if (path === "/redirect-cooled") {
+      const target = `http://[::1]:${(alternate.address() as AddressInfo).port}/cooled-target`;
+      return res.writeHead(302, { Location: target }).end();
+    }
     if (path.startsWith("/blocked")) return res.writeHead(403).end();
     if (path === "/unextractable") return res.writeHead(200, { "Content-Type": "text/html" }).end("<html><body><div></div></body></html>");
     if (path === "/retry" && requests.get(path) === 1) return res.writeHead(429, { "Retry-After": "1" }).end();
@@ -47,7 +51,16 @@ test("durable full texts share triggers, retry without occupying workers and res
     setTimeout(() => res.writeHead(200, { "Content-Type": "text/html" }).end(body), path === "/slow" || path === "/waiters" ? 80 : 5);
   });
   await new Promise<void>(done => source.listen(0, "127.0.0.1", done));
-  const alternate = createServer((_req, res) => res.writeHead(200, { "Content-Type": "text/html" }).end(body));
+  let releaseAlternateHold: (() => void) | undefined;
+  const alternate = createServer((req, res) => {
+    if (req.url === "/hold-host") {
+      new Promise<void>(resolve => { releaseAlternateHold = resolve; }).then(() => {
+        res.writeHead(200, { "Content-Type": "text/html" }).end(body);
+      });
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html" }).end(body);
+  });
   await new Promise<void>(done => alternate.listen(0, "::1", done));
   try {
     const base = `http://127.0.0.1:${(source.address() as AddressInfo).port}`;
@@ -206,5 +219,24 @@ test("durable full texts share triggers, retry without occupying workers and res
     const episodeResult = await loadFullText(user, episode.id);
     assert.equal(episodeResult.ok, true);
     assert.equal(requests.get("/podcast/ep-1"), undefined);
+
+    // Redirecting into an occupied host backs off cleanly without failing and succeeds once the host is free.
+    const holdItem = add("/hold-host", `http://[::1]:${(alternate.address() as AddressInfo).port}/hold-host`);
+    const redirectItem = add("/redirect-cooled");
+    const retriesBefore = queue.fullTextMetrics().retries;
+    process.env.FULLTEXT_DEFERRED_BASE_MS = "10";
+    const holder = loadFullText(user, holdItem);
+    await until(() => releaseAlternateHold !== undefined);
+    const redirectPromise = loadFullText(user, redirectItem);
+    await until(() => queue.fullTextMetrics().retries > retriesBefore);
+    releaseAlternateHold!();
+    try {
+      const [holdResult, redirectResult] = await Promise.all([holder, redirectPromise]);
+      assert.equal(holdResult.ok, true);
+      assert.equal(redirectResult.ok, true);
+    } finally {
+      delete process.env.FULLTEXT_DEFERRED_BASE_MS;
+    }
+    assert.equal(db.prepare("SELECT 1 FROM full_text_jobs WHERE item_id=?").get(redirectItem), undefined);
   } finally { await queue.stopFullTextScheduler(); alternate.closeAllConnections(); await new Promise<void>(done => alternate.close(() => done())); source.closeAllConnections(); await new Promise<void>(done => source.close(() => done())); }
 });

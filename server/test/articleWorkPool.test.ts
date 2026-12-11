@@ -45,7 +45,9 @@ test("redirect destinations share host permits and shutdown rejects pending work
   const first = pool.run("a", async () => { await held.promise; });
   const second = pool.run("b", async signal => {
     assert.throws(() => pool.move(signal, "a"), ArticleHostBusyError);
-    pool.move(signal, "c"); assert.equal(pool.canStart("c"), false);
+    pool.move(signal, "c");
+    assert.equal(pool.canStart("b"), false, "origin host permit stays reserved across redirect");
+    assert.equal(pool.canStart("c"), false);
     await new Promise<void>((_done, fail) => signal.addEventListener("abort", () => fail(signal.reason), { once: true }));
   });
   const pending = pool.run("a", async () => {});

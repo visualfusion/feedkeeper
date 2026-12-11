@@ -29,7 +29,7 @@ export function readArticleWorkLimits(env = process.env): ArticleWorkLimits {
 /** A bounded admission pool shared by saved links and stored-article extraction. */
 export class ArticleWorkPool {
   private waiting: Waiting[] = [];
-  private active = new Map<AbortController, string>();
+  private active = new Map<AbortController, Set<string>>();
   private deadlines = new Map<AbortController, number>();
   private closing = false;
   private completed = 0;
@@ -40,19 +40,27 @@ export class ArticleWorkPool {
   cooldown: (host: string) => number = () => 0;
   get isClosing() { return this.closing; }
   metrics() { return { running: this.active.size, waiting: this.waiting.length, completed: this.completed, failed: this.failed, durationMs: this.durationMs }; }
+  private activeHostCount(host: string) {
+    let count = 0;
+    for (const hosts of this.active.values()) {
+      if (hosts.has(host)) count++;
+    }
+    return count;
+  }
   canStart(host: string) {
-    return !this.closing && this.cooldown(host) <= this.now() && this.active.size < this.limits.concurrency && [...this.active.values()].filter(value => value === host).length < this.limits.hostConcurrency;
+    return !this.closing && this.cooldown(host) <= this.now() && this.active.size < this.limits.concurrency && this.activeHostCount(host) < this.limits.hostConcurrency;
   }
   move(signal: AbortSignal, host: string) {
     const until = this.cooldown(host);
     if (until > this.now()) throw new ArticleHostBusyError(host, until);
     const controller = [...this.active.keys()].find(entry => entry.signal === signal);
-    if (!controller || this.active.get(controller) === host) return;
-    const occupied = [...this.active.entries()].filter(([, current]) => current === host);
+    const hosts = controller ? this.active.get(controller) : undefined;
+    if (!controller || !hosts || hosts.has(host)) return;
+    const occupied = [...this.active.entries()].filter(([, current]) => current.has(host));
     if (occupied.length >= this.limits.hostConcurrency) {
       throw new ArticleHostBusyError(host, Math.min(this.now() + 1000, ...occupied.map(([entry]) => this.deadlines.get(entry)!)));
     }
-    this.active.set(controller, host);
+    hosts.add(host);
   }
   run<T>(host: string, work: (signal: AbortSignal) => Promise<T>, priority = 5): Promise<T> {
     const until = this.cooldown(host);
@@ -67,7 +75,7 @@ export class ArticleWorkPool {
         if (index >= 0) { this.waiting.splice(index, 1); reject(controller.signal.reason); }
       }, this.limits.timeoutMs);
       const job: Waiting = { host, priority, added, timer, controller, reject, start: () => {
-        this.active.set(controller, host);
+        this.active.set(controller, new Set([host]));
         this.deadlines.set(controller, added + this.limits.timeoutMs);
         const finish = () => {
           clearTimeout(timer);

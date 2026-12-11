@@ -114,20 +114,49 @@ export function updateRetentionSettings(settings: Partial<RetentionSettings>): R
 
 /** Feeds poll at most weekly, so an article a feed still lists refreshes its tombstone long before this. */
 const TOMBSTONE_RETENTION_DAYS = 90;
+const CLEANUP_BATCH_SIZE = 250;
+const FULL_VACUUM_MAX_DB_BYTES = 64 * 1024 * 1024;
+const yieldEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+let scheduledCleanupRunning = false;
+
+function selectRetireIds(where: string, params: unknown[]): number[] {
+  return (db.prepare(`SELECT id FROM items WHERE ${where}`).all(...params) as { id: number }[]).map((row) => row.id);
+}
+
+function retireIdBatch(ids: number[]): number {
+  if (!ids.length) return 0;
+  const placeholders = ids.map(() => "?").join(", ");
+  return db.transaction(() => {
+    db.prepare(
+      `INSERT INTO item_tombstones (feed_id, guid)
+       SELECT feed_id, guid FROM items WHERE id IN (${placeholders})
+       ON CONFLICT (feed_id, guid) DO UPDATE SET last_seen_at = excluded.last_seen_at`,
+    ).run(...ids);
+    return db.prepare(`DELETE FROM items WHERE id IN (${placeholders})`).run(...ids).changes;
+  })();
+}
 
 /**
  * Deletes the matching articles and remembers them per feed. Retention cannot remove an article from the publisher's feed,
  * so without the tombstone the next poll would add it again as a new, unread article.
  */
 function retireItems(where: string, ...params: unknown[]): number {
-  return db.transaction(() => {
-    db.prepare(
-      `INSERT INTO item_tombstones (feed_id, guid)
-       SELECT feed_id, guid FROM items WHERE ${where}
-       ON CONFLICT (feed_id, guid) DO UPDATE SET last_seen_at = excluded.last_seen_at`,
-    ).run(...params);
-    return db.prepare(`DELETE FROM items WHERE ${where}`).run(...params).changes;
-  })();
+  const ids = selectRetireIds(where, params);
+  let deleted = 0;
+  for (let i = 0; i < ids.length; i += CLEANUP_BATCH_SIZE) {
+    deleted += retireIdBatch(ids.slice(i, i + CLEANUP_BATCH_SIZE));
+  }
+  return deleted;
+}
+
+async function retireItemsAsync(where: string, ...params: unknown[]): Promise<number> {
+  const ids = selectRetireIds(where, params);
+  let deleted = 0;
+  for (let i = 0; i < ids.length; i += CLEANUP_BATCH_SIZE) {
+    deleted += retireIdBatch(ids.slice(i, i + CLEANUP_BATCH_SIZE));
+    if (i + CLEANUP_BATCH_SIZE < ids.length) await yieldEventLoop();
+  }
+  return deleted;
 }
 
 /** Forgets articles their feed has stopped listing; those cannot come back. */
@@ -135,17 +164,16 @@ function pruneItemTombstones(): void {
   db.prepare("DELETE FROM item_tombstones WHERE last_seen_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)").run(`-${TOMBSTONE_RETENTION_DAYS} days`);
 }
 
-export function runCleanup(custom?: Partial<RetentionSettings>): CleanupResult {
-  const settings = {
-    ...getRetentionSettings(),
-    ...custom,
-  };
+interface RetentionQueries {
+  readWhere: string;
+  readParams: unknown[];
+  maxAgeWhere: string;
+  maxAgeParams: unknown[];
+  perFeedWhere: string;
+  perFeedParams: unknown[];
+}
 
-  const sizeBefore = getDatabaseFileSizeBytes();
-  let deletedReadItems = 0;
-  let deletedOldItems = 0;
-  let deletedPerFeedExcess = 0;
-
+function buildRetentionQueries(settings: RetentionSettings): RetentionQueries {
   const minKeep = settings.retentionMinItemsPerFeed > 0 ? settings.retentionMinItemsPerFeed : null;
   const minKeepClause = (idCol: string) =>
     minKeep !== null
@@ -162,89 +190,157 @@ export function runCleanup(custom?: Partial<RetentionSettings>): CleanupResult {
       : "";
   const minKeepParams = minKeep !== null ? [minKeep] : [];
 
-  // 1. Delete read items older than retentionReadDays (excluding bookmarked items, notes, and the newest minKeep per feed)
-  if (settings.retentionReadDays > 0) {
-    deletedReadItems = retireItems(
-      `id IN (
-         SELECT i.id
-         FROM items i
-         WHERE i.id NOT IN (SELECT item_id FROM item_bookmarks)
-           AND i.id NOT IN (SELECT item_id FROM item_notes)
-           AND i.feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
-           AND i.id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-             WHERE e.source = 'curated' AND e.status <> 'dismissed')
-           AND i.id IN (SELECT item_id FROM item_reads)
-           AND NOT EXISTS (
-             SELECT 1 FROM subscriptions s
-             WHERE s.feed_id = i.feed_id
-               AND NOT EXISTS (SELECT 1 FROM item_reads r WHERE r.item_id = i.id AND r.user_id = s.user_id)
-           )
-           AND COALESCE(julianday(i.published_at), julianday(i.created_at)) <= julianday('now', '-' || ? || ' days')
-           ${minKeepClause("i.id")}
+  return {
+    readWhere: `id IN (
+       SELECT i.id
+       FROM items i
+       WHERE i.id NOT IN (SELECT item_id FROM item_bookmarks)
+         AND i.id NOT IN (SELECT item_id FROM item_notes)
+         AND i.feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
+         AND i.id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
+           WHERE e.source = 'curated' AND e.status <> 'dismissed')
+         AND i.id IN (SELECT item_id FROM item_reads)
+         AND NOT EXISTS (
+           SELECT 1 FROM subscriptions s
+           WHERE s.feed_id = i.feed_id
+             AND NOT EXISTS (SELECT 1 FROM item_reads r WHERE r.item_id = i.id AND r.user_id = s.user_id)
+         )
+         AND COALESCE(julianday(i.published_at), julianday(i.created_at)) <= julianday('now', '-' || ? || ' days')
+         ${minKeepClause("i.id")}
+     )`,
+    readParams: [settings.retentionReadDays, ...minKeepParams],
+    maxAgeWhere: `id NOT IN (SELECT item_id FROM item_bookmarks)
+       AND id NOT IN (SELECT item_id FROM item_notes)
+       AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
+       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
+         WHERE e.source = 'curated' AND e.status <> 'dismissed')
+       AND COALESCE(julianday(published_at), julianday(created_at)) <= julianday('now', '-' || ? || ' days')
+       ${minKeepClause("id")}`,
+    maxAgeParams: [settings.retentionMaxDays, ...minKeepParams],
+    perFeedWhere: `id NOT IN (SELECT item_id FROM item_bookmarks)
+       AND id NOT IN (SELECT item_id FROM item_notes)
+       AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
+       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
+         WHERE e.source = 'curated' AND e.status <> 'dismissed')
+       AND id IN (
+         SELECT id FROM (
+           SELECT id, ROW_NUMBER() OVER (
+             PARTITION BY feed_id
+             ORDER BY COALESCE(julianday(published_at), julianday(created_at)) DESC, id DESC
+           ) as rn
+           FROM items
+         )
+         WHERE rn > ?
        )`,
-      settings.retentionReadDays,
-      ...minKeepParams,
-    );
-  }
+    perFeedParams: [settings.retentionMaxItemsPerFeed],
+  };
+}
 
-  // 2. Delete all items older than retentionMaxDays (excluding bookmarked items, notes, and the newest minKeep per feed)
+function compactDatabase(totalDeleted: number, sizeBefore: number, allowFullVacuum: boolean): void {
+  // Optimize query planning; avoid blocking the event loop with a full VACUUM on large databases.
+  db.exec("PRAGMA optimize;");
+  if (totalDeleted > 0) {
+    try {
+      const autoVacuum = (db.pragma("auto_vacuum", { simple: true }) as number) ?? 0;
+      if (autoVacuum === 2) {
+        db.pragma("incremental_vacuum(500)");
+      } else if (allowFullVacuum && sizeBefore <= FULL_VACUUM_MAX_DB_BYTES) {
+        const freelist = (db.pragma("freelist_count", { simple: true }) as number) ?? 0;
+        if (freelist > 500) {
+          db.exec("VACUUM;");
+        }
+      }
+    } catch (err) {
+      console.warn("[cleanup] VACUUM skipped or could not run:", err);
+    }
+  }
+  try {
+    db.pragma("wal_checkpoint(PASSIVE)");
+  } catch {
+    // Best-effort passive WAL checkpoint.
+  }
+}
+
+export function runCleanup(custom?: Partial<RetentionSettings>): CleanupResult {
+  const settings = {
+    ...getRetentionSettings(),
+    ...custom,
+  };
+
+  const sizeBefore = getDatabaseFileSizeBytes();
+  const queries = buildRetentionQueries(settings);
+  let deletedReadItems = 0;
+  let deletedOldItems = 0;
+  let deletedPerFeedExcess = 0;
+
+  if (settings.retentionReadDays > 0) {
+    deletedReadItems = retireItems(queries.readWhere, ...queries.readParams);
+  }
   if (settings.retentionMaxDays > 0) {
-    deletedOldItems = retireItems(
-      `id NOT IN (SELECT item_id FROM item_bookmarks)
-         AND id NOT IN (SELECT item_id FROM item_notes)
-         AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
-         AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-           WHERE e.source = 'curated' AND e.status <> 'dismissed')
-         AND COALESCE(julianday(published_at), julianday(created_at)) <= julianday('now', '-' || ? || ' days')
-         ${minKeepClause("id")}`,
-      settings.retentionMaxDays,
-      ...minKeepParams,
-    );
+    deletedOldItems = retireItems(queries.maxAgeWhere, ...queries.maxAgeParams);
   }
-
-  // 3. Delete items exceeding retentionMaxItemsPerFeed (excluding bookmarked items and items with notes)
   if (settings.retentionMaxItemsPerFeed > 0) {
-    deletedPerFeedExcess = retireItems(
-      `id NOT IN (SELECT item_id FROM item_bookmarks)
-         AND id NOT IN (SELECT item_id FROM item_notes)
-         AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
-         AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-           WHERE e.source = 'curated' AND e.status <> 'dismissed')
-         AND id IN (
-           SELECT id FROM (
-             SELECT id, ROW_NUMBER() OVER (
-               PARTITION BY feed_id
-               ORDER BY COALESCE(julianday(published_at), julianday(created_at)) DESC, id DESC
-             ) as rn
-             FROM items
-           )
-           WHERE rn > ?
-         )`,
-      settings.retentionMaxItemsPerFeed,
-    );
+    deletedPerFeedExcess = retireItems(queries.perFeedWhere, ...queries.perFeedParams);
   }
 
   pruneItemTombstones();
-
   // Feeds kept only for saved articles go once nothing of them is saved anymore.
   removeUnusedFeeds();
   pruneArchive();
   pruneChangeLog();
 
   const totalDeleted = deletedReadItems + deletedOldItems + deletedPerFeedExcess;
+  compactDatabase(totalDeleted, sizeBefore, true);
 
-  // Optimize query planning; rebuild storage only when this run freed substantial pages.
-  db.exec("PRAGMA optimize;");
-  if (totalDeleted > 0) {
-    try {
-      const freelist = (db.pragma("freelist_count", { simple: true }) as number) ?? 0;
-      if (freelist > 500) {
-        db.exec("VACUUM;");
-      }
-    } catch (err) {
-      console.warn("[cleanup] VACUUM skipped or could not run:", err);
-    }
+  const sizeAfter = getDatabaseFileSizeBytes();
+
+  return {
+    deletedReadItems,
+    deletedOldItems,
+    deletedPerFeedExcess,
+    totalDeleted,
+    sizeBefore,
+    sizeAfter,
+  };
+}
+
+/** Yields between batches and maintenance steps so scheduled runs keep HTTP health checks responsive. */
+export async function runCleanupAsync(custom?: Partial<RetentionSettings>): Promise<CleanupResult> {
+  const settings = {
+    ...getRetentionSettings(),
+    ...custom,
+  };
+
+  const sizeBefore = getDatabaseFileSizeBytes();
+  const queries = buildRetentionQueries(settings);
+  let deletedReadItems = 0;
+  let deletedOldItems = 0;
+  let deletedPerFeedExcess = 0;
+
+  if (settings.retentionReadDays > 0) {
+    deletedReadItems = await retireItemsAsync(queries.readWhere, ...queries.readParams);
+    await yieldEventLoop();
   }
+  if (settings.retentionMaxDays > 0) {
+    deletedOldItems = await retireItemsAsync(queries.maxAgeWhere, ...queries.maxAgeParams);
+    await yieldEventLoop();
+  }
+  if (settings.retentionMaxItemsPerFeed > 0) {
+    deletedPerFeedExcess = await retireItemsAsync(queries.perFeedWhere, ...queries.perFeedParams);
+    await yieldEventLoop();
+  }
+
+  pruneItemTombstones();
+  await yieldEventLoop();
+  removeUnusedFeeds();
+  await yieldEventLoop();
+  pruneArchive();
+  await yieldEventLoop();
+  pruneChangeLog();
+  await yieldEventLoop();
+
+  const totalDeleted = deletedReadItems + deletedOldItems + deletedPerFeedExcess;
+  compactDatabase(totalDeleted, sizeBefore, false);
 
   const sizeAfter = getDatabaseFileSizeBytes();
 
@@ -261,19 +357,25 @@ export function runCleanup(custom?: Partial<RetentionSettings>): CleanupResult {
 export function startCleanupScheduler(): void {
   // Run daily at 03:00 AM server time
   cron.schedule("0 3 * * *", () => {
+    if (scheduledCleanupRunning) return;
     const settings = getRetentionSettings();
     if (!settings.autoCleanupEnabled) {
       return;
     }
 
-    try {
-      console.log("[cleanup] running daily automated housekeeping...");
-      const result = runCleanup(settings);
-      console.log(
-        `[cleanup] automated housekeeping complete: ${result.totalDeleted} items deleted (read: ${result.deletedReadItems}, max age: ${result.deletedOldItems}, feed cap: ${result.deletedPerFeedExcess}). Database size: ${(result.sizeBefore / 1024 / 1024).toFixed(2)} MB -> ${(result.sizeAfter / 1024 / 1024).toFixed(2)} MB`,
-      );
-    } catch (err) {
-      console.error("[cleanup] error during automated housekeeping:", err);
-    }
+    scheduledCleanupRunning = true;
+    void (async () => {
+      try {
+        console.log("[cleanup] running daily automated housekeeping...");
+        const result = await runCleanupAsync(settings);
+        console.log(
+          `[cleanup] automated housekeeping complete: ${result.totalDeleted} items deleted (read: ${result.deletedReadItems}, max age: ${result.deletedOldItems}, feed cap: ${result.deletedPerFeedExcess}). Database size: ${(result.sizeBefore / 1024 / 1024).toFixed(2)} MB -> ${(result.sizeAfter / 1024 / 1024).toFixed(2)} MB`,
+        );
+      } catch (err) {
+        console.error("[cleanup] error during automated housekeeping:", err);
+      } finally {
+        scheduledCleanupRunning = false;
+      }
+    })();
   });
 }
