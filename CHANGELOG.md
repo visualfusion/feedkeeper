@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.51.6] - 2026-12-11
+
+### Fixed
+- **Eliminate `source_busy` full-text retry loops:** `ArticleWorkPool` now retains origin host permits across HTTP redirects so parallel jobs from the same source host do not collide on a shared redirect target, and `fullTextQueue` caps `deferred` retries with exponential backoff instead of looping indefinitely and starving the queue.
+- **Make scheduled database cleanup non-blocking:** Added batched async deletion (`runCleanupAsync`) for the nightly 03:00 scheduler and replaced blocking full `VACUUM;` calls on large databases with `PRAGMA optimize;` / `incremental_vacuum`, keeping health checks responsive during housekeeping.
+
 ## [0.51.5] - 2026-12-08
 
 ### Changed
