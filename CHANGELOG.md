@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.52.0] - 2026-12-13
+
+### Added
+- **Optional mark as read on scroll (`General → Reading`):** Opt-in per-browser toggle that automatically marks unread text articles as read once they scroll past the top of the viewport, using a debounced batch request (`POST /api/items/mark-read`) with offline queue support. Podcast episodes, YouTube/video items, saved articles, and search results are excluded; an unobtrusive **Mark all read** button appears at the bottom of the list when unread items remain.
+- **Optional confirmation for "Mark all read" (`General → Reading`):** Enabled by default across the toolbar button, list-end button, and `Shift+A` shortcut. Turn it off to mark all displayed items as read immediately without a confirmation dialog.
+
 ## [0.51.7] - 2026-12-12
 
 ### Changed
