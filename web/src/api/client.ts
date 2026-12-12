@@ -370,6 +370,26 @@ export const api = {
     }
   },
   markRead: (itemId: number) => changeItem("read", itemId, true),
+  markItemsRead: async (itemIds: number[]): Promise<{ marked: number }> => {
+    const unique = [...new Set(itemIds)];
+    if (unique.length === 0) return { marked: 0 };
+    let marked = 0;
+    for (let offset = 0; offset < unique.length; offset += 200) {
+      const chunk = unique.slice(offset, offset + 200);
+      try {
+        const res = await request<{ marked: number }>("/items/mark-read", {
+          method: "POST",
+          body: JSON.stringify({ ids: chunk }),
+        });
+        marked += res.marked;
+        for (const id of chunk) dequeue("read", id);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 0)) throw error;
+        for (const id of chunk) enqueue("read", id, true);
+      }
+    }
+    return { marked };
+  },
   markUnread: (itemId: number) => changeItem("read", itemId, false),
   bookmarkItem: (itemId: number) => changeItem("bookmark", itemId, true),
   unbookmarkItem: (itemId: number) => changeItem("bookmark", itemId, false),

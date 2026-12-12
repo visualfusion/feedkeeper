@@ -9,6 +9,7 @@ import {
   listItemsForUser,
   markAllRead,
   markItemRead,
+  markItemsRead,
   markItemUnread,
   bookmarkItem,
   unbookmarkItem,
@@ -115,6 +116,20 @@ itemsRouter.post("/mark-all-read", (req, res) => {
   }
   const count = markAllRead(req.user!.id, { feedId: parsed.data.feedId, folderId: parsed.data.folderId });
   res.json({ marked: count });
+});
+
+const markReadBatchSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(200),
+});
+
+itemsRouter.post("/mark-read", (req, res) => {
+  const parsed = markReadBatchSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "invalid_input" });
+    return;
+  }
+  const marked = markItemsRead(req.user!.id, parsed.data.ids);
+  res.json({ marked });
 });
 
 itemsRouter.post("/:itemId/read", (req, res) => {

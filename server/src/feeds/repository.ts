@@ -956,6 +956,20 @@ export function markItemRead(userId: number, itemId: number): number {
   return db.prepare("INSERT INTO item_reads (user_id, item_id) VALUES (?, ?) ON CONFLICT (user_id, item_id) DO NOTHING").run(userId, itemId).changes;
 }
 
+export function markItemsRead(userId: number, itemIds: number[]): number {
+  const uniqueIds = [...new Set(itemIds)];
+  if (uniqueIds.length === 0) return 0;
+  const insert = db.prepare("INSERT INTO item_reads (user_id, item_id) VALUES (?, ?) ON CONFLICT (user_id, item_id) DO NOTHING");
+  return db.transaction((ids: number[]) => {
+    let marked = 0;
+    for (const id of ids) {
+      if (!canAccessItem(userId, id)) continue;
+      marked += insert.run(userId, id).changes;
+    }
+    return marked;
+  })(uniqueIds);
+}
+
 export function markItemUnread(userId: number, itemId: number): number {
   return db.prepare("DELETE FROM item_reads WHERE user_id = ? AND item_id = ?").run(userId, itemId).changes;
 }

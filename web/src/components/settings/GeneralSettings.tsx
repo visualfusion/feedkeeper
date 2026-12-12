@@ -8,6 +8,12 @@ import { removeOfflineCopy, syncOfflineCopy } from "../../utils/offlineSync.ts";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "../../utils/push.ts";
 import { api } from "../../api/client.ts";
 import { toast } from "../../utils/toast.ts";
+import {
+  getConfirmMarkAllRead,
+  getMarkReadOnScroll,
+  setConfirmMarkAllRead,
+  setMarkReadOnScroll,
+} from "../../utils/readingSettings.ts";
 import { SettingsCard, SettingRow, Toggle } from "./ui.tsx";
 
 function ThemeSwitch() {
@@ -149,6 +155,8 @@ function OfflineRow() {
 export function GeneralSettings() {
   const { t } = useTranslation();
   const [autoReaderMode, setAutoReaderMode] = useState(() => localStorage.getItem("feedkeeper_auto_reader_mode") !== "false");
+  const [markReadOnScroll, setMarkReadOnScrollState] = useState(getMarkReadOnScroll);
+  const [confirmMarkAllRead, setConfirmMarkAllReadState] = useState(getConfirmMarkAllRead);
 
   return (
     <div className="flex flex-col gap-5">
@@ -170,6 +178,28 @@ export function GeneralSettings() {
             onChange={(checked) => {
               setAutoReaderMode(checked);
               localStorage.setItem("feedkeeper_auto_reader_mode", checked ? "true" : "false");
+            }}
+          />
+        </SettingRow>
+        <SettingRow label={t("settings.markReadOnScroll")} hint={t("settings.markReadOnScrollHint")} htmlFor="mark-read-on-scroll-toggle" inline>
+          <Toggle
+            id="mark-read-on-scroll-toggle"
+            label={t("settings.markReadOnScroll")}
+            checked={markReadOnScroll}
+            onChange={(checked) => {
+              setMarkReadOnScrollState(checked);
+              setMarkReadOnScroll(checked);
+            }}
+          />
+        </SettingRow>
+        <SettingRow label={t("settings.confirmMarkAllRead")} hint={t("settings.confirmMarkAllReadHint")} htmlFor="confirm-mark-all-read-toggle" inline>
+          <Toggle
+            id="confirm-mark-all-read-toggle"
+            label={t("settings.confirmMarkAllRead")}
+            checked={confirmMarkAllRead}
+            onChange={(checked) => {
+              setConfirmMarkAllReadState(checked);
+              setConfirmMarkAllRead(checked);
             }}
           />
         </SettingRow>

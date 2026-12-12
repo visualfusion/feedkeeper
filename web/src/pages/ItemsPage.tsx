@@ -27,6 +27,7 @@ import { Intro } from "../components/onboarding/Intro.tsx";
 import { PlanNotice } from "../components/PlanNotice.tsx";
 import { usePlanLimits } from "../utils/planLimits.ts";
 import { Welcome } from "../components/onboarding/Welcome.tsx";
+import { getConfirmMarkAllRead, getMarkReadOnScroll } from "../utils/readingSettings.ts";
 
 const PAGE_SIZE = 50;
 
@@ -585,6 +586,8 @@ export function ItemsPage() {
     }
   }
 
+  const [confirmMarkAllOpen, setConfirmMarkAllOpen] = useState(false);
+
   async function onMarkAllRead() {
     await whenOnline(async () => {
       await api.markAllRead({ feedId: currentFeedId, folderId: currentFolderId });
@@ -593,10 +596,122 @@ export function ItemsPage() {
     });
   }
 
+  function requestMarkAllRead() {
+    if (!items.some((i) => !i.read)) return;
+    if (getConfirmMarkAllRead()) {
+      setConfirmMarkAllOpen(true);
+    } else {
+      void onMarkAllRead();
+    }
+  }
+
+  useEffect(() => {
+    if (!confirmMarkAllOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setConfirmMarkAllOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmMarkAllOpen]);
+
   // Shared by the refresh button and pull to refresh, so both give the same feedback.
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [focusedItemId, setFocusedItemId] = useState<number | null>(null);
   const desktopSearchRef = useRef<HTMLInputElement>(null);
+  const itemsRef = useRef<Item[]>(items);
+  itemsRef.current = items;
+  const seenUnreadIdsRef = useRef<Set<number>>(new Set());
+  const pendingScrollReadRef = useRef<Set<number>>(new Set());
+  const scrollReadTimerRef = useRef<number | null>(null);
+  const lastScrollYRef = useRef<number>(typeof window === "undefined" ? 0 : window.scrollY);
+
+  useEffect(() => {
+    const flushPendingScrollRead = () => {
+      if (scrollReadTimerRef.current !== null) {
+        window.clearTimeout(scrollReadTimerRef.current);
+        scrollReadTimerRef.current = null;
+      }
+      if (pendingScrollReadRef.current.size === 0) return;
+      const batch = [...pendingScrollReadRef.current];
+      pendingScrollReadRef.current.clear();
+      const batchSet = new Set(batch);
+      setItems((prev) => prev.map((i) => (batchSet.has(i.id) ? { ...i, read: true } : i)));
+      void api.markItemsRead(batch).then(announceItemsChanged).catch(() => {});
+    };
+
+    seenUnreadIdsRef.current.clear();
+    lastScrollYRef.current = window.scrollY;
+
+    const scrollReadAllowed =
+      getMarkReadOnScroll() &&
+      !loading &&
+      !selectedArticle &&
+      !bookmarkedOnly &&
+      search.trim().length === 0 &&
+      !(currentFeed && (currentFeedKind === "audio" || currentFeedKind === "video"));
+
+    if (!scrollReadAllowed) {
+      return flushPendingScrollRead;
+    }
+
+    const scheduleFlush = () => {
+      if (scrollReadTimerRef.current !== null) window.clearTimeout(scrollReadTimerRef.current);
+      scrollReadTimerRef.current = window.setTimeout(flushPendingScrollRead, 350);
+    };
+
+    const inspectViewport = (scrolledDown: boolean) => {
+      const unreadIds = new Set(
+        itemsRef.current
+          .filter((item) => !item.read && !item.enclosure_url && !youtubeVideoId(item.link))
+          .map((item) => item.id),
+      );
+      if (unreadIds.size === 0) return;
+
+      const elements = document.querySelectorAll<HTMLElement>("[data-item-id]");
+      let queued = false;
+      for (const el of elements) {
+        const id = Number(el.dataset.itemId);
+        if (!Number.isFinite(id) || !unreadIds.has(id) || pendingScrollReadRef.current.has(id)) continue;
+
+        const rect = el.getBoundingClientRect();
+        if (rect.height <= 0) continue;
+
+        if (rect.bottom > 0 && rect.top < window.innerHeight) {
+          seenUnreadIdsRef.current.add(id);
+        } else if (scrolledDown && rect.bottom <= 0 && seenUnreadIdsRef.current.has(id)) {
+          seenUnreadIdsRef.current.delete(id);
+          pendingScrollReadRef.current.add(id);
+          queued = true;
+        }
+      }
+      if (queued) scheduleFlush();
+    };
+
+    // Record initially visible unread items without marking anything read.
+    inspectViewport(false);
+
+    let rafId: number | null = null;
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const currentY = window.scrollY;
+        const scrolledDown = currentY > lastScrollYRef.current + 1;
+        lastScrollYRef.current = currentY;
+        inspectViewport(scrolledDown);
+      });
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      flushPendingScrollRead();
+    };
+  }, [loading, selectedArticle, filterScope, unreadOnly, bookmarkedOnly, search, currentFeed, currentFeedKind]);
 
   async function refreshArticles() {
     setRefreshingAll(true);
@@ -645,7 +760,7 @@ export function ItemsPage() {
 
       if (event.key === "A" && event.shiftKey) {
         event.preventDefault();
-        void onMarkAllRead();
+        requestMarkAllRead();
         return;
       }
 
@@ -785,7 +900,7 @@ export function ItemsPage() {
           </button>
           <button
             type="button"
-            onClick={onMarkAllRead}
+            onClick={requestMarkAllRead}
             title={t("feeds.markAllRead")}
             aria-label={t("feeds.markAllRead")}
             className="btn-secondary flex h-11 w-11 shrink-0 items-center justify-center p-0!"
@@ -1246,6 +1361,56 @@ export function ItemsPage() {
             {loadingMore && <LoadingSpinner size="sm" />}
           </div>
         )
+      )}
+
+      {!loadError && items.length > 0 && !hasMore && !moreError && !bookmarkedOnly && !search.trim() && items.some((i) => !i.read) && (
+        <div className="flex justify-center pt-2 pb-4">
+          <button type="button" onClick={requestMarkAllRead} className="btn-secondary">
+            {t("feeds.markAllRead")}
+          </button>
+        </div>
+      )}
+
+      {confirmMarkAllOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
+            onClick={() => setConfirmMarkAllOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--c-border)] bg-[var(--c-surface)] p-6 shadow-2xl animate-scale-in"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-mark-all-title"
+          >
+            <h2 id="confirm-mark-all-title" className="text-lg font-bold text-[var(--c-text)] mb-2">
+              {t("items.confirmMarkAllReadTitle")}
+            </h2>
+            <p className="text-sm text-[var(--c-text-muted)] mb-5">
+              {t("items.confirmMarkAllReadMessage")}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmMarkAllOpen(false)}
+                className="btn-secondary"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmMarkAllOpen(false);
+                  void onMarkAllRead();
+                }}
+                className="btn-primary"
+              >
+                {t("items.confirmMarkAllReadAction")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <ArticleReaderModal
