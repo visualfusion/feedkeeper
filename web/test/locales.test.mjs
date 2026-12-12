@@ -47,14 +47,28 @@ test("locales and OAuth pages follow terminology and typography rules across de,
     "2要素認証",
     "２要素認証",
     "2ファクタ認証",
+    "お試し期間",
+    "トライアル",
     "単語フィルター",
     "ミュートキーワード",
+    "Web表示",
+    "広告ブロック",
+    "リーディングリスト",
+    "ウィッシュリスト",
+    "リーガルノーティス",
+    "データ保護",
     "カテゴリ",
     "ブックマーク",
+    "アーカイブ",
+    "フィード登録",
+    "フィードを登録",
+    "フィードの登録",
   ];
   const spaceBeforeUnit = /\d\s+[%€]/;
   const halfWidthPunctuationAfterJa = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー][?!]/u;
+  const halfWidthColonAfterJa = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]:\s/u;
   const folderWithoutLongVowel = /フォルダ(?!ー)/;
+  const browserWithoutLongVowel = /ブラウザ(?!ー)/;
 
   for (const code of locales) {
     for (const [key, text] of entriesOf(load(code))) {
@@ -69,14 +83,20 @@ test("locales and OAuth pages follow terminology and typography rules across de,
           assert.ok(!text.includes(term), `ja.json (${key}): forbidden term "${term}" in "${text}"`);
         }
         assert.doesNotMatch(text, folderWithoutLongVowel, `ja.json (${key}): use フォルダー instead of フォルダ`);
+        assert.doesNotMatch(text, browserWithoutLongVowel, `ja.json (${key}): use ブラウザー instead of ブラウザ`);
         assert.doesNotMatch(text, halfWidthPunctuationAfterJa, `ja.json (${key}): use full-width ？/！ in "${text}"`);
+        assert.doesNotMatch(text, halfWidthColonAfterJa, `ja.json (${key}): use full-width ： in "${text}"`);
       }
     }
   }
 
   const oauthPages = readFileSync(new URL("../../server/src/oauth/pages.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(oauthPages, spaceBeforeUnit, "oauth/pages.ts: no space before % or €");
+  assert.doesNotMatch(oauthPages, halfWidthPunctuationAfterJa, "oauth/pages.ts: use full-width ？/！");
+  assert.doesNotMatch(oauthPages, halfWidthColonAfterJa, "oauth/pages.ts: use full-width ：");
   for (const term of forbiddenJa) {
     assert.ok(!oauthPages.includes(term), `oauth/pages.ts: forbidden Japanese term "${term}"`);
   }
   assert.doesNotMatch(oauthPages, folderWithoutLongVowel, "oauth/pages.ts: use フォルダー instead of フォルダ");
+  assert.doesNotMatch(oauthPages, browserWithoutLongVowel, "oauth/pages.ts: use ブラウザー instead of ブラウザ");
 });

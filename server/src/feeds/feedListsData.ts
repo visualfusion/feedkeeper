@@ -52,7 +52,7 @@ export const BUILT_IN_FEED_LISTS: FeedListData[] = [
     id: "technology",
     iconSymbol: "desktopcomputer",
     title: { en: "Technology", de: "Technik", ja: "テクノロジー", ru: "Технологии" },
-    description: { en: "News and background on software, hardware and the web.", de: "Nachrichten und Hintergründe zu Software, Hardware und Netz.", ja: "ソフトウェア、ハードウェア、ウェブのニュースと解説。", ru: "Новости и аналитика о ПО, железе и вебе." },
+    description: { en: "News and background on software, hardware and the web.", de: "Nachrichten und Hintergründe zu Software, Hardware und Netz.", ja: "ソフトウェア、ハードウェア、Webのニュースと解説。", ru: "Новости и аналитика о ПО, железе и вебе." },
     feeds: [
       { title: "heise online", url: "https://www.heise.de/rss/heise-atom.xml", lang: "de", description: { en: "IT news and tests from Germany's best-known tech publisher.", de: "IT-Nachrichten und Tests des bekannten Technikverlags.", ja: "ドイツを代表するIT媒体のニュースとレビュー。", ru: "IT-новости и тесты от известного немецкого издателя." } },
       { title: "Golem.de", url: "https://www.golem.de/rss.php?feed=RSS2.0", lang: "de", description: { en: "IT and technology news for professionals and enthusiasts.", de: "IT- und Technikmeldungen für Profis und Technikfans.", ja: "専門家と愛好家向けのIT・テクノロジーニュース。", ru: "IT и техно-новости для профессионалов и энтузиастов." } },
@@ -118,15 +118,15 @@ export const BUILT_IN_FEED_LISTS: FeedListData[] = [
     id: "design",
     iconSymbol: "paintpalette",
     title: { en: "Design", de: "Design", ja: "デザイン", ru: "Дизайн" },
-    description: { en: "Web design, interfaces and creative work.", de: "Webdesign, Oberflächen und kreative Arbeit.", ja: "ウェブデザイン、UI、クリエイティブ。", ru: "Веб-дизайн, интерфейсы и творческая работа." },
+    description: { en: "Web design, interfaces and creative work.", de: "Webdesign, Oberflächen und kreative Arbeit.", ja: "Webデザイン、UI、クリエイティブ。", ru: "Веб-дизайн, интерфейсы и творческая работа." },
     feeds: [
       { title: "Smashing Magazine", url: "https://www.smashingmagazine.com/feed/", lang: "en", description: { en: "Practical guides for designers and front-end developers.", de: "Praxisnahe Anleitungen für Designer und Frontend-Entwickler.", ja: "デザイナーとフロントエンド開発者向けの実践ガイド。", ru: "Практические руководства для дизайнеров и фронтендеров." } },
       { title: "UX Collective", url: "https://uxdesign.cc/feed", lang: "en", description: { en: "Stories on user experience and product design.", de: "Beiträge zu User Experience und Produktdesign.", ja: "UXとプロダクトデザインの記事。", ru: "Истории о пользовательском опыте и дизайне продуктов." } },
       { title: "Creative Bloq", url: "https://www.creativebloq.com/feeds/all", lang: "en", description: { en: "Inspiration, tutorials and tools for creatives.", de: "Inspiration, Tutorials und Werkzeuge für Kreative.", ja: "クリエイター向けのインスピレーションとチュートリアル。", ru: "Вдохновение, туториалы и инструменты для креативщиков." } },
       { title: "designboom", url: "https://www.designboom.com/feed/", lang: "en", description: { en: "Architecture, art and product design from around the world.", de: "Architektur, Kunst und Produktdesign aus aller Welt.", ja: "世界の建築、アート、プロダクトデザイン。", ru: "Архитектура, искусство и дизайн продуктов со всего мира." } },
-      { title: "コリス", url: "https://coliss.com/feed/", lang: "ja", description: { en: "Web design and CSS news in Japanese.", de: "Webdesign- und CSS-Neuigkeiten auf Japanisch.", ja: "ウェブデザインとCSSの最新情報。", ru: "Веб-дизайн и CSS-новости на японском." } },
+      { title: "コリス", url: "https://coliss.com/feed/", lang: "ja", description: { en: "Web design and CSS news in Japanese.", de: "Webdesign- und CSS-Neuigkeiten auf Japanisch.", ja: "WebデザインとCSSの最新情報。", ru: "Веб-дизайн и CSS-новости на японском." } },
       { title: "AXIS", url: "https://www.axismag.jp/feed", lang: "ja", description: { en: "Design magazine covering products and spaces.", de: "Designmagazin zu Produkten und Räumen.", ja: "プロダクトと空間を扱うデザイン誌。", ru: "Дизайн-журнал о продуктах и пространствах." } },
-      { title: "Web Creator Box", url: "https://www.webcreatorbox.com/feed", lang: "ja", description: { en: "Learning material for web creators.", de: "Lernmaterial für Webgestalter.", ja: "ウェブクリエイター向けの学習コンテンツ。", ru: "Обучающие материалы для веб-креативщиков." } },
+      { title: "Web Creator Box", url: "https://www.webcreatorbox.com/feed", lang: "ja", description: { en: "Learning material for web creators.", de: "Lernmaterial für Webgestalter.", ja: "Webクリエイター向けの学習コンテンツ。", ru: "Обучающие материалы для веб-креативщиков." } },
     ],
   },
   {
