@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.51.7] - 2026-12-12
+
+### Changed
+- **Natural Japanese localization & terminology consistency:** Rewrote Japanese UI strings in the web reader (`web/src/i18n/locales/ja.json`), OAuth authorization pages (`server/src/oauth/pages.ts`), and built-in feed recommendation descriptions (`server/src/feeds/feedListsData.ts`) for idiomatic native phrasing, consistent katakana long-vowel orthography (`ブラウザー`, `フォルダー`, `フィルター`, `サーバー`, `プレーヤー`, `ユーザー`, `コネクター`), unified `Web` notation, and automated locale terminology checks (`web/test/locales.test.mjs`).
+
 ## [0.51.6] - 2026-12-11
 
 ### Fixed
