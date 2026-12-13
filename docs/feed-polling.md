@@ -6,7 +6,7 @@ Waiting work stays in SQLite and resumes after a restart. Run **one application 
 
 ## Settings
 
-Defaults suit a small installation. Set these variables in `.env`; the supplied Docker Compose file passes them to the container. Other launch methods need to pass them explicitly. Values must be integers; invalid settings stop startup.
+Defaults suit a small installation. Set these variables in `.env`; the supplied Docker Compose file passes them to the container. Other launch methods need to pass them explicitly. Numeric values must be integers; invalid settings stop startup.
 
 | Variable | Default | Purpose |
 |---|---:|---|
@@ -19,6 +19,7 @@ Defaults suit a small installation. Set these variables in `.env`; the supplied 
 | `POLL_RETRY_BASE_MS` | 5000 | Initial retry delay, increased with each failure and randomized |
 | `POLL_RETRY_MAX_MS` | 300000 | Maximum retry delay, except when a source asks for longer |
 | `POLL_TICK_MS` | 1000 | How often to check for delayed work; free slots refill immediately |
+| `POLL_USER_AGENT` | `Mozilla/5.0 (compatible; FeedKeeper/<version>; +https://github.com/visualfusion/feedkeeper)` | User-Agent header sent for feed polls, discovery, icon checks and WebSub hub requests |
 
 On a host with little memory, start with concurrency 2, host concurrency 1 and 32 waiters. On larger hosts, start with the defaults. Try 8 concurrent feeds only after checking memory, queue delay and API response times. Parsing, SQLite writes, full-text extraction and image archiving still need headroom.
 

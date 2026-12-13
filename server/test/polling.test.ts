@@ -16,7 +16,7 @@ process.env.POLL_TICK_MS = "20";
 const { db, runMigrations } = await import("../src/db/index.js");
 const { fetchFeed, fetchImage, parseRetryAfter, parseRateLimitReset, FeedHttpError } = await import("../src/feeds/fetcher.js");
 const { feedRequests, RequestGate, sourceHost } = await import("../src/feeds/requestGate.js");
-const { readPollSettings } = await import("../src/feeds/pollSettings.js");
+const { readPollSettings, DEFAULT_POLL_USER_AGENT } = await import("../src/feeds/pollSettings.js");
 const repo = await import("../src/feeds/repository.js");
 const poller = await import("../src/feeds/poller.js");
 const { setPushSender, saveDevice } = await import("../src/push.js");
@@ -289,6 +289,28 @@ test("icon capacity pressure does not create a day-long negative cache entry", a
   }
 });
 
+test("fetchFeed sends DEFAULT_POLL_USER_AGENT and honors POLL_USER_AGENT overrides", async () => {
+  const seenAgents: Array<string | undefined> = [];
+  const source = createServer((req, res) => {
+    seenAgents.push(req.headers["user-agent"]);
+    res.writeHead(200, { "content-type": "application/rss+xml" });
+    res.end('<rss version="2.0"><channel><title>T</title></channel></rss>');
+  });
+  const previous = process.env.POLL_USER_AGENT;
+  try {
+    const url = `${await listen(source)}/feed.xml`;
+    delete process.env.POLL_USER_AGENT;
+    await fetchFeed(url);
+    process.env.POLL_USER_AGENT = "CustomReader/2.0 (+https://example.test)";
+    await fetchFeed(url);
+    assert.deepEqual(seenAgents, [DEFAULT_POLL_USER_AGENT, "CustomReader/2.0 (+https://example.test)"]);
+  } finally {
+    if (previous === undefined) delete process.env.POLL_USER_AGENT;
+    else process.env.POLL_USER_AGENT = previous;
+    await close(source);
+  }
+});
+
 test("scheduler plus manual triggers insert and notify once; conditional 304 preserves content and validators", async () => {
   let hits = 0; let notices = 0;
   const source = createServer((req, res) => {
@@ -345,4 +367,29 @@ test("an item without a link element uses its guid when that is a web address", 
   assert.equal(itemLink({ link: "https://example.test/l", guid: "https://example.test/g" }), "https://example.test/l");
   assert.equal(itemLink({ guid: "urn:uuid:1234" }), undefined);
   assert.equal(itemLink({}), undefined);
+});
+
+test("POLL_USER_AGENT defaults to a browser-shaped FeedKeeper agent and validates overrides", () => {
+  const previous = process.env.POLL_USER_AGENT;
+  try {
+    delete process.env.POLL_USER_AGENT;
+    assert.match(DEFAULT_POLL_USER_AGENT, /^Mozilla\/5\.0 \(compatible; FeedKeeper\/.+; \+https:\/\/github\.com\/visualfusion\/feedkeeper\)$/);
+    assert.equal(readPollSettings().userAgent, DEFAULT_POLL_USER_AGENT);
+
+    for (const empty of ["", "   "]) {
+      process.env.POLL_USER_AGENT = empty;
+      assert.equal(readPollSettings().userAgent, DEFAULT_POLL_USER_AGENT);
+    }
+
+    process.env.POLL_USER_AGENT = "  CustomReader/2.0  ";
+    assert.equal(readPollSettings().userAgent, "CustomReader/2.0");
+
+    for (const invalid of ["Bad\r\nHeader: 1", "Bad\nAgent", "Ümlaut", "a".repeat(513)]) {
+      process.env.POLL_USER_AGENT = invalid;
+      assert.throws(readPollSettings, /POLL_USER_AGENT/);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.POLL_USER_AGENT;
+    else process.env.POLL_USER_AGENT = previous;
+  }
 });

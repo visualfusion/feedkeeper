@@ -1,13 +1,11 @@
 import { fetch as undiciFetch } from "undici";
 import { createPublicDispatcher, normalizeUrlCandidate } from "./ssrfGuard.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
-import { APP_VERSION } from "../version.js";
 import { feedRequests, sourceHost, type RequestPriority } from "./requestGate.js";
 import { readPollSettings } from "./pollSettings.js";
 
 const MAX_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_REDIRECTS = 5;
-const USER_AGENT = `FeedKeeper/${APP_VERSION} (+https://github.com/visualfusion/feedkeeper)`;
 
 export interface FetchedFeed {
   body: string;
@@ -161,7 +159,7 @@ async function downloadPublic(
       try {
         const validated = await validateUrl(candidate.href, signal);
         signal.throwIfAborted();
-        const headers: Record<string, string> = { "User-Agent": USER_AGENT, Accept: opts.accept };
+        const headers: Record<string, string> = { "User-Agent": settings.userAgent, Accept: opts.accept };
         if (redirects === 0 && opts.etag) headers["If-None-Match"] = opts.etag;
         if (redirects === 0 && opts.lastModified) headers["If-Modified-Since"] = opts.lastModified;
         const response = await undiciFetch(validated, { headers, redirect: "manual", signal, dispatcher });

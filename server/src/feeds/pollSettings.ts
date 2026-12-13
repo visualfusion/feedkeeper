@@ -1,9 +1,24 @@
+import { APP_VERSION } from "../version.js";
+
+export const DEFAULT_POLL_USER_AGENT = `Mozilla/5.0 (compatible; FeedKeeper/${APP_VERSION}; +https://github.com/visualfusion/feedkeeper)`;
+
 /** Kept independent of application config so the guarded downloader also works in CLI tools. */
 function integer(name: string, fallback: number, min: number, max: number): number {
   const raw = process.env[name];
   const value = raw === undefined ? fallback : Number(raw);
   if (!Number.isSafeInteger(value) || value < min || value > max) {
     throw new Error(`${name} must be an integer between ${min} and ${max}`);
+  }
+  return value;
+}
+
+function userAgent(name: string, fallback: string): string {
+  const raw = process.env[name];
+  if (raw === undefined) return fallback;
+  const value = raw.trim();
+  if (value === "") return fallback;
+  if (value.length > 512 || !/^[\x20-\x7e]+$/.test(value)) {
+    throw new Error(`${name} must be printable ASCII (max 512 characters)`);
   }
   return value;
 }
@@ -20,6 +35,7 @@ export function readPollSettings() {
     retryMaxMs: integer("POLL_RETRY_MAX_MS", 300_000, 100, 3_600_000),
     tickMs: integer("POLL_TICK_MS", 1_000, 20, 60_000),
     maxItemsPerPoll: integer("POLL_MAX_ITEMS", 250, 10, 2_000),
+    userAgent: userAgent("POLL_USER_AGENT", DEFAULT_POLL_USER_AGENT),
   };
 }
 export type PollSettings = ReturnType<typeof readPollSettings>;

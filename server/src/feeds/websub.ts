@@ -13,14 +13,12 @@ import { detectFeedKind, formatFeedAuthor } from "./feedParser.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { findFeedById, listSubscriberIds, updateFeedAfterPoll, upsertItemsBatched, type Feed } from "./repository.js";
 import { readPollSettings } from "./pollSettings.js";
-import { APP_VERSION } from "../version.js";
 
 const DEFAULT_LEASE_SECONDS = 432_000; // 5 days
 const MIN_LEASE_SECONDS = 60;
 const MAX_LEASE_SECONDS = 2_592_000; // 30 days
 const RENEW_AHEAD_MS = 24 * 60 * 60 * 1000; // 24 hours
 const SUBSCRIBE_TIMEOUT_MS = 10_000;
-const USER_AGENT = `FeedKeeper/${APP_VERSION} (+https://github.com/visualfusion/feedkeeper)`;
 const SAFE_CHALLENGE_RE = /^[A-Za-z0-9._~:+/=-]{1,512}$/;
 
 const websubVerifyLimiter = rateLimit({
@@ -111,7 +109,7 @@ async function sendHubSubscription(hubUrl: string, topicUrl: string, token: stri
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
-        "user-agent": USER_AGENT,
+        "user-agent": readPollSettings().userAgent,
       },
       body: body.toString(),
       dispatcher,
