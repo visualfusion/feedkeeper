@@ -59,6 +59,8 @@ export function ItemsPage() {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [feeds, setFeeds] = useState<Feed[]>([]);
+  const feedsRef = useRef<Feed[]>(feeds);
+  feedsRef.current = feeds;
   const [feedsLoaded, setFeedsLoaded] = useState(false);
   /** Stays false when the folder list could not be fetched, so a failed request never clears a valid folder filter. */
   const [foldersLoaded, setFoldersLoaded] = useState(false);
@@ -501,6 +503,7 @@ export function ItemsPage() {
       if (found && !found.read && linkMarkedRead.current !== found.id) {
         linkMarkedRead.current = found.id;
         api.markRead(found.id).then(announceItemsChanged).catch(() => {});
+        adjustUnreadCounts([found], -1);
         setItems((prev) => prev.map((i) => (i.id === found.id ? { ...i, read: true } : i)));
       }
     } else {
@@ -513,6 +516,7 @@ export function ItemsPage() {
     setSelectedArticle(item);
     if (!item.read) {
       api.markRead(item.id).then(announceItemsChanged).catch(() => {});
+      adjustUnreadCounts([item], -1);
       setItems((prev) => {
         return prev.map((i) => (i.id === item.id ? { ...i, read: true } : i));
       });
@@ -558,11 +562,41 @@ export function ItemsPage() {
     }
   }
 
+  function adjustUnreadCounts(changedItems: Item[], delta: 1 | -1) {
+    if (changedItems.length === 0) return;
+    const feedDelta = new Map<number, number>();
+    const folderDelta = new Map<number, number>();
+    const folderByFeedId = new Map<number, number>();
+    for (const feed of feedsRef.current) {
+      if (feed.folder_id != null) folderByFeedId.set(feed.id, feed.folder_id);
+    }
+    for (const item of changedItems) {
+      feedDelta.set(item.feed_id, (feedDelta.get(item.feed_id) ?? 0) + delta);
+      const folderId = folderByFeedId.get(item.feed_id);
+      if (folderId != null) folderDelta.set(folderId, (folderDelta.get(folderId) ?? 0) + delta);
+    }
+    setFeeds((prev) =>
+      prev.map((feed) => {
+        const d = feedDelta.get(feed.id);
+        return d ? { ...feed, unread_count: Math.max(0, (feed.unread_count ?? 0) + d) } : feed;
+      }),
+    );
+    if (folderDelta.size > 0) {
+      setFolders((prev) =>
+        prev.map((folder) => {
+          const d = folderDelta.get(folder.id);
+          return d ? { ...folder, unread_count: Math.max(0, (folder.unread_count ?? 0) + d) } : folder;
+        }),
+      );
+    }
+  }
+
   async function toggleRead(item: Item) {
     const nextRead = !item.read;
     if (item.read) await api.markUnread(item.id);
     else await api.markRead(item.id);
     announceItemsChanged();
+    adjustUnreadCounts([item], nextRead ? -1 : 1);
     setItems((prev) => {
       return prev.map((i) => (i.id === item.id ? { ...i, read: nextRead } : i));
     });
@@ -639,6 +673,8 @@ export function ItemsPage() {
       const batch = [...pendingScrollReadRef.current];
       pendingScrollReadRef.current.clear();
       const batchSet = new Set(batch);
+      const changed = itemsRef.current.filter((i) => batchSet.has(i.id) && !i.read);
+      if (changed.length > 0) adjustUnreadCounts(changed, -1);
       setItems((prev) => prev.map((i) => (batchSet.has(i.id) ? { ...i, read: true } : i)));
       void api.markItemsRead(batch).then(announceItemsChanged).catch(() => {});
     };
@@ -852,17 +888,17 @@ export function ItemsPage() {
 
   const content = (
     <div className="flex flex-col gap-5 sm:gap-6">
-      <div className="flex items-center justify-between gap-2 sm:gap-3">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
           <h1 className="sr-only">{scopeTitle}</h1>
-          <TodayDate className="block" />
+          <TodayDate />
         </div>
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           {!(currentFeed && !search && (currentFeedKind === "audio" || currentFeedKind === "video")) && (
-            <div className="relative hidden h-11 w-[220px] shrink-0 grid-cols-2 rounded-xl border border-[var(--c-border)] bg-[var(--c-surface)] p-1 sm:grid" role="group" aria-label={t("items.viewMode")}>
+            <div className="relative hidden h-10 w-[84px] shrink-0 grid-cols-2 rounded-xl bg-[var(--c-bg)] p-1 ring-1 ring-inset ring-[var(--c-border)] sm:grid" role="group" aria-label={t("items.viewMode")}>
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/2)] rounded-lg border border-[var(--c-mobile-nav-active-border)] bg-[var(--c-mobile-nav-active)] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] motion-reduce:transition-none"
+              className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/2)] rounded-lg bg-[var(--c-surface)] shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.25,1,0.5,1)] motion-reduce:transition-none"
               style={{ transform: viewMode === "newspaper" ? "translateX(100%)" : "translateX(0)" }}
             />
             <button
@@ -871,10 +907,9 @@ export function ItemsPage() {
               title={t("items.listView")}
               aria-label={t("items.listView")}
               aria-pressed={viewMode === "list"}
-              className={`relative z-10 flex h-full min-w-0 items-center justify-center gap-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] ${viewMode === "list" ? "text-[var(--c-text)]" : "text-[var(--c-text-muted)] hover:text-[var(--c-text)]"}`}
+              className={`relative z-10 flex h-full min-w-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] ${viewMode === "list" ? "text-[var(--c-text)]" : "text-[var(--c-text-muted)] hover:text-[var(--c-text)]"}`}
             >
-              <svg className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${viewMode === "list" ? "scale-105" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none" /></svg>
-              <span className="hidden sm:inline">{t("items.listView")}</span>
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none" /></svg>
             </button>
             <button
               type="button"
@@ -882,10 +917,9 @@ export function ItemsPage() {
               title={t("items.newspaperView")}
               aria-label={t("items.newspaperView")}
               aria-pressed={viewMode === "newspaper"}
-              className={`relative z-10 flex h-full min-w-0 items-center justify-center gap-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] ${viewMode === "newspaper" ? "text-[var(--c-text)]" : "text-[var(--c-text-muted)] hover:text-[var(--c-text)]"}`}
+              className={`relative z-10 flex h-full min-w-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] ${viewMode === "newspaper" ? "text-[var(--c-text)]" : "text-[var(--c-text-muted)] hover:text-[var(--c-text)]"}`}
             >
-              <svg className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${viewMode === "newspaper" ? "scale-105" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" /><path d="M18 14h-8" /><path d="M15 18h-5" /><path d="M10 6h8v4h-8V6Z" /></svg>
-              <span className="hidden sm:inline">{t("items.newspaperView")}</span>
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" /><path d="M18 14h-8" /><path d="M15 18h-5" /><path d="M10 6h8v4h-8V6Z" /></svg>
             </button>
             </div>
           )}
@@ -895,18 +929,18 @@ export function ItemsPage() {
             disabled={refreshingAll || !syncAllowed}
             title={!syncAllowed ? t("plan.unavailable") : refreshingAll ? t("items.refreshing") : t("items.refresh")}
             aria-label={refreshingAll ? t("items.refreshing") : t("items.refresh")}
-            className="btn-secondary hidden h-11 w-11 shrink-0 items-center justify-center p-0! sm:flex"
+            className="btn-secondary hidden h-10 w-10 shrink-0 items-center justify-center p-0! sm:flex"
           >
-            <RefreshIcon className={`h-5 w-5 ${refreshingAll ? "animate-spin motion-reduce:animate-none" : ""}`} />
+            <RefreshIcon className={`h-4.5 w-4.5 ${refreshingAll ? "animate-spin motion-reduce:animate-none" : ""}`} />
           </button>
           <button
             type="button"
             onClick={requestMarkAllRead}
             title={t("feeds.markAllRead")}
             aria-label={t("feeds.markAllRead")}
-            className="btn-secondary flex h-11 w-11 shrink-0 items-center justify-center p-0!"
+            className="btn-secondary flex h-10 w-10 shrink-0 items-center justify-center p-0!"
           >
-            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12l4 4 6-7M11 16l3 0 7-8" /></svg>
+            <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12l4 4 6-7M11 16l3 0 7-8" /></svg>
           </button>
         </div>
       </div>
@@ -1291,7 +1325,11 @@ export function ItemsPage() {
                   </div>
 
                   <div
-                    className="hidden sm:flex items-center gap-2 pt-5 pr-5 shrink-0 self-start"
+                    className={`hidden sm:flex items-center gap-2 pt-5 pr-5 shrink-0 self-start transition-opacity duration-150 ${
+                      isFocused
+                        ? "opacity-100"
+                        : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-focus-within/card:opacity-100"
+                    }`}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button

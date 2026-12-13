@@ -23,10 +23,11 @@ export function TodayDate({ className = "" }: { className?: string }) {
   return (
     <time
       dateTime={today.toLocaleDateString("sv-SE")}
-      className={`truncate text-xs font-semibold tracking-[0.08em] uppercase text-[var(--c-text-muted)] ${className}`}
+      className={`inline-flex max-w-full items-center gap-[9px] text-[11px] font-semibold tracking-[0.07em] uppercase text-[var(--c-text-muted)] ${className}`}
     >
-      <span className="sm:hidden">{format(false)}</span>
-      <span className="hidden sm:inline">{format(true)}</span>
+      <span aria-hidden="true" className="h-[3px] w-[18px] shrink-0 rounded-[2px] bg-[var(--c-blue4)]" />
+      <span className="truncate sm:hidden">{format(false)}</span>
+      <span className="hidden truncate sm:inline">{format(true)}</span>
     </time>
   );
 }

@@ -56,7 +56,7 @@ function EditorialCard({ item, featured, besideFeature, focused, onOpen, onBookm
   return (
     <li data-item-id={item.id} className={featured ? "lg:col-span-2" : ""}>
       <article
-        className={`card group relative flex h-full flex-col overflow-hidden transition-colors duration-150 hover:border-[var(--c-blue3)] hover:bg-[var(--c-surface-hover)] ${
+        className={`card group/card relative flex h-full flex-col overflow-hidden transition-colors duration-150 hover:border-[var(--c-blue3)] hover:bg-[var(--c-surface-hover)] ${
           focused ? "ring-2 ring-[var(--c-blue3)] border-[var(--c-blue3)] bg-[var(--c-surface-hover)]" : ""
         }`}
         style={{ opacity: item.read ? 0.65 : 1 }}
@@ -102,7 +102,13 @@ function EditorialCard({ item, featured, besideFeature, focused, onOpen, onBookm
                 {formattedTime}
               </span>
             )}
-            <div className="pointer-events-auto ml-auto flex items-center gap-1.5">
+            <div
+              className={`pointer-events-auto ml-auto flex items-center gap-1.5 transition-opacity duration-150 ${
+                focused
+                  ? "opacity-100"
+                  : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-focus-within/card:opacity-100"
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => onBookmark(item)}

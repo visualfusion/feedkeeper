@@ -101,17 +101,20 @@ export function Layout() {
           paddingTop: "env(safe-area-inset-top, 0px)",
         }}
       >
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
-          <NavLink
-            to="/items"
-            onClick={handleItemsClick}
-            className="flex items-center gap-2.5 shrink-0 hover:opacity-85 transition-opacity"
-          >
-            <BrandLockup size={28} />
-          </NavLink>
+        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+          <div className="flex h-full items-center gap-8 min-w-0">
+            <NavLink
+              to="/items"
+              onClick={handleItemsClick}
+              className="flex items-center gap-2.5 shrink-0 hover:opacity-85 transition-opacity"
+            >
+              <BrandLockup size={28} />
+            </NavLink>
 
-          <div className="flex items-center gap-3">
             <DesktopNav onItemsClick={handleItemsClick} pages={pages} />
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
             <ProfileMenu onOpenShortcuts={() => setShortcutsOpen(true)} />
           </div>
         </div>
@@ -137,22 +140,15 @@ export function Layout() {
         aria-label={t("nav.menu")}
       >
         <div
-          className="relative flex items-center justify-between p-1.5 rounded-full border backdrop-blur-2xl backdrop-saturate-180 transition-all duration-300 no-drag select-none"
-          style={{
-            backgroundColor: "color-mix(in srgb, var(--c-surface) 80%, transparent)",
-            borderColor: "var(--c-border)",
-            borderWidth: "1px",
-            // Stays within the 12px gap to the screen edge so the shadow is not clipped.
-            boxShadow: "0 2px 12px -4px rgba(0, 0, 0, 0.3)",
-          }}
+          className="mobile-glass-bar relative flex items-center justify-between p-1 rounded-full transition-all duration-300 no-drag select-none"
           onContextMenu={(e) => e.preventDefault()}
         >
           {/* Sliding active indicator */}
           <div
             aria-hidden="true"
-            className="absolute top-1.5 bottom-1.5 left-1.5 rounded-full bg-[var(--c-mobile-nav-active)] border border-[var(--c-mobile-nav-active-border)] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] pointer-events-none no-drag"
+            className="mobile-glass-lens absolute top-1 bottom-1 left-1 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.32,1.15,0.56,1)] pointer-events-none no-drag"
             style={{
-              width: `calc((100% - 0.75rem) / ${3 + pages.length})`,
+              width: `calc((100% - 0.5rem) / ${3 + pages.length})`,
               transform: `translateX(calc(${activeTabIndex} * 100%))`,
             }}
           />
@@ -161,12 +157,12 @@ export function Layout() {
             <NavLink key={id} to={`/extensions/${id}`} draggable={false}
               className="relative z-10 flex-1 min-w-0 no-drag select-none">
               {({ isActive }) => (
-                <span className={`h-[54px] w-full rounded-full flex flex-col items-center justify-center gap-0.5 ${isActive
-                  ? "text-[var(--c-text)] font-semibold" : "text-[var(--c-text-muted)] font-medium"}`}>
-                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <span className={`h-[50px] w-full rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-200 ${isActive
+                  ? "text-[var(--c-mobile-nav-active-text)] font-semibold" : "text-[var(--c-text)]/70 hover:text-[var(--c-text)] font-medium"}`}>
+                  <svg className={`w-[21px] h-[21px] transition-transform duration-200 pointer-events-none ${isActive ? "scale-105" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={isActive ? 2.3 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     {icon.map((path) => <path key={path} d={path} />)}
                   </svg>
-                  <span className="text-[11px] leading-tight tracking-tight text-center">{label}</span>
+                  <span className="text-[10px] leading-tight tracking-tight truncate max-w-full px-1 text-center pointer-events-none select-none">{label}</span>
                 </span>
               )}
             </NavLink>
@@ -183,24 +179,24 @@ export function Layout() {
           >
             {({ isActive }) => (
               <div
-                className={`h-[54px] w-full rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-200 cursor-pointer no-drag select-none ${
+                className={`h-[50px] w-full rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-200 cursor-pointer no-drag select-none ${
                   isActive
-                    ? "text-[var(--c-text)] font-semibold"
-                    : "text-[var(--c-text-muted)] hover:text-[var(--c-text)] font-medium"
+                    ? "text-[var(--c-mobile-nav-active-text)] font-semibold"
+                    : "text-[var(--c-text)]/70 hover:text-[var(--c-text)] font-medium"
                 }`}
               >
                 <svg
-                  className={`w-5 h-5 transition-transform duration-200 pointer-events-none ${isActive ? "scale-105" : ""}`}
+                  className={`w-[21px] h-[21px] transition-transform duration-200 pointer-events-none ${isActive ? "scale-105" : ""}`}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2.2"
+                  strokeWidth={isActive ? 2.3 : 1.9}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
                   <path d="M4 6h16M4 12h16M4 18h12" />
                 </svg>
-                <span className="text-[11px] leading-tight tracking-tight pointer-events-none select-none">{t("nav.items")}</span>
+                <span className="text-[10px] leading-tight tracking-tight truncate max-w-full px-1 pointer-events-none select-none">{t("nav.items")}</span>
               </div>
             )}
           </NavLink>
@@ -215,18 +211,18 @@ export function Layout() {
           >
             {({ isActive }) => (
               <div
-                className={`h-[54px] w-full rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-200 cursor-pointer no-drag select-none ${
+                className={`h-[50px] w-full rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-200 cursor-pointer no-drag select-none ${
                   isActive
-                    ? "text-[var(--c-text)] font-semibold"
-                    : "text-[var(--c-text-muted)] hover:text-[var(--c-text)] font-medium"
+                    ? "text-[var(--c-mobile-nav-active-text)] font-semibold"
+                    : "text-[var(--c-text)]/70 hover:text-[var(--c-text)] font-medium"
                 }`}
               >
                 <svg
-                  className={`w-5 h-5 transition-transform duration-200 pointer-events-none ${isActive ? "scale-105" : ""}`}
+                  className={`w-[21px] h-[21px] transition-transform duration-200 pointer-events-none ${isActive ? "scale-105" : ""}`}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2.2"
+                  strokeWidth={isActive ? 2.3 : 1.9}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
@@ -234,7 +230,7 @@ export function Layout() {
                   <path d="M4 4a16 16 0 0 1 16 16" />
                   <circle cx="5" cy="19" r="1" />
                 </svg>
-                <span className="text-[11px] leading-tight tracking-tight pointer-events-none select-none">{t("nav.feeds")}</span>
+                <span className="text-[10px] leading-tight tracking-tight truncate max-w-full px-1 pointer-events-none select-none">{t("nav.feeds")}</span>
               </div>
             )}
           </NavLink>
@@ -249,25 +245,25 @@ export function Layout() {
           >
             {({ isActive }) => (
               <div
-                className={`h-[54px] w-full rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-200 cursor-pointer no-drag select-none ${
+                className={`h-[50px] w-full rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-200 cursor-pointer no-drag select-none ${
                   isActive
-                    ? "text-[var(--c-text)] font-semibold"
-                    : "text-[var(--c-text-muted)] hover:text-[var(--c-text)] font-medium"
+                    ? "text-[var(--c-mobile-nav-active-text)] font-semibold"
+                    : "text-[var(--c-text)]/70 hover:text-[var(--c-text)] font-medium"
                 }`}
               >
                 <svg
-                  className={`w-5 h-5 transition-transform duration-200 pointer-events-none ${isActive ? "scale-105" : ""}`}
+                  className={`w-[21px] h-[21px] transition-transform duration-200 pointer-events-none ${isActive ? "scale-105" : ""}`}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2.2"
+                  strokeWidth={isActive ? 2.3 : 1.9}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
                   <circle cx="12" cy="12" r="3" />
                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
                 </svg>
-                <span className="text-[11px] leading-tight tracking-tight pointer-events-none select-none">{t("nav.settings")}</span>
+                <span className="text-[10px] leading-tight tracking-tight truncate max-w-full px-1 pointer-events-none select-none">{t("nav.settings")}</span>
               </div>
             )}
           </NavLink>
