@@ -4,6 +4,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { extractLargestImageAsPng } from "@humanwhocodes/ico-to-png";
 import { db } from "../db/index.js";
 import { fetchImage } from "./fetcher.js";
+import { discoverIconUrls } from "./icon.js";
 import { readPollSettings } from "./pollSettings.js";
 import { detectImageType } from "./archive.js";
 
@@ -257,5 +258,104 @@ export function clearIconCache(feedId?: number): void {
   } else {
     cache.clear();
     db.prepare("DELETE FROM feed_icons").run();
+    siteCache.clear();
+    db.prepare("DELETE FROM site_icons").run();
   }
+}
+
+const siteCache = new Map<string, { icon: FeedIcon | null; fetchedAt: number }>();
+const refreshingSite = new Map<string, Promise<FeedIcon | null>>();
+
+function normalizeSiteOrigin(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function storeSiteIcon(origin: string, buffer: Buffer, mime: string): FeedIcon {
+  ({ buffer, mime } = rasterIcon(buffer, mime));
+  const hash = hashIconBuffer(buffer);
+  db.prepare(
+    `INSERT INTO site_icons (origin, data, mime, hash, updated_at)
+     VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+     ON CONFLICT (origin) DO UPDATE SET data = excluded.data, mime = excluded.mime, hash = excluded.hash, updated_at = excluded.updated_at
+     WHERE site_icons.hash != excluded.hash OR site_icons.mime != excluded.mime`,
+  ).run(origin, buffer, mime, hash);
+
+  const icon: FeedIcon = { buffer, mime, hash };
+  if (siteCache.size >= MAX_CACHED) siteCache.delete(siteCache.keys().next().value!);
+  siteCache.set(origin, { icon, fetchedAt: Date.now() });
+  return icon;
+}
+
+async function fetchSiteIcon(origin: string, targetUrl: string, signal: AbortSignal): Promise<FeedIcon | null> {
+  const discovered = await discoverIconUrls(targetUrl, signal);
+  const candidates = new Set<string>([
+    ...discovered,
+    `${origin}/apple-touch-icon.png`,
+    `${origin}/favicon.ico`,
+  ]);
+  for (const url of candidates) {
+    if (signal.aborted) break;
+    try {
+      const { buffer } = await fetchImage(url, MAX_ICON_BYTES, signal);
+      const mime = detectIconType(buffer);
+      if (mime) {
+        return storeSiteIcon(origin, buffer, mime);
+      }
+    } catch {
+      // Try next candidate.
+    }
+  }
+  return null;
+}
+
+/**
+ * Fetches and caches a website's favicon by origin for saved inbox items whose source is not a subscribed feed.
+ */
+export async function loadSiteIcon(targetUrl: string): Promise<FeedIcon | null> {
+  const origin = normalizeSiteOrigin(targetUrl);
+  if (!origin) return null;
+
+  const known = siteCache.get(origin);
+  if (known && Date.now() - known.fetchedAt < TTL_MS) return known.icon;
+
+  const row = db.prepare<[string], { data: Buffer; mime: string; hash: string }>(
+    "SELECT data, mime, hash FROM site_icons WHERE origin = ?",
+  ).get(origin);
+  if (row) {
+    try {
+      const icon = row.mime === "image/svg+xml" || row.mime === "image/x-icon"
+        ? storeSiteIcon(origin, row.data, row.mime)
+        : { buffer: row.data, mime: row.mime, hash: row.hash };
+      if (siteCache.size >= MAX_CACHED) siteCache.delete(siteCache.keys().next().value!);
+      siteCache.set(origin, { icon, fetchedAt: Date.now() });
+      return icon;
+    } catch {
+      // Stored icon is invalid; re-fetch below.
+    }
+  }
+
+  const current = refreshingSite.get(origin);
+  if (current) return current;
+  if (refreshingSite.size >= readPollSettings().maxWaiters) return null;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(new DOMException("Icon deadline exceeded", "TimeoutError")), readPollSettings().attemptTimeoutMs);
+  const promise = fetchSiteIcon(origin, targetUrl, controller.signal).finally(() => {
+    clearTimeout(timeout);
+    refreshingSite.delete(origin);
+  });
+  refreshingSite.set(origin, promise);
+
+  const icon = await promise;
+  if (!icon) {
+    if (siteCache.size >= MAX_CACHED) siteCache.delete(siteCache.keys().next().value!);
+    siteCache.set(origin, { icon: null, fetchedAt: Date.now() });
+  }
+  return icon;
 }

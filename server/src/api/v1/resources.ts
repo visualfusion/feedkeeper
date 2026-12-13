@@ -13,7 +13,7 @@ import { loadItemChapters } from "../../feeds/chapters.js";
 import { generateOpml, importOpmlFeeds } from "../../feeds/opml.js";
 import { pickFeedListLanguage, resolveFeedLists } from "../../feeds/feedLists.js";
 import { pollFeed, pollFeeds } from "../../feeds/poller.js";
-import { canAccessFeed, loadFeedIcon } from "../../feeds/feedIcon.js";
+import { canAccessFeed, loadFeedIcon, loadSiteIcon } from "../../feeds/feedIcon.js";
 import {
   addMutedKeyword,
   canAccessItem,
@@ -249,6 +249,29 @@ resourcesRouter.get("/subscriptions/:id/icon", imageLimiter, async (req, res) =>
   }
 
   // SVG icons must never run scripts, even when opened directly.
+  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  res.type(icon.mime).send(icon.buffer);
+});
+
+resourcesRouter.get("/items/:id/icon", imageLimiter, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return void res.status(404).json({ error: "not_found" });
+
+  const item = findItemForUser(req.user!.id, id);
+  if (!item || !item.link) return void res.status(404).json({ error: "not_found" });
+
+  const icon = await loadSiteIcon(item.link);
+  if (!icon) return void res.status(404).json({ error: "not_found" });
+
+  if (icon.hash) {
+    res.setHeader("ETag", `"${icon.hash}"`);
+    const ifNoneMatch = req.headers["if-none-match"];
+    if (ifNoneMatch === `"${icon.hash}"` || ifNoneMatch === icon.hash) {
+      return void res.status(304).end();
+    }
+  }
+
+  res.setHeader("Cache-Control", "private, max-age=86400");
   res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
   res.type(icon.mime).send(icon.buffer);
 });
@@ -766,6 +789,9 @@ const saveInboxSchema = z
     title: z.string().max(500).optional(),
     contentHtml: z.string().optional(),
     textContent: z.string().optional(),
+    pageHtml: z.string().max(500_000).optional(),
+    imageUrl: z.string().url().max(2000).optional(),
+    description: z.string().max(2000).optional(),
     note: z.string().max(20000).optional(),
   })
   .refine((data) => Boolean(data.url || data.contentHtml || data.textContent), {

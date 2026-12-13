@@ -710,6 +710,18 @@ paths:
         "400": { $ref: "#/components/responses/InvalidInput" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /items/{id}/icon:
+    get:
+      tags: [Images]
+      summary: The source website's raster favicon for an item, delivered by this server
+      description: Discovers, rasterizes, and caches the source site's icon by origin for items without a subscribed feed icon (such as saved inbox URLs).
+      parameters:
+        - { name: If-None-Match, in: header, schema: { type: string } }
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200": { description: "PNG, JPEG or another supported raster image with ETag caching.", content: { "image/*": { schema: { type: string, format: binary } } } }
+        "304": { description: If-None-Match matched the current icon hash }
+        "404": { $ref: "#/components/responses/NotFound" }
   /items/{id}/image:
     get:
       tags: [Images]

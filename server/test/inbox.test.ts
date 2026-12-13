@@ -5,7 +5,10 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { Resvg } from "@resvg/resvg-js";
 import express from "express";
+
+const SITE_FAVICON_PNG = new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="blue"/></svg>').render().asPng();
 
 test("Universal Inbox: save web clippings, sync, retention protection, and unsubscribe guard", async () => {
   const source = createServer((req, res) => {
@@ -25,9 +28,37 @@ test("Universal Inbox: save web clippings, sync, retention protection, and unsub
         </html>
       `);
     }
+    if (req.url === "/consent-article" || req.url === "/consent-feed-article") {
+      return res.writeHead(200, { "content-type": "text/html" }).end(`
+        <!DOCTYPE html>
+        <html>
+          <head><title>Consent Wall</title></head>
+          <body>
+            <p>Bevor sie fortfahren: Bitte stimmen Sie den Cookies zu. Cookies zustimmen und alle Cookies akzeptieren.</p>
+          </body>
+        </html>
+      `);
+    }
+    if (req.url === "/no-body-image") {
+      return res.writeHead(200, { "content-type": "text/html" }).end(`
+        <!DOCTYPE html>
+        <html>
+          <head><title>Text Only Article</title></head>
+          <body>
+            <article>
+              <h1>Text Only Article</h1>
+              <p>This is a detailed text-only article without any inline img tags in the article body.</p>
+            </article>
+          </body>
+        </html>
+      `);
+    }
     if (req.url === "/illustration.png") {
       const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
       return res.writeHead(200, { "content-type": "image/png" }).end(png);
+    }
+    if (req.url === "/favicon.ico") {
+      return res.writeHead(200, { "content-type": "image/png" }).end(SITE_FAVICON_PNG);
     }
     return res.writeHead(404).end();
   });
@@ -172,6 +203,93 @@ test("Universal Inbox: save web clippings, sync, retention protection, and unsub
 
     const deletedItem = db.prepare("SELECT * FROM items WHERE id = ?").get(saved.id);
     assert.equal(deletedItem, undefined);
+
+    // 9. Consent-wall URL with browser-captured pageHtml fallback
+    const baseSource = `http://127.0.0.1:${(source.address() as AddressInfo).port}`;
+    const consentWithHtmlUrl = `${baseSource}/consent-article`;
+    const browserBody = "Detailed technical reporting captured behind the consent wall. ".repeat(8);
+    const consentHtmlRes = await call("/inbox", {
+      method: "POST",
+      body: {
+        url: consentWithHtmlUrl,
+        title: "Captured Behind Consent Wall",
+        pageHtml: `<!DOCTYPE html><html><head><meta property="og:image" content="${baseSource}/illustration.png"><meta property="og:description" content="Browser captured teaser."></head><body><article><h1>Captured Behind Consent Wall</h1><p>${browserBody}</p></article></body></html>`,
+        imageUrl: `${baseSource}/illustration.png`,
+        description: "Browser captured teaser.",
+      },
+    });
+    assert.equal(consentHtmlRes.status, 201);
+    const consentSaved = consentHtmlRes.body as any;
+    assert.equal(consentSaved.content.status, "ready");
+    assert.ok(consentSaved.contentHtml.includes("Detailed technical reporting"));
+    assert.equal(consentSaved.imageUrl, `${baseSource}/illustration.png`);
+
+    // 10. Consent-wall URL without pageHtml falls back to existing subscribed feed item (e.g. Golem.de)
+    const consentFeedUrl = `${baseSource}/consent-feed-article`;
+    const subFeedId = Number(
+      db.prepare("INSERT INTO feeds (url, title, is_system_inbox) VALUES (?, 'Golem Test', 0)").run(`${baseSource}/feed.xml`).lastInsertRowid,
+    );
+    db.prepare("INSERT INTO subscriptions (user_id, feed_id) VALUES (?, ?)").run(userId, subFeedId);
+    db.prepare(
+      `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, image_url, published_at, created_at)
+       VALUES (?, ?, 'Feed Title', ?, 'Feed teaser from RSS.', '<p>Feed summary</p>', ?, '2026-12-13T10:00:00.000Z', '2026-12-13T10:00:00.000Z')`,
+    ).run(subFeedId, consentFeedUrl, consentFeedUrl, `${baseSource}/illustration.png`);
+
+    const consentSubRes = await call("/inbox", {
+      method: "POST",
+      body: { url: consentFeedUrl },
+    });
+    assert.equal(consentSubRes.status, 201);
+    const consentSubSaved = consentSubRes.body as any;
+    assert.equal(consentSubSaved.snippet, "Feed teaser from RSS.");
+    assert.equal(consentSubSaved.imageUrl, `${baseSource}/illustration.png`);
+
+    // 11. Article without inline body image uses og:image/description metadata fallback
+    const metaFallbackUrl = `${baseSource}/no-body-image`;
+    const metaFallbackRes = await call("/inbox", {
+      method: "POST",
+      body: {
+        url: metaFallbackUrl,
+        imageUrl: `${baseSource}/illustration.png`,
+        description: "Fallback metadata description.",
+      },
+    });
+    assert.equal(metaFallbackRes.status, 201);
+    assert.equal((metaFallbackRes.body as any).imageUrl, `${baseSource}/illustration.png`);
+
+    // 12. Site icon endpoint for inbox items: returns 200 + ETag, 304 on If-None-Match, 404 without URL or for other users
+    const savedId = (metaFallbackRes.body as any).id;
+    const iconRes = await fetch(`${base}/items/${savedId}/icon`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(iconRes.status, 200);
+    assert.equal(iconRes.headers.get("content-type")?.split(";")[0], "image/png");
+    const etag = iconRes.headers.get("etag");
+    assert.ok(etag);
+    const iconBytes = Buffer.from(await iconRes.arrayBuffer());
+    assert.deepEqual(iconBytes, SITE_FAVICON_PNG);
+
+    const notModifiedRes = await fetch(`${base}/items/${savedId}/icon`, {
+      headers: { Authorization: `Bearer ${token}`, "If-None-Match": etag! },
+    });
+    assert.equal(notModifiedRes.status, 304);
+
+    const textOnlyRes = await call("/inbox", {
+      method: "POST",
+      body: { title: "Text Note", textContent: "No URL here." },
+    });
+    assert.equal(textOnlyRes.status, 201);
+    const textOnlyIconRes = await fetch(`${base}/items/${(textOnlyRes.body as any).id}/icon`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(textOnlyIconRes.status, 404);
+
+    const otherUserId = Number(addUser.run("other-inbox@example.test", "Other").lastInsertRowid);
+    const otherToken = createPersonalAccessToken(otherUserId, "Other Device", "write").token;
+    const forbiddenIconRes = await fetch(`${base}/items/${savedId}/icon`, {
+      headers: { Authorization: `Bearer ${otherToken}` },
+    });
+    assert.equal(forbiddenIconRes.status, 404);
   } finally {
     await archiveIdle();
     await stopImageCache();

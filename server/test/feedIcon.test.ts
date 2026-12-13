@@ -138,6 +138,19 @@ test("feed icons are served through this server to people who may see the feed",
     (await import("../src/feeds/feedIcon.js")).clearIconCache();
     assert.equal((await loadFeedIcon(feed.id))?.mime, "image/png");
     assert.deepEqual((await loadFeedIcon(feed.id))?.buffer, PNG);
+
+    // Site icons for inbox items are discovered by origin, persisted in site_icons, and cached.
+    const { loadSiteIcon, clearIconCache } = await import("../src/feeds/feedIcon.js");
+    clearIconCache();
+    head = '<link rel="icon" href="/declared.svg">';
+    const siteIcon = await loadSiteIcon(`${base}/some/article/path`);
+    assert.equal(siteIcon?.mime, "image/png");
+    assert.equal(siteIcon?.buffer.readUInt32BE(16), 512);
+    const storedSite = db.prepare<[string], { hash: string }>("SELECT hash FROM site_icons WHERE origin = ?").get(base);
+    assert.equal(storedSite?.hash, siteIcon?.hash);
+    assert.equal((await loadSiteIcon(`${base}/another/path`))?.hash, siteIcon?.hash);
+    assert.equal(await loadSiteIcon("not-a-url"), null);
+    assert.equal(await loadSiteIcon("ftp://example.test/file"), null);
   } finally {
     await (await import("../src/feeds/poller.js")).stopPollingScheduler();
     server.close();

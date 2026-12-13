@@ -4,6 +4,7 @@ import { db } from "../db/index.js";
 import { hasUserCapability } from "../auth/capabilities.js";
 import { configureFullTextPool, deferFullTextHost } from "./fullTextQueue.js";
 import { extractArticle } from "./extractor.js";
+import { parseArticleInWorker } from "./extractorPool.js";
 import { normalizeUrlCandidate } from "./ssrfGuard.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { articleImageUrls, pruneArchive, scheduleArchive } from "./archive.js";
@@ -35,7 +36,64 @@ export interface SaveToInboxInput {
   title?: string;
   contentHtml?: string;
   textContent?: string;
+  pageHtml?: string;
+  imageUrl?: string;
+  description?: string;
   note?: string;
+}
+
+function sanitizeHttpUrl(raw: string | undefined, baseUrl: string): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed || trimmed.length > 4000) return null;
+  try {
+    const resolved = new URL(trimmed, baseUrl);
+    return resolved.protocol === "http:" || resolved.protocol === "https:" ? resolved.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+interface SubscribedItemFallback {
+  title: string | null;
+  content_snippet: string | null;
+  content_html: string | null;
+  full_content_html: string | null;
+  image_url: string | null;
+}
+
+function findExistingSubscribedItemByLink(userId: number, targetUrl: string): SubscribedItemFallback | undefined {
+  const variants = new Set<string>([targetUrl]);
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.pathname.length > 1 && parsed.pathname.endsWith("/")) {
+      const noSlash = new URL(parsed.toString());
+      noSlash.pathname = parsed.pathname.slice(0, -1);
+      variants.add(noSlash.toString());
+    } else if (parsed.pathname === "/" || !parsed.pathname.endsWith("/")) {
+      const withSlash = new URL(parsed.toString());
+      withSlash.pathname = parsed.pathname === "/" ? "/" : `${parsed.pathname}/`;
+      variants.add(withSlash.toString());
+    }
+    for (const candidate of [...variants]) {
+      if (candidate.startsWith("https://")) variants.add(`http://${candidate.slice("https://".length)}`);
+      else if (candidate.startsWith("http://")) variants.add(`https://${candidate.slice("http://".length)}`);
+    }
+  } catch {
+    // Keep exact URL only.
+  }
+  const list = [...variants];
+  const placeholders = list.map(() => "?").join(", ");
+  return db
+    .prepare<unknown[], SubscribedItemFallback>(
+      `SELECT i.title, i.content_snippet, i.content_html, i.full_content_html, i.image_url
+       FROM items i
+       JOIN subscriptions s ON s.feed_id = i.feed_id
+       JOIN feeds f ON f.id = i.feed_id
+       WHERE s.user_id = ? AND f.is_system_inbox = 0 AND i.link IN (${placeholders})
+       ORDER BY (i.full_content_html IS NOT NULL) DESC, (i.image_url IS NOT NULL) DESC, i.id DESC
+       LIMIT 1`,
+    )
+    .get(userId, ...list);
 }
 
 export function ensureUserInbox(userId: number): SubscribedFeed {
@@ -81,7 +139,8 @@ export async function saveToInbox(
     await assertPublicFeedUrl(normalized);
     targetUrl = normalized;
 
-    if (!contentHtml && hasUserCapability(userId, "fulltext")) {
+    const canExtract = !contentHtml && hasUserCapability(userId, "fulltext");
+    if (canExtract) {
       try {
         configureFullTextPool();
         const extracted = await extractArticle(targetUrl, undefined, 5, () => hasUserCapability(userId, "fulltext"));
@@ -95,11 +154,67 @@ export async function saveToInbox(
           contentHtml = extracted.article.contentHtml;
           snippet = extracted.article.excerpt ?? (extracted.article.textContent ? extracted.article.textContent.slice(0, 300) : null);
           const images = articleImageUrls(contentHtml, targetUrl);
-          imageUrl = images[0] ?? null;
+          imageUrl = images[0] ?? extracted.article.imageUrl ?? null;
+        } else if (
+          extracted.status === "consent_wall" ||
+          extracted.status === "paywall" ||
+          extracted.status === "bot_blocked" ||
+          extracted.status === "timeout" ||
+          extracted.status === "failed"
+        ) {
+          extractionStatus = extracted.status;
         }
       } catch (err) {
         console.warn(JSON.stringify({ event: "inbox_extraction_failed", error: err instanceof Error ? err.name : "unknown" }));
       }
+    }
+
+    if (canExtract && extractionStatus !== "ready" && input.pageHtml?.trim()) {
+      try {
+        const fallback = await parseArticleInWorker(input.pageHtml, targetUrl, undefined, {
+          title,
+          contentSnippet: input.description ?? null,
+        });
+        if (fallback.status === "ok" || (fallback.status === "partial" && !contentHtml)) {
+          extractionStatus = fallback.status === "ok" ? "ready" : "partial";
+          extractedPartial = fallback.status === "partial";
+          if (!title && fallback.article.title) {
+            title = fallback.article.title;
+          }
+          contentHtml = fallback.article.contentHtml;
+          snippet = fallback.article.excerpt ?? (fallback.article.textContent ? fallback.article.textContent.slice(0, 300) : snippet);
+          const images = articleImageUrls(contentHtml, targetUrl);
+          imageUrl = images[0] ?? fallback.article.imageUrl ?? imageUrl;
+        }
+      } catch (err) {
+        console.warn(JSON.stringify({ event: "inbox_browser_html_parse_failed", error: err instanceof Error ? err.name : "unknown" }));
+      }
+    }
+
+    if (!contentHtml || !snippet || !imageUrl || !title) {
+      const existing = findExistingSubscribedItemByLink(userId, targetUrl);
+      if (existing) {
+        if (!title && existing.title) title = existing.title;
+        if (!contentHtml) {
+          const existingHtml = existing.full_content_html || existing.content_html;
+          if (existingHtml) {
+            contentHtml = existingHtml;
+            if (existing.full_content_html) {
+              extractionStatus = "ready";
+              extractedPartial = false;
+            }
+          }
+        }
+        if (!snippet && existing.content_snippet) snippet = existing.content_snippet.slice(0, 300);
+        if (!imageUrl && existing.image_url) imageUrl = existing.image_url;
+      }
+    }
+
+    if (!snippet && input.description?.trim()) {
+      snippet = input.description.trim().slice(0, 300);
+    }
+    if (!imageUrl && input.imageUrl) {
+      imageUrl = sanitizeHttpUrl(input.imageUrl, targetUrl);
     }
   }
 

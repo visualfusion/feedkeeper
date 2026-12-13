@@ -10,6 +10,7 @@ export interface ExtractedArticle {
   textContent: string;
   excerpt: string | null;
   siteName: string | null;
+  imageUrl?: string | null;
   plainTextLength?: number;
   preparedLead?: { contentLead: string; leadVersion: number; isEmptyGallery: boolean };
 }
@@ -139,10 +140,34 @@ function paywallNotice(pageUrl: string): string {
   return `<p><a href="${escape(address.href)}" data-media="paywall" data-source="${escape(address.hostname.replace(/^www\./, ""))}">${escape(address.hostname.replace(/^www\./, ""))}</a></p>`;
 }
 
+/** Extracts a safe http(s) og:image or twitter:image URL from document metadata. */
+function extractMetaImageUrl(doc: Document, baseUrl: string): string | null {
+  const selectors = [
+    'meta[property="og:image:secure_url"]',
+    'meta[property="og:image"]',
+    'meta[name="twitter:image"]',
+    'meta[property="twitter:image"]',
+  ];
+  for (const selector of selectors) {
+    const raw = doc.querySelector(selector)?.getAttribute("content")?.trim();
+    if (!raw || raw.length > 4000) continue;
+    try {
+      const resolved = new URL(raw, baseUrl);
+      if (resolved.protocol === "http:" || resolved.protocol === "https:") {
+        return resolved.toString();
+      }
+    } catch {
+      // Ignore malformed meta image URLs.
+    }
+  }
+  return null;
+}
+
 /** Pure CPU-bound JSDOM + Readability extraction so worker threads can run it off the HTTP event loop. */
 export function parseArticleHtml(html: string, url: string): WorkerExtractionResult {
   const dom = new JSDOM(html, { url });
   let parsed;
+  const metaImageUrl = extractMetaImageUrl(dom.window.document, url);
   const paywalled = /"isAccessibleForFree"\s*:\s*(?:false|"false")/i.test(html);
   try {
     // The content rules run first: players and consent plugins keep the address of an embed in the very tags removed next.
@@ -179,6 +204,7 @@ export function parseArticleHtml(html: string, url: string): WorkerExtractionRes
       textContent: parsed.textContent || "",
       excerpt: parsed.excerpt || null,
       siteName: parsed.siteName || null,
+      imageUrl: metaImageUrl,
     },
   };
 }
