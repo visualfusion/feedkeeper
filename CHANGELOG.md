@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.52.2] - 2026-12-13
+
+### Changed
+- **Clarify web app installation & link to the native app (`General → Reading`, `Devices`):** Renamed the browser install prompt to **Install web app** across all locales (`de`, `en`, `ja`, `ru`) and added clean App Store links for the native iPhone, iPad, and Mac app under both **General → Reading** and **Settings → Devices**.
+- **Devices list polish (`Settings → Devices`):** Properly formats platform names (`macOS`, `iOS`, `iPadOS`), adds platform-specific device icons, removes duplicate platform labels by displaying the app version as a compact badge alongside the device name, and updates the subtitle to include Mac (`iPhone, iPad, or Mac`).
+
 ## [0.52.1] - 2026-12-13
 
 ### Fixed
