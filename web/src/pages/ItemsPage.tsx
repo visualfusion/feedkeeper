@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, type Feed, type Folder, type Item } from "../api/client.ts";
@@ -1371,8 +1372,8 @@ export function ItemsPage() {
         </div>
       )}
 
-      {confirmMarkAllOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {confirmMarkAllOpen && createPortal(
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
           <div
             className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
             onClick={() => setConfirmMarkAllOpen(false)}
@@ -1400,6 +1401,7 @@ export function ItemsPage() {
               </button>
               <button
                 type="button"
+                autoFocus
                 onClick={() => {
                   setConfirmMarkAllOpen(false);
                   void onMarkAllRead();
@@ -1410,7 +1412,8 @@ export function ItemsPage() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <ArticleReaderModal
