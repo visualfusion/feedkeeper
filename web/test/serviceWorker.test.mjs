@@ -177,3 +177,28 @@ test("an expired session and worker upgrades discard personal legacy responses",
   assert.equal((await worker.storage.keys()).includes("fk-offline"), false);
   assert.equal((await worker.storage.keys()).includes("fk-api"), false);
 });
+
+test("uncached API requests wait past the 4s fallback timeout while cached requests fall back fast", async (t) => {
+  const realSetTimeout = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (fn, ms, ...args) =>
+    realSetTimeout(fn, ms === 4000 ? 1 : ms, ...args),
+  );
+
+  const worker = await sessionWorker();
+  worker.respond(async () => {
+    await new Promise((resolve) => realSetTimeout(resolve, 25));
+    return json([{ id: 1, title: "Fresh article" }]);
+  });
+  const fresh = await worker.fetch("/api/items");
+  assert.equal(fresh.status, 200);
+  assert.equal((await fresh.json())[0].id, 1);
+
+  await (await worker.storage.open("fk-api")).put("https://rss.example/api/items", json([{ id: 2, title: "Cached article" }]));
+  worker.respond(async () => {
+    await new Promise((resolve) => realSetTimeout(resolve, 40));
+    return json([{ id: 3, title: "Too slow" }]);
+  });
+  const cached = await worker.fetch("/api/items");
+  assert.equal(cached.status, 200);
+  assert.equal((await cached.json())[0].id, 2);
+});

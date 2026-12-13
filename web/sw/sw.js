@@ -173,15 +173,20 @@ async function mutableImage(request) {
   } catch { return generation === privateGeneration ? cached ?? Response.error() : Response.error(); }
 }
 
-async function networkFirst(cacheName, request, limit, retried = false) {
+async function networkFirst(cacheName, request, limit, retries = 0) {
   let generation = privateGeneration;
   let cache = await caches.open(cacheName);
+  const cachedFallback = generation === privateGeneration && !authenticationChanges ? await cache.match(request, MATCH) : null;
   try {
-    const response = await withTimeout(fetch(request), NETWORK_TIMEOUT_MS);
+    // Only race against the 4s timeout when a cached copy exists to fall back on; after a fresh login
+    // the cache is empty and the first server response may take longer than 4s to warm reader HTML.
+    const response = cachedFallback
+      ? await withTimeout(fetch(request), NETWORK_TIMEOUT_MS)
+      : await fetch(request);
     if (generation !== privateGeneration) {
       // Parallel requests during a login race with the cache reset. The answer may belong to the old
       // session, so it is neither cached nor returned; asking again must not look like a lost connection.
-      if (!retried) return await networkFirst(cacheName, request, limit, true);
+      if (retries < 2) return await networkFirst(cacheName, request, limit, retries + 1);
       throw new Error("session_changed");
     }
     if (new URL(request.url).pathname === "/api/auth/me" && generation === privateGeneration) {

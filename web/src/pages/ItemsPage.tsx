@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo, useRef, useSyncExternalStore } from "reac
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, type Feed, type Folder, type Item } from "../api/client.ts";
+import { api, ApiError, isTransient, type Feed, type Folder, type Item } from "../api/client.ts";
 import { CustomSelect, type SelectOption } from "../components/CustomSelect.tsx";
 import { TodayDate } from "../components/TodayDate.tsx";
 import { ArticleReaderModal, type ArticleContentUpdate } from "../components/ArticleReaderModal.tsx";
@@ -388,14 +388,29 @@ export function ItemsPage() {
     setMoreError(false);
     setLoadingMore(false);
     try {
-      const data = await api.listItems({
-        feedId: currentFeedId,
-        folderId: currentFolderId,
-        unreadOnly: effectiveUnreadOnly,
-        bookmarkedOnly,
-        search: search || undefined,
-        limit: PAGE_SIZE,
-      });
+      let data: Item[];
+      try {
+        data = await api.listItems({
+          feedId: currentFeedId,
+          folderId: currentFolderId,
+          unreadOnly: effectiveUnreadOnly,
+          bookmarkedOnly,
+          search: search || undefined,
+          limit: PAGE_SIZE,
+        });
+      } catch (firstError) {
+        if (!isTransient(firstError) || version !== loadVersion.current) throw firstError;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        if (version !== loadVersion.current) return;
+        data = await api.listItems({
+          feedId: currentFeedId,
+          folderId: currentFolderId,
+          unreadOnly: effectiveUnreadOnly,
+          bookmarkedOnly,
+          search: search || undefined,
+          limit: PAGE_SIZE,
+        });
+      }
       if (version === loadVersion.current) {
         setItems(data);
         nextOffset.current = data.length;
