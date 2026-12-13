@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.54.0] - 2026-12-13
+
+### Added
+- Added `GET /api/v1/items/:id/icon` to discover, rasterize, and cache website favicons by origin for saved inbox items, with `ETag` and `304 Not Modified` support.
+- Accepted optional `pageHtml`, `imageUrl`, and `description` fields on `POST /api/v1/inbox` so browser and share extensions can pass rendered page markup and metadata when a site blocks server-side fetching.
+
+### Fixed
+- Extracted `og:image`, `twitter:image`, and `og:image:secure_url` metadata in article parsing so inbox items without inline body images keep their hero image.
+- Added fallback extraction for `POST /api/v1/inbox` when the server hits a consent wall, paywall, or bot block: the server parses client-supplied `pageHtml`, reuses matching subscribed feed items, and falls back to supplied description and image metadata.
+
 ## [0.53.1] - 2026-12-13
 
 ### Fixed
