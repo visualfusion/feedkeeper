@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.53.0] - 2026-12-13
+
+### Changed
+- **Editorial desktop header navigation & compact view switcher:** Replaced the bordered desktop navigation pill with iconless, left-aligned underline tabs next to the FeedKeeper logo, paired with a compact 2-icon list/newspaper switcher.
+- **Pure-CSS Liquid Glass mobile tab bar:** Redesigned the floating mobile bottom bar with higher glass translucency, specular edge highlights, a borderless sliding active lens, stronger active icons, and compact labels in both light and dark modes.
+- **Cleaner article cards on pointer devices:** Show read and star action buttons on article cards and list rows only on hover or focus on pointer devices (`@media (hover: hover)`), keeping touch devices unchanged.
+- **Aligned editorial date header:** Styled the article list date header with the same accent rule and top spacing as Your Paper so switching tabs feels seamless.
+
+### Fixed
+- **Live unread counts in scope dropdown:** Folder and feed unread badges now update immediately when articles are opened, toggled, or marked as read on scroll without requiring a page reload.
+
 ## [0.52.2] - 2026-12-13
 
 ### Changed
