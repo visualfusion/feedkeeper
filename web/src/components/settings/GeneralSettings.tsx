@@ -46,6 +46,8 @@ function ThemeSwitch() {
   );
 }
 
+const APP_STORE_URL = "https://apps.apple.com/app/feedkeeper/id6819176523";
+
 function InstallRow() {
   const { t } = useTranslation();
   const mode = useSyncExternalStore(subscribeInstallPrompt, currentInstallMode);
@@ -59,6 +61,22 @@ function InstallRow() {
       {mode === "prompt" && (
         <button type="button" onClick={() => void promptInstall()} className="btn-primary whitespace-nowrap">{t("settings.installAppButton")}</button>
       )}
+    </SettingRow>
+  );
+}
+
+function NativeAppRow() {
+  const { t } = useTranslation();
+  return (
+    <SettingRow label={t("settings.nativeApp")} hint={t("settings.nativeAppHint")} inline>
+      <a
+        href={APP_STORE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn-secondary whitespace-nowrap"
+      >
+        {t("settings.nativeAppButton")}
+      </a>
     </SettingRow>
   );
 }
@@ -206,6 +224,7 @@ export function GeneralSettings() {
         <OfflineRow />
         <NotificationsRow />
         <InstallRow />
+        <NativeAppRow />
       </SettingsCard>
     </div>
   );
