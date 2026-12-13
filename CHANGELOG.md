@@ -2,6 +2,14 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.54.1] - 2026-12-14
+
+### Added
+- Added the optional `POLL_USER_AGENT` environment variable to override the `User-Agent` header sent for feed polls, discovery, icon checks, and WebSub hub requests.
+
+### Fixed
+- Changed the default polling `User-Agent` to `Mozilla/5.0 (compatible; FeedKeeper/<version>; +https://github.com/visualfusion/feedkeeper)` so publishers behind CloudFront or similar WAF rules no longer reject feed polls with HTTP 403 (#92, thanks `@Duvieusam`).
+
 ## [0.54.0] - 2026-12-13
 
 ### Added
