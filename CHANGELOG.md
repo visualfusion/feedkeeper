@@ -2,6 +2,13 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.53.1] - 2026-12-13
+
+### Fixed
+- The service worker no longer aborts uncached API requests after four seconds, preventing fresh logins from failing when the first article list takes longer to warm on the server.
+- Parallel API requests that race with a session cache reset now retry twice instead of failing after a single retry.
+- The article list retries once automatically after a transient network error before showing the retry prompt.
+
 ## [0.53.0] - 2026-12-13
 
 ### Changed
