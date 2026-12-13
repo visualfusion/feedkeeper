@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.52.1] - 2026-12-13
+
+### Fixed
+- **Center the "Mark all read" confirmation dialog in the viewport:** Render the confirmation dialog in `ItemsPage` via `createPortal(..., document.body)` with `autoFocus` on the confirm button so it stays centered above scrolled article lists instead of being offset by `.animate-page-fade`.
+
 ## [0.52.0] - 2026-12-13
 
 ### Added
