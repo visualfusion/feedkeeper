@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
-    "@fontsource/manrope": "^5.3.0",
+    "@fontsource/manrope": "^5.3.2",
     "@simplewebauthn/browser": "^14.0.0",
     "dompurify": "^3.5.1",
     "i18next": "^27.2.11",
