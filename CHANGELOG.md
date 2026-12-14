@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.54.2] - 2026-12-14
+
+### Changed
+- Updated `jsdom` to 31.2.0 (#95), `i18next` to 27.2.11 (#93), and `@fontsource/manrope` to 5.3.2 (#94).
+- Updated build and type tooling dependencies `vite` to 8.4.2 (#96) and `@types/node` to 26.6.12 (#97).
+
 ## [0.54.1] - 2026-12-14
 
 ### Added
