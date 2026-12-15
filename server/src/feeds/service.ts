@@ -148,6 +148,9 @@ export function updateFeedSettings(
   if (!isUserSubscribed(userId, feedId)) {
     throw new FeedError("not_subscribed");
   }
+  if (findFeedById(feedId)?.is_system_inbox) {
+    throw new FeedError("cannot_modify_inbox");
+  }
 
   if (settings.folderId != null && !findFolderById(userId, settings.folderId)) {
     throw new FeedError("folder_not_found");
@@ -201,6 +204,7 @@ export async function changeFeedUrl(
 ): Promise<{ subscription: SubscribedFeed; previousItemsKept: boolean }> {
   const current = findFeedById(feedId);
   if (!current || !isUserSubscribed(userId, feedId)) throw new FeedError("not_subscribed");
+  if (current.is_system_inbox) throw new FeedError("cannot_modify_inbox");
 
   const { url } = await resolveFeedUrl(inputUrl);
   let target = feedId;

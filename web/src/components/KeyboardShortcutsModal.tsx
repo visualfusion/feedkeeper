@@ -1,6 +1,7 @@
-import { useEffect, useId } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { SHORTCUT_GROUPS } from "../utils/keyboard.ts";
+import { useModalDialog } from "../utils/useModalDialog.ts";
 
 interface KeyboardShortcutsModalProps {
   isOpen: boolean;
@@ -18,36 +19,19 @@ function Keycap({ label }: { label: string }) {
 export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsModalProps) {
   const { t } = useTranslation();
   const titleId = useId();
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isOpen, onClose]);
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   if (!isOpen) return null;
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
+      tabIndex={-1}
       data-shortcuts-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fade-in"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      aria-labelledby={titleId}
+      {...({ closedby: "any" } as Record<string, string>)}
+      className="fk-dialog fk-dialog-centered card w-[calc(100vw-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto p-5 sm:p-6 shadow-2xl animate-fade-in"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="card w-full max-w-2xl max-h-[85vh] overflow-y-auto p-5 sm:p-6 shadow-2xl"
-      >
         <div className="flex items-start justify-between gap-4 border-b border-[var(--c-border)] pb-4">
           <div>
             <h2 id={titleId} className="text-lg font-semibold text-[var(--c-text)]">
@@ -60,7 +44,7 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
             onClick={onClose}
             aria-label={t("common.close")}
             title={t("common.close")}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--c-border)] text-[var(--c-text-muted)] transition-colors hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)] cursor-pointer"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--c-border)] text-[var(--c-text-muted)] transition-colors hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)] focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] cursor-pointer"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" />
@@ -96,7 +80,6 @@ export function KeyboardShortcutsModal({ isOpen, onClose }: KeyboardShortcutsMod
             </section>
           ))}
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }

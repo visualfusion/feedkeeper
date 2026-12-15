@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import QRCode from "qrcode";
 import { passkeyProof, registerPasskey, securityRequest } from "../../api/security.ts";
+import { useModalDialog } from "../../utils/useModalDialog.ts";
 import { SettingsCard, SettingBlock } from "./ui.tsx";
 
 interface SecurityStatus {
@@ -30,6 +31,7 @@ function ReauthModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const passwordRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useModalDialog({ isOpen: true, onClose: onCancel, dismissible: !busy });
 
   useEffect(() => {
     passwordRef.current?.focus();
@@ -82,18 +84,12 @@ function ReauthModal({
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
-        onClick={busy ? undefined : onCancel}
-        aria-hidden="true"
-      />
-      <div
-        className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--c-border)] bg-[var(--c-surface)] p-6 shadow-2xl animate-scale-in"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="reauth-modal-title"
-      >
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="reauth-modal-title"
+      {...({ closedby: busy ? "none" : "any" } as Record<string, string>)}
+      className="fk-dialog fk-dialog-centered w-[calc(100vw-2rem)] max-w-md rounded-2xl border border-[var(--c-border)] bg-[var(--c-surface)] p-6 shadow-2xl animate-scale-in"
+    >
         <div className="flex items-start justify-between gap-3 mb-2">
           <h2 id="reauth-modal-title" className="text-lg font-bold text-[var(--c-text)]">
             {t("security.confirmTitle")}
@@ -224,8 +220,7 @@ function ReauthModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

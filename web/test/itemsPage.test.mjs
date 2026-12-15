@@ -32,7 +32,7 @@ const { api, ApiError } = await import("../src/api/client.ts");
 const i18n = createInstance();
 await i18n.use(initReactI18next).init({ lng: "en", resources: { en: { translation: JSON.parse(readFileSync(new URL("../src/i18n/locales/en.json", import.meta.url), "utf8")) } }, interpolation: { escapeValue: false } });
 const t = key => i18n.t(key);
-const dialog = () => document.querySelector('[role="dialog"]');
+const dialog = () => document.querySelector('dialog[open], [role="dialog"]');
 const button = (key, parent = document) => parent.querySelector(`button[aria-label="${t(key)}"]`);
 const card = id => [...document.querySelectorAll("li.card")].find(node => node.querySelector("h2")?.textContent === `Story ${id}`);
 async function click(node) { assert.ok(node, "the expected control is present"); await act(async () => node.click()); }

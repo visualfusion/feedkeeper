@@ -40,9 +40,13 @@ export function OnboardingPage() {
         </div>
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <div>
-            <label className="text-sm font-medium block mb-1">{t("onboarding.emailLabel")}</label>
+            <label htmlFor="onboarding-email" className="text-sm font-medium block mb-1">{t("onboarding.emailLabel")}</label>
             <input
+              id="onboarding-email"
+              name="username"
               type="email"
+              autoComplete="username"
+              spellCheck={false}
               required
               className="input"
               value={email}
@@ -50,9 +54,12 @@ export function OnboardingPage() {
             />
           </div>
           <div>
-            <label className="text-sm font-medium block mb-1">{t("onboarding.displayNameLabel")}</label>
+            <label htmlFor="onboarding-display-name" className="text-sm font-medium block mb-1">{t("onboarding.displayNameLabel")}</label>
             <input
+              id="onboarding-display-name"
+              name="name"
               type="text"
+              autoComplete="name"
               required
               className="input"
               value={displayName}
@@ -60,9 +67,12 @@ export function OnboardingPage() {
             />
           </div>
           <div>
-            <label className="text-sm font-medium block mb-1">{t("onboarding.passwordLabel")}</label>
+            <label htmlFor="onboarding-password" className="text-sm font-medium block mb-1">{t("onboarding.passwordLabel")}</label>
             <input
+              id="onboarding-password"
+              name="password"
               type="password"
+              autoComplete="new-password"
               required
               minLength={10}
               className="input"

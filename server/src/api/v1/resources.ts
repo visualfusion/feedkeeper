@@ -87,7 +87,7 @@ resourcesRouter.get("/feed-lists", (req, res) => {
 // ---- Subscriptions -------------------------------------------------------
 
 resourcesRouter.get("/subscriptions", (req, res) => {
-  res.json(listSubscriptionsForUser(req.user!.id).map(serializeSubscriptionDetail));
+  res.json(listSubscriptionsForUser(req.user!.id, { includeInbox: true }).map(serializeSubscriptionDetail));
 });
 
 const subscribeSchema = z.object({
@@ -141,9 +141,12 @@ const reorderSchema = z.object({ ids: z.array(z.number().int().positive()) });
 
 resourcesRouter.put("/subscriptions/order", (req, res) => {
   const parsed = reorderSchema.safeParse(req.body);
-  const current = listSubscriptionsForUser(req.user!.id).map((subscription) => subscription.id);
+  const visible = listSubscriptionsForUser(req.user!.id).map((subscription) => subscription.id);
+  const all = listSubscriptionsForUser(req.user!.id, { includeInbox: true }).map((subscription) => subscription.id);
   const ids = parsed.success ? parsed.data.ids : [];
-  if (!parsed.success || ids.length !== current.length || new Set(ids).size !== current.length || ids.some((id) => !current.includes(id))) {
+  const matches = (expected: number[]) =>
+    ids.length === expected.length && new Set(ids).size === expected.length && ids.every((id) => expected.includes(id));
+  if (!parsed.success || (!matches(visible) && !matches(all))) {
     return invalid(res, "ids must list every subscription exactly once");
   }
   reorderSubscriptions(req.user!.id, ids);

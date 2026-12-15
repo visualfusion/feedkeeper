@@ -186,7 +186,7 @@ feedsRouter.patch("/:feedId", (req, res) => {
     res.json(subscription);
   } catch (error) {
     if (error instanceof FeedError) {
-      res.status(404).json({ error: error.message });
+      res.status(error.message === "cannot_modify_inbox" ? 400 : 404).json({ error: error.message });
       return;
     }
     throw error;
@@ -200,7 +200,7 @@ feedsRouter.delete("/:feedId", (req, res) => {
     res.status(204).end();
   } catch (error) {
     if (error instanceof FeedError) {
-      res.status(404).json({ error: error.message });
+      res.status(error.message === "cannot_modify_inbox" ? 400 : 404).json({ error: error.message });
       return;
     }
     throw error;
@@ -215,7 +215,7 @@ feedsRouter.post("/:feedId/refresh", requireSync, async (req, res) => {
   }
 
   const feed = findFeedById(feedId);
-  if (!feed || !isUserSubscribed(req.user!.id, feedId)) {
+  if (!feed || feed.is_system_inbox || !isUserSubscribed(req.user!.id, feedId)) {
     res.status(404).json({ error: "feed_not_found" });
     return;
   }

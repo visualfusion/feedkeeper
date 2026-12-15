@@ -32,7 +32,10 @@ function FolderNameInput({ folder, onRenamed }: { folder: Folder; onRenamed: () 
       onChange={(e) => setName(e.target.value)}
       onBlur={() => void commit()}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Enter") {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          e.currentTarget.blur();
+        }
         if (e.key === "Escape") setName(folder.name);
       }}
     />

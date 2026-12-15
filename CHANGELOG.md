@@ -2,6 +2,18 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.55.0] - 2026-12-15
+
+### Changed
+- Converted the article reader drawer, keyboard shortcuts overlay, reauthentication dialog, and mark-all-read confirmation to native `<dialog>` elements with backdrop scroll containment, light-dismiss support, and keyboard-only focus rings on close buttons.
+- Synchronized the theme toggle with `<meta name="color-scheme">` and cross-tab storage updates, replacing duplicated dark-mode color rules with CSS `light-dark()`.
+- Updated passkey sign-in to prefer `PublicKeyCredential.getClientCapabilities()`, `parseRequestOptionsFromJSON()`, and `toJSON()` with fallbacks, and to call `signalUnknownCredential()` on HTTP 404 verification responses.
+
+### Fixed
+- Hid the internal read-it-later inbox from `/api/feeds`, `/feeds`, OPML exports, and MCP feed listings while keeping it available on `/api/v1/sync` and `/api/v1/subscriptions` for native clients, and rejected edits or manual refreshes against the system inbox.
+- Guarded Enter-to-save in the folder rename input against active IME composition so Japanese and other CJK input does not blur prematurely.
+- Added label associations and autofill attributes (`username`, `name`, `new-password`) to the initial onboarding form.
+
 ## [0.54.2] - 2026-12-14
 
 ### Changed

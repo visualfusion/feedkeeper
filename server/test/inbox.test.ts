@@ -76,6 +76,8 @@ test("Universal Inbox: save web clippings, sync, retention protection, and unsub
   const { v1Router } = await import("../src/api/v1/index.js");
   const { createPersonalAccessToken } = await import("../src/auth/tokens.js");
   const { saveToInbox } = await import("../src/feeds/inbox.js");
+  const { listSubscriptionsForUser } = await import("../src/feeds/repository.js");
+  const { updateFeedSettings } = await import("../src/feeds/service.js");
   const { runCleanup, updateRetentionSettings } = await import("../src/feeds/cleanup.js");
   const { createMcpServerForUser } = await import("../src/mcp/server.js");
   const { archiveIdle, stopImageCache } = await import("../src/feeds/archive.js");
@@ -137,10 +139,18 @@ test("Universal Inbox: save web clippings, sync, retention protection, and unsub
 
     const inboxFeedId = subChange.id;
 
-    // 4. Attempting to delete the inbox subscription must be rejected
+    // 3b. Default feed listing hides the system inbox, while v1 /subscriptions includes it for native hydration
+    assert.equal(listSubscriptionsForUser(userId).some((f) => f.id === inboxFeedId), false);
+    assert.equal(listSubscriptionsForUser(userId, { includeInbox: true }).some((f) => f.id === inboxFeedId), true);
+    const v1SubsRes = await call("/subscriptions");
+    assert.equal(v1SubsRes.status, 200);
+    assert.equal((v1SubsRes.body as any[]).some((s) => s.id === inboxFeedId), true);
+
+    // 4. Attempting to delete or modify the inbox subscription must be rejected
     const unsubRes = await call(`/subscriptions/${inboxFeedId}`, { method: "DELETE" });
     assert.equal(unsubRes.status, 404);
     assert.equal((unsubRes.body as any).error, "cannot_unsubscribe_inbox");
+    assert.throws(() => updateFeedSettings(userId, inboxFeedId, { label: "Renamed" }), { message: "cannot_modify_inbox" });
 
     // 5. Save a pure text clipping
     const textClipping = await saveToInbox(userId, {

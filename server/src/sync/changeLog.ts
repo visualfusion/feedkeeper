@@ -159,7 +159,7 @@ export function ensureChangeLog(userId: number): void {
       `INSERT OR IGNORE INTO changes (user_id, entity, entity_id, op, seq, changed_at) VALUES (?, ?, ?, 'upsert', ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
     );
     const addAll = (entity: ChangeEntity, ids: number[]) => ids.forEach((id) => { if (add.run(userId, entity, id, seq + 1).changes) seq++; });
-    addAll("subscription", listSubscriptionsForUser(userId).map((subscription) => subscription.id));
+    addAll("subscription", listSubscriptionsForUser(userId, { includeInbox: true }).map((subscription) => subscription.id));
     addAll("folder", listFoldersForUser(userId).map((folder) => folder.id));
     addAll("muted_keyword", listMutedKeywords(userId).map((keyword) => keyword.id));
     const itemIds = db
@@ -220,7 +220,7 @@ export function listChanges(userId: number, since: number, limit = 200): { chang
 
   const hasUpsert = (entity: ChangeEntity) => slice.some((row) => row.entity === entity && row.op !== "delete");
   const subscriptions = hasUpsert("subscription")
-    ? new Map(listSubscriptionsForUser(userId).map((subscription) => [subscription.id, subscription]))
+    ? new Map(listSubscriptionsForUser(userId, { includeInbox: true }).map((subscription) => [subscription.id, subscription]))
     : new Map<number, SubscribedFeed>();
   const folders = hasUpsert("folder")
     ? new Map(listFoldersForUser(userId).map((folder) => [folder.id, folder]))

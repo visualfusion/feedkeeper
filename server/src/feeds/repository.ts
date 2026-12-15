@@ -222,7 +222,10 @@ export function canAccessItem(userId: number, itemId: number): boolean {
   );
 }
 
-export function listSubscriptionsForUser(userId: number): SubscribedFeed[] {
+export function listSubscriptionsForUser(
+  userId: number,
+  options?: { includeInbox?: boolean },
+): SubscribedFeed[] {
   return db
     .prepare<[number, number], SubscribedFeed>(
       `SELECT
@@ -249,7 +252,7 @@ export function listSubscriptionsForUser(userId: number): SubscribedFeed[] {
        JOIN feeds f ON f.id = s.feed_id
        LEFT JOIN feed_icons fi ON fi.feed_id = f.id
        LEFT JOIN folders fo ON fo.id = s.folder_id
-       WHERE s.user_id = ?
+       WHERE s.user_id = ?${options?.includeInbox ? "" : " AND f.is_system_inbox = 0"}
        ORDER BY s.position ASC, s.created_at ASC`,
     )
     .all(userId, userId);

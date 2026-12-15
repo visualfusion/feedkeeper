@@ -22,10 +22,17 @@ export function getTheme(): Theme {
   return theme;
 }
 
-export function setTheme(next: Theme) {
-  theme = next;
+function applyTheme(next: Theme) {
+  if (typeof document === "undefined") return;
   if (next === "system") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", next);
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) meta.setAttribute("content", next === "system" ? "light dark" : next);
+}
+
+export function setTheme(next: Theme) {
+  theme = next;
+  applyTheme(next);
   try {
     if (next === "system") localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, next);
@@ -33,4 +40,15 @@ export function setTheme(next: Theme) {
     // localStorage may be unavailable (private browsing); theme just won't persist.
   }
   listeners.forEach((listener) => listener());
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== STORAGE_KEY) return;
+    const next: Theme = event.newValue === "light" || event.newValue === "dark" ? event.newValue : "system";
+    if (next === theme) return;
+    theme = next;
+    applyTheme(next);
+    listeners.forEach((listener) => listener());
+  });
 }

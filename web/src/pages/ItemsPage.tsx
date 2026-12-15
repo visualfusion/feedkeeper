@@ -21,6 +21,7 @@ import { reportAllRefresh } from "../utils/refreshFeedback.ts";
 import { announceItemsChanged } from "../utils/badge.ts";
 import { syncOfflineCopy } from "../utils/offlineSync.ts";
 import { hasCommandModifier, isEditableTarget, openSafeExternalUrl } from "../utils/keyboard.ts";
+import { useModalDialog } from "../utils/useModalDialog.ts";
 import { RefreshIcon, AlertIcon } from "../components/feeds/icons.tsx";
 import { feedErrorMessage } from "../utils/feedError.ts";
 import { HostNotice } from "../components/onboarding/HostNotice.tsx";
@@ -637,6 +638,10 @@ export function ItemsPage() {
   }
 
   const [confirmMarkAllOpen, setConfirmMarkAllOpen] = useState(false);
+  const confirmDialogRef = useModalDialog({
+    isOpen: confirmMarkAllOpen,
+    onClose: () => setConfirmMarkAllOpen(false),
+  });
 
   async function onMarkAllRead() {
     await whenOnline(async () => {
@@ -788,7 +793,7 @@ export function ItemsPage() {
     if (selectedArticle) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (document.querySelector('[role="dialog"], [data-shortcuts-modal]')) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [data-shortcuts-modal][open]')) return;
       if (isEditableTarget(event.target) || isEditableTarget(document.activeElement) || hasCommandModifier(event)) {
         return;
       }
@@ -1426,18 +1431,12 @@ export function ItemsPage() {
       )}
 
       {confirmMarkAllOpen && createPortal(
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
-            onClick={() => setConfirmMarkAllOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--c-border)] bg-[var(--c-surface)] p-6 shadow-2xl animate-scale-in"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="confirm-mark-all-title"
-          >
+        <dialog
+          ref={confirmDialogRef}
+          aria-labelledby="confirm-mark-all-title"
+          {...({ closedby: "any" } as Record<string, string>)}
+          className="fk-dialog fk-dialog-centered w-[calc(100vw-2rem)] max-w-md rounded-2xl border border-[var(--c-border)] bg-[var(--c-surface)] p-6 shadow-2xl animate-scale-in"
+        >
             <h2 id="confirm-mark-all-title" className="text-lg font-bold text-[var(--c-text)] mb-2">
               {t("items.confirmMarkAllReadTitle")}
             </h2>
@@ -1464,8 +1463,7 @@ export function ItemsPage() {
                 {t("items.confirmMarkAllReadAction")}
               </button>
             </div>
-          </div>
-        </div>,
+        </dialog>,
         document.body,
       )}
 

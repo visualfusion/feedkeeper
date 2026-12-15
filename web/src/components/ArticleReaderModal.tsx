@@ -5,6 +5,7 @@ import { api, ApiError, type Item } from "../api/client.js";
 import { sanitizeHtml, leadingArticleImage, estimateReadingTime, safeHttpUrl } from "../utils/sanitizeHtml.js";
 import { breakJapaneseHtml, textLanguage } from "../utils/japanese.js";
 import { hasCommandModifier, isEditableTarget, openSafeExternalUrl } from "../utils/keyboard.js";
+import { useModalDialog } from "../utils/useModalDialog.ts";
 import { Favicon } from "./Favicon.js";
 import { JapaneseText } from "./JapaneseText.js";
 import { isVideoEnclosure, MediaPlayer, youtubeVideoId } from "./MediaPlayer.js";
@@ -97,16 +98,7 @@ export function ArticleReaderModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, item?.id]);
 
-  // Prevent background scrolling when reader modal is open
-  useEffect(() => {
-    if (isOpen) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-      return () => {
-        document.body.style.overflow = originalOverflow;
-      };
-    }
-  }, [isOpen]);
+  const dialogRef = useModalDialog({ isOpen: isOpen && Boolean(item), onClose });
 
   // Extract full article text from original website via Readability
   const handleToggleFullText = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
@@ -160,15 +152,12 @@ export function ArticleReaderModal({
     const currentItem = item;
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (document.querySelector("[data-shortcuts-modal]")) return;
+      if (document.querySelector("[data-shortcuts-modal][open]")) return;
       if (isEditableTarget(e.target) || isEditableTarget(document.activeElement) || hasCommandModifier(e)) {
         return;
       }
 
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      } else if ((e.key === "j" || e.key === "J" || e.key === "ArrowRight") && hasNext && onNext) {
+      if ((e.key === "j" || e.key === "J" || e.key === "ArrowRight") && hasNext && onNext) {
         e.preventDefault();
         onNext();
       } else if ((e.key === "k" || e.key === "K" || e.key === "ArrowLeft") && hasPrev && onPrevious) {
@@ -262,19 +251,13 @@ export function ArticleReaderModal({
   if (!isOpen || !item) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity animate-fade-in"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
-      <div
-        className="relative z-10 w-full sm:max-w-2xl md:max-w-3xl h-full h-[100dvh] bg-[var(--c-surface)] shadow-2xl flex flex-col border-0 sm:border-l border-[var(--c-border)] animate-drawer-in"
-        role="dialog"
-        aria-modal="true"
-        aria-label={item.title ?? t("items.title")}
-      >
+    <dialog
+      ref={dialogRef}
+      tabIndex={-1}
+      aria-label={item.title ?? t("items.title")}
+      {...({ closedby: "any" } as Record<string, string>)}
+      className="fk-dialog fk-dialog-drawer sm:max-w-2xl md:max-w-3xl bg-[var(--c-surface)] shadow-2xl border-0 sm:border-l border-[var(--c-border)] animate-drawer-in"
+    >
         {/* Translucent bar over the scrolling article, styled like the app header */}
         <header
           ref={headerRef}
@@ -301,7 +284,7 @@ export function ArticleReaderModal({
             onClick={onClose}
             title={t("reader.close")}
             aria-label={t("reader.close")}
-            className="w-9 h-9 -mr-1 rounded-xl text-[var(--c-text-muted)] hover:text-[var(--c-text)] hover:bg-[var(--c-border)]/60 active:scale-95 transition-all cursor-pointer flex items-center justify-center shrink-0"
+            className="w-9 h-9 -mr-1 rounded-xl text-[var(--c-text-muted)] hover:text-[var(--c-text)] hover:bg-[var(--c-border)]/60 focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] active:scale-95 transition-all cursor-pointer flex items-center justify-center shrink-0"
           >
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" />
@@ -600,8 +583,7 @@ export function ArticleReaderModal({
           </article>
           </div>
         </main>
-      </div>
-    </div>,
+    </dialog>,
     document.body
   );
 }

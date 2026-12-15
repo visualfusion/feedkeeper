@@ -5,100 +5,45 @@
 @import "@fontsource/manrope/latin-700.css";
 @import "tailwindcss";
 
-:root,
-[data-theme="light"] {
-  --c-bg: #f8fafc;
-  --c-surface: #ffffff;
-  --c-surface-hover: #f1f5f9;
-  --c-border: rgba(51, 65, 85, 0.14);
-  --c-text: #0f172a;
-  --c-text-muted: #64748b;
-  --c-link: #0f172a;
-  --c-blue1: #0f172a;
-  --c-blue3: #334155;
-  --c-blue4: #475569;
-  --c-green3: #16a34a;
-  --c-success-bg: rgba(22, 163, 74, 0.08);
-  --c-success-border: rgba(22, 163, 74, 0.25);
-  --c-copper: #7c2d12;
-  --c-copper-hover: #9a3412;
-  --c-danger: #7c2d12;
-  --c-danger-hover: #9a3412;
-  --c-danger-bg: rgba(124, 45, 18, 0.08);
-  --c-danger-border: rgba(124, 45, 18, 0.25);
-  --c-mobile-nav-active: #e2e8f0;
-  --c-mobile-nav-active-border: rgba(51, 65, 85, 0.22);
-  --c-mobile-nav-bg: rgba(255, 255, 255, 0.58);
-  --c-mobile-nav-border: rgba(255, 255, 255, 0.72);
-  --c-mobile-nav-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.22), 0 2px 8px -2px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(15, 23, 42, 0.06);
-  --c-mobile-nav-lens: rgba(15, 23, 42, 0.075);
-  --c-mobile-nav-lens-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.75);
-  --c-mobile-nav-active-text: #1e3a5f;
-  color-scheme: light;
+:root {
+  color-scheme: light dark;
+  --c-bg: light-dark(#f8fafc, #0b0f17);
+  --c-surface: light-dark(#ffffff, #141b27);
+  --c-surface-hover: light-dark(#f1f5f9, #1b2434);
+  --c-border: light-dark(rgba(51, 65, 85, 0.14), rgba(203, 213, 225, 0.12));
+  --c-text: light-dark(#0f172a, #f1f5f9);
+  --c-text-muted: light-dark(#64748b, #94a3b8);
+  --c-link: light-dark(#0f172a, #7db3f5);
+  --c-blue1: light-dark(#0f172a, #334155);
+  --c-blue3: light-dark(#334155, #64748b);
+  --c-blue4: light-dark(#475569, #94a3b8);
+  --c-green3: light-dark(#16a34a, #22c55e);
+  --c-success-bg: light-dark(rgba(22, 163, 74, 0.08), rgba(34, 197, 94, 0.12));
+  --c-success-border: light-dark(rgba(22, 163, 74, 0.25), rgba(34, 197, 94, 0.3));
+  --c-copper: light-dark(#7c2d12, #ea580c);
+  --c-copper-hover: light-dark(#9a3412, #f97316);
+  --c-danger: light-dark(#7c2d12, #ea580c);
+  --c-danger-hover: light-dark(#9a3412, #f97316);
+  --c-danger-bg: light-dark(rgba(124, 45, 18, 0.08), rgba(234, 88, 12, 0.12));
+  --c-danger-border: light-dark(rgba(124, 45, 18, 0.25), rgba(234, 88, 12, 0.3));
+  --c-mobile-nav-active: light-dark(#e2e8f0, rgba(255, 255, 255, 0.12));
+  --c-mobile-nav-active-border: light-dark(rgba(51, 65, 85, 0.22), rgba(255, 255, 255, 0.15));
+  --c-mobile-nav-bg: light-dark(rgba(255, 255, 255, 0.58), rgba(22, 30, 44, 0.62));
+  --c-mobile-nav-border: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.14));
+  --c-mobile-nav-shadow: 0 10px 30px -8px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.55)), 0 2px 8px -2px light-dark(rgba(15, 23, 42, 0.08), rgba(0, 0, 0, 0.35)), inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.22)), inset 0 -1px 0 light-dark(rgba(15, 23, 42, 0.06), rgba(0, 0, 0, 0.35));
+  --c-mobile-nav-lens: light-dark(rgba(15, 23, 42, 0.075), rgba(255, 255, 255, 0.13));
+  --c-mobile-nav-lens-highlight: inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.22));
+  --c-mobile-nav-active-text: light-dark(#1e3a5f, #f1f5f9);
 }
 
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
 [data-theme="dark"] {
-  --c-bg: #0b0f17;
-  --c-surface: #141b27;
-  --c-surface-hover: #1b2434;
-  --c-border: rgba(203, 213, 225, 0.12);
-  --c-text: #f1f5f9;
-  --c-text-muted: #94a3b8;
-  --c-link: #7db3f5;
-  --c-blue1: #334155;
-  --c-blue3: #64748b;
-  --c-blue4: #94a3b8;
-  --c-green3: #22c55e;
-  --c-success-bg: rgba(34, 197, 94, 0.12);
-  --c-success-border: rgba(34, 197, 94, 0.3);
-  --c-copper: #ea580c;
-  --c-copper-hover: #f97316;
-  --c-danger: #ea580c;
-  --c-danger-hover: #f97316;
-  --c-danger-bg: rgba(234, 88, 12, 0.12);
-  --c-danger-border: rgba(234, 88, 12, 0.3);
-  --c-mobile-nav-active: rgba(255, 255, 255, 0.12);
-  --c-mobile-nav-active-border: rgba(255, 255, 255, 0.15);
-  --c-mobile-nav-bg: rgba(22, 30, 44, 0.62);
-  --c-mobile-nav-border: rgba(255, 255, 255, 0.14);
-  --c-mobile-nav-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.55), 0 2px 8px -2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
-  --c-mobile-nav-lens: rgba(255, 255, 255, 0.13);
-  --c-mobile-nav-lens-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  --c-mobile-nav-active-text: #f1f5f9;
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --c-bg: #0b0f17;
-    --c-surface: #141b27;
-    --c-surface-hover: #1b2434;
-    --c-border: rgba(203, 213, 225, 0.12);
-    --c-text: #f1f5f9;
-    --c-text-muted: #94a3b8;
-    --c-link: #7db3f5;
-    --c-blue1: #334155;
-    --c-blue3: #64748b;
-    --c-blue4: #94a3b8;
-    --c-green3: #22c55e;
-    --c-success-bg: rgba(34, 197, 94, 0.12);
-    --c-success-border: rgba(34, 197, 94, 0.3);
-    --c-copper: #ea580c;
-    --c-copper-hover: #f97316;
-    --c-danger: #ea580c;
-    --c-danger-hover: #f97316;
-    --c-danger-bg: rgba(234, 88, 12, 0.12);
-    --c-danger-border: rgba(234, 88, 12, 0.3);
-    --c-mobile-nav-active: rgba(255, 255, 255, 0.12);
-    --c-mobile-nav-active-border: rgba(255, 255, 255, 0.15);
-    --c-mobile-nav-bg: rgba(22, 30, 44, 0.62);
-    --c-mobile-nav-border: rgba(255, 255, 255, 0.14);
-    --c-mobile-nav-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.55), 0 2px 8px -2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
-    --c-mobile-nav-lens: rgba(255, 255, 255, 0.13);
-    --c-mobile-nav-lens-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-    --c-mobile-nav-active-text: #f1f5f9;
-    color-scheme: dark;
-  }
+:root:has(> head > meta[name="color-scheme"][content="light"]),
+[data-theme="light"] {
+  color-scheme: light;
 }
 
 html,
@@ -213,10 +158,46 @@ input[type="checkbox"]:disabled {
   }
 }
 
+@layer base {
+  dialog.fk-dialog {
+    padding: 0;
+    border: 0;
+    background-color: var(--c-surface);
+    color: var(--c-text);
+    max-width: none;
+    max-height: none;
+  }
+  dialog.fk-dialog:focus {
+    outline: none;
+  }
+}
+
 /* @layer components sits below Tailwind's utilities layer, so e.g. a
    `sm:w-56` on an element using `.input` always wins over this width:100%
    regardless of source order (plain same-specificity classes would not). */
 @layer components {
+  dialog.fk-dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog.fk-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog.fk-dialog-centered {
+    margin: auto;
+  }
+  dialog.fk-dialog-drawer {
+    margin: 0 0 0 auto;
+    height: 100dvh;
+    max-height: 100dvh;
+    width: 100%;
+  }
+  dialog.fk-dialog-drawer[open] {
+    display: flex;
+    flex-direction: column;
+  }
   .brand-lockup {
     --m: 28px;
     display: inline-flex;
