@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.57.2] - 2026-12-17
+
+### Fixed
+- Stopped the page from scrolling horizontally under the open library sidebar when the article search toolbar docks at the top.
+
 ## [0.57.1] - 2026-12-17
 
 ### Changed
