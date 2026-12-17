@@ -73,7 +73,7 @@ const xmlParser = new Parser<CustomFeed, CustomItem>({
     item: [
       ["link", "rawLinks", { keepArray: true }],
       ["media:content", "mediaContent", { keepArray: true }],
-      ["media:thumbnail", "mediaThumbnail", { keepArray: false }],
+      ["media:thumbnail", "mediaThumbnail", { keepArray: true }],
       ["media:group", "mediaGroup", { keepArray: false }],
       ["content:encoded", "contentEncoded", { keepArray: false }],
       ["itunes:duration", "itunesDuration", { keepArray: false }],
@@ -342,12 +342,42 @@ type MediaSource = {
   "media:thumbnail"?: unknown;
 };
 
+function mediaWidthScore(entry: unknown, url: string): { primary: number; area: number } {
+  let width = parseDimension(mediaAttribute(entry, "width"));
+  const height = parseDimension(mediaAttribute(entry, "height"));
+  if (width === null) {
+    try {
+      const parsed = new URL(url);
+      width = parseDimension(parsed.searchParams.get("width") ?? parsed.searchParams.get("w"));
+    } catch { /* ignore invalid url */ }
+  }
+  return {
+    primary: width ?? height ?? 0,
+    area: (width ?? 0) * (height ?? 0),
+  };
+}
+
+function isBetterMediaCandidate(
+  candidate: { url: string; primary: number; area: number },
+  best: { url: string; primary: number; area: number } | null,
+): boolean {
+  if (!best) return true;
+  if (candidate.primary !== best.primary) return candidate.primary > best.primary;
+  return candidate.area > best.area;
+}
+
 function extractMediaImageUrl(source: MediaSource): string | null {
   // 1. media:content (Media RSS)
   const mediaContent = source.mediaContent ?? source["media:content"];
   if (mediaContent) {
+    let best: { url: string; primary: number; area: number } | null = null;
     for (const entry of asMediaEntries(mediaContent)) {
-      if (isValidImageUrl(entry)) return cleanImageUrl(entry);
+      if (isValidImageUrl(entry)) {
+        const cleaned = cleanImageUrl(entry);
+        const candidate = { url: cleaned, ...mediaWidthScore(entry, cleaned) };
+        if (isBetterMediaCandidate(candidate, best)) best = candidate;
+        continue;
+      }
       if (isTooSmallMedia(mediaAttribute(entry, "width"), mediaAttribute(entry, "height"))) continue;
       const url = mediaAttribute(entry, "url");
       const medium = mediaAttribute(entry, "medium");
@@ -357,20 +387,34 @@ function extractMediaImageUrl(source: MediaSource): string | null {
       const isNonImageMedium = typeof medium === "string" && medium.trim() !== "" && medium.toLowerCase() !== "image";
       if (isNonImageType || isNonImageMedium) continue;
       if (isValidImageUrl(url) && (medium === "image" || !medium || isImageType)) {
-        return cleanImageUrl(url);
+        const cleaned = cleanImageUrl(url);
+        const candidate = { url: cleaned, ...mediaWidthScore(entry, cleaned) };
+        if (isBetterMediaCandidate(candidate, best)) best = candidate;
       }
     }
+    if (best) return best.url;
   }
 
   // 2. media:thumbnail
   const mediaThumbnail = source.mediaThumbnail ?? source["media:thumbnail"];
   if (mediaThumbnail) {
+    let best: { url: string; primary: number; area: number } | null = null;
     for (const entry of asMediaEntries(mediaThumbnail)) {
-      if (isValidImageUrl(entry)) return cleanImageUrl(entry);
+      if (isValidImageUrl(entry)) {
+        const cleaned = cleanImageUrl(entry);
+        const candidate = { url: cleaned, ...mediaWidthScore(entry, cleaned) };
+        if (isBetterMediaCandidate(candidate, best)) best = candidate;
+        continue;
+      }
       if (isTooSmallMedia(mediaAttribute(entry, "width"), mediaAttribute(entry, "height"))) continue;
       const url = mediaAttribute(entry, "url");
-      if (isValidImageUrl(url)) return cleanImageUrl(url);
+      if (isValidImageUrl(url)) {
+        const cleaned = cleanImageUrl(url);
+        const candidate = { url: cleaned, ...mediaWidthScore(entry, cleaned) };
+        if (isBetterMediaCandidate(candidate, best)) best = candidate;
+      }
     }
+    if (best) return best.url;
   }
 
   return null;

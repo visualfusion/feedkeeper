@@ -137,3 +137,31 @@ test("handles valid px dimensions and pathological whitespace without ReDoS", as
   assert.equal(parsed.items[0]!.imageUrl, null);
   assert.equal(parsed.items[1]!.imageUrl, "https://example.com/ok.jpg");
 });
+
+test("extractXmlImageUrl picks the largest media:content and media:thumbnail variant", async () => {
+  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>The Guardian</title>
+    <item>
+      <guid>gu-1</guid>
+      <title>Ascending media:content variants</title>
+      <link>https://example.test/gu-1</link>
+      <media:content width="140" url="https://i.guim.co.uk/img/140.jpg?width=140"/>
+      <media:content width="460" url="https://i.guim.co.uk/img/460.jpg?width=460"/>
+      <media:content width="700" url="https://i.guim.co.uk/img/700.jpg?width=700"/>
+    </item>
+    <item>
+      <guid>gu-2</guid>
+      <title>Ascending media:thumbnail variants</title>
+      <link>https://example.test/gu-2</link>
+      <media:thumbnail width="160" url="https://example.test/thumb-160.jpg"/>
+      <media:thumbnail width="640" url="https://example.test/thumb-640.jpg"/>
+    </item>
+  </channel>
+</rss>`;
+
+  const parsed = await parseFeedBody(rss);
+  assert.equal(parsed.items[0]!.imageUrl, "https://i.guim.co.uk/img/700.jpg?width=700");
+  assert.equal(parsed.items[1]!.imageUrl, "https://example.test/thumb-640.jpg");
+});

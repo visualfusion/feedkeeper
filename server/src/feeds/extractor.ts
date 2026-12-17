@@ -6,6 +6,7 @@ import { articleWorkPool, ArticleHostBusyError, ArticleAccessDeniedError } from 
 import { parseRetryAfter } from "./fetcher.js";
 import { sourceHost } from "./requestGate.js";
 import { APP_VERSION } from "../version.js";
+import { PLAIN_POLL_USER_AGENT } from "./pollSettings.js";
 import { isConsentContent, isCachedConsentSnippet, type ExtractedArticle } from "./extractorParser.js";
 import { parseArticleInWorker } from "./extractorPool.js";
 
@@ -25,6 +26,8 @@ const MAX_HTML_BYTES = 2 * 1024 * 1024;
 
 async function fetchArticleHtml(rawUrl: string, signal: AbortSignal, dispatcher: Agent, fetchImpl: ArticleFetch, ownerSignal: AbortSignal): Promise<{ html: string; url: string } | null> {
   let currentUrl = rawUrl;
+  let activeUserAgent = FETCH_USER_AGENT;
+  let triedFallbackAgent = false;
 
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
     articleWorkPool().move(ownerSignal, sourceHost(currentUrl));
@@ -33,7 +36,7 @@ async function fetchArticleHtml(rawUrl: string, signal: AbortSignal, dispatcher:
     const response = await fetchImpl(safeUrl, {
       signal,
       headers: {
-        "User-Agent": FETCH_USER_AGENT,
+        "User-Agent": activeUserAgent,
         Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
         // Article URLs already point to one language; don't prefer any locale.
         "Accept-Language": "*",
@@ -42,6 +45,14 @@ async function fetchArticleHtml(rawUrl: string, signal: AbortSignal, dispatcher:
       redirect: "manual",
       dispatcher,
     } as RequestInit & { dispatcher: Agent });
+
+    if (response.status === 403 && !triedFallbackAgent) {
+      await response.body?.cancel();
+      triedFallbackAgent = true;
+      activeUserAgent = PLAIN_POLL_USER_AGENT;
+      redirects--;
+      continue;
+    }
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");

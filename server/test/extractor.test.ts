@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { extractArticleFromUrl } from "../src/feeds/extractor.js";
+import { extractArticle, extractArticleFromUrl } from "../src/feeds/extractor.js";
+import { PLAIN_POLL_USER_AGENT } from "../src/feeds/pollSettings.js";
 import { SsrfBlockedError } from "../src/feeds/ssrfGuard.js";
 
 test("article extraction rejects redirects to internal addresses", async () => {
@@ -183,4 +184,34 @@ test("worker pool parses feeds and prepares leads off the main event loop", asyn
   } finally {
     await stopExtractorPool();
   }
+});
+
+test("article extraction retries HTTP 403 once with PLAIN_POLL_USER_AGENT and stops after hard 403", async () => {
+  const paragraph = "Ein ausführlicher Absatz, der lang genug ist, damit der Artikel als vollständiger Inhalt erkannt wird und Readability ihn behält. ".repeat(5);
+  const html = `<html><head><title>Guardian Article</title><meta property="og:image" content="https://example.test/hero-1200.jpg"></head><body><article><h1>Guardian Article</h1><p>${paragraph}</p></article></body></html>`;
+
+  const seenAgents: string[] = [];
+  const recoverFetch: typeof fetch = async (_input, init) => {
+    const headers = new Headers(init?.headers);
+    const ua = headers.get("user-agent") ?? "";
+    seenAgents.push(ua);
+    if (ua.startsWith("Mozilla/5.0")) return new Response("Forbidden", { status: 403 });
+    return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  };
+
+  const recovered = await extractArticleFromUrl("https://93.184.216.34/guardian-story", recoverFetch);
+  assert.ok(recovered);
+  assert.equal(recovered.imageUrl, "https://example.test/hero-1200.jpg");
+  assert.equal(seenAgents.length, 2);
+  assert.ok(seenAgents[0]!.startsWith("Mozilla/5.0"));
+  assert.equal(seenAgents[1], PLAIN_POLL_USER_AGENT);
+
+  const hardAgents: string[] = [];
+  const hard403Fetch: typeof fetch = async (_input, init) => {
+    hardAgents.push(new Headers(init?.headers).get("user-agent") ?? "");
+    return new Response("Forbidden", { status: 403 });
+  };
+  const blocked = await extractArticle("https://93.184.216.34/blocked-story", hard403Fetch);
+  assert.equal(blocked.status, "bot_blocked");
+  assert.equal(hardAgents.length, 2);
 });
