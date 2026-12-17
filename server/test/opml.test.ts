@@ -141,3 +141,39 @@ test("parseOpml rejects an oversized import before it can create subscriptions",
     { message: "too_many_opml_feeds" },
   );
 });
+
+test("importOpmlFeeds rejects unsupported Reddit and X URLs without creating subscriptions", async () => {
+  const { importOpmlFeeds } = await loadOpml();
+  const { runMigrations, db } = await import("../src/db/index.js");
+  const { listSubscriptionsForUser } = await import("../src/feeds/repository.js");
+  const { stopPollingScheduler } = await import("../src/feeds/poller.js");
+  runMigrations();
+
+  try {
+    const user = db.prepare("INSERT INTO users (email, display_name, password_hash) VALUES (?, ?, ?)").run("opml-unsupported@example.com", "OPML Unsupported", "hash");
+    const userId = Number(user.lastInsertRowid);
+
+    const opmlInput = documentWith(
+      '<outline text="Social">' +
+        '<outline text="Reddit RSS" xmlUrl="https://reddit.com/r/tinnitus.rss"/>' +
+        '<outline text="Reddit HTML" xmlUrl="https://www.reddit.com/r/africangrey"/>' +
+        '<outline text="X" xmlUrl="https://x.com/example"/>' +
+        '<outline text="Twitter" xmlUrl="https://twitter.com/example"/>' +
+      "</outline>",
+    );
+
+    const result = await importOpmlFeeds(userId, opmlInput);
+    assert.equal(result.imported, 0);
+    assert.equal(result.failed, 4);
+    assert.deepEqual(result.errors, [
+      { url: "https://reddit.com/r/tinnitus.rss", reason: "reddit_feeds_unsupported" },
+      { url: "https://www.reddit.com/r/africangrey", reason: "reddit_feeds_unsupported" },
+      { url: "https://x.com/example", reason: "x_feeds_unsupported" },
+      { url: "https://twitter.com/example", reason: "x_feeds_unsupported" },
+    ]);
+    const subs = listSubscriptionsForUser(userId).filter((s) => !s.is_system_inbox);
+    assert.equal(subs.length, 0);
+  } finally {
+    await stopPollingScheduler();
+  }
+});

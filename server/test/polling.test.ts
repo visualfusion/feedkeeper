@@ -16,7 +16,7 @@ process.env.POLL_TICK_MS = "20";
 const { db, runMigrations } = await import("../src/db/index.js");
 const { fetchFeed, fetchImage, parseRetryAfter, parseRateLimitReset, FeedHttpError } = await import("../src/feeds/fetcher.js");
 const { feedRequests, RequestGate, sourceHost } = await import("../src/feeds/requestGate.js");
-const { readPollSettings, DEFAULT_POLL_USER_AGENT } = await import("../src/feeds/pollSettings.js");
+const { readPollSettings, DEFAULT_POLL_USER_AGENT, PLAIN_POLL_USER_AGENT } = await import("../src/feeds/pollSettings.js");
 const repo = await import("../src/feeds/repository.js");
 const poller = await import("../src/feeds/poller.js");
 const { setPushSender, saveDevice } = await import("../src/push.js");
@@ -307,6 +307,85 @@ test("fetchFeed sends DEFAULT_POLL_USER_AGENT and honors POLL_USER_AGENT overrid
   } finally {
     if (previous === undefined) delete process.env.POLL_USER_AGENT;
     else process.env.POLL_USER_AGENT = previous;
+    await close(source);
+  }
+});
+
+test("fetchFeed retries HTTP 403 once with PLAIN_POLL_USER_AGENT unless POLL_USER_AGENT is overridden", async () => {
+  const seenAgents: Array<string | undefined> = [];
+  let rejectAll = false;
+  const source = createServer((req, res) => {
+    const ua = req.headers["user-agent"];
+    seenAgents.push(ua);
+    if (rejectAll || (ua && ua.startsWith("Mozilla/5.0"))) {
+      res.writeHead(403, { "content-type": "text/plain" }).end("Blocked");
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/rss+xml" });
+    res.end('<rss version="2.0"><channel><title>Guardian</title></channel></rss>');
+  });
+  const previous = process.env.POLL_USER_AGENT;
+  try {
+    const url = `${await listen(source)}/rss`;
+
+    // 1. Default UA gets 403, retries with PLAIN_POLL_USER_AGENT and succeeds.
+    delete process.env.POLL_USER_AGENT;
+    const fetched = await fetchFeed(url);
+    assert.match(fetched.body, /<title>Guardian<\/title>/);
+    assert.deepEqual(seenAgents, [DEFAULT_POLL_USER_AGENT, PLAIN_POLL_USER_AGENT]);
+
+    // 2. Explicit POLL_USER_AGENT override does not fall back.
+    seenAgents.length = 0;
+    process.env.POLL_USER_AGENT = "Mozilla/5.0 Custom/1.0";
+    await assert.rejects(
+      () => fetchFeed(url),
+      (err: unknown) => err instanceof FeedHttpError && err.status === 403,
+    );
+    assert.deepEqual(seenAgents, ["Mozilla/5.0 Custom/1.0"]);
+
+    // 3. Hard 403 across all UAs tries at most twice and throws FeedHttpError(403).
+    seenAgents.length = 0;
+    delete process.env.POLL_USER_AGENT;
+    rejectAll = true;
+    await assert.rejects(
+      () => fetchFeed(url),
+      (err: unknown) => err instanceof FeedHttpError && err.status === 403,
+    );
+    assert.deepEqual(seenAgents, [DEFAULT_POLL_USER_AGENT, PLAIN_POLL_USER_AGENT]);
+  } finally {
+    if (previous === undefined) delete process.env.POLL_USER_AGENT;
+    else process.env.POLL_USER_AGENT = previous;
+    await close(source);
+  }
+});
+
+test("HTTP 429 without Retry-After applies POLL_RATE_LIMIT_COOLDOWN_MS (default 60s) and validates overrides", async () => {
+  const source = createServer((_req, res) => {
+    res.writeHead(429, { "content-type": "text/plain" }).end("Too many requests");
+  });
+  const previous = process.env.POLL_RATE_LIMIT_COOLDOWN_MS;
+  try {
+    const url = `${await listen(source)}/limited`;
+    delete process.env.POLL_RATE_LIMIT_COOLDOWN_MS;
+    const before = Date.now();
+    await assert.rejects(
+      () => fetchFeed(url),
+      (err: unknown) => err instanceof FeedHttpError && err.status === 429 && (err.retryAt ?? 0) >= before + 60_000,
+    );
+    const persisted = db.prepare("SELECT retry_at FROM feed_poll_hosts").get() as { retry_at: number } | undefined;
+    assert.ok(persisted && persisted.retry_at >= before + 60_000);
+    db.exec("DELETE FROM feed_poll_hosts");
+
+    process.env.POLL_RATE_LIMIT_COOLDOWN_MS = "120000";
+    assert.equal(readPollSettings().rateLimitCooldownMs, 120_000);
+    for (const invalid of ["5", "NaN"]) {
+      process.env.POLL_RATE_LIMIT_COOLDOWN_MS = invalid;
+      assert.throws(readPollSettings, /POLL_RATE_LIMIT_COOLDOWN_MS/);
+    }
+  } finally {
+    db.exec("DELETE FROM feed_poll_hosts");
+    if (previous === undefined) delete process.env.POLL_RATE_LIMIT_COOLDOWN_MS;
+    else process.env.POLL_RATE_LIMIT_COOLDOWN_MS = previous;
     await close(source);
   }
 });

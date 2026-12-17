@@ -1,6 +1,7 @@
 import { APP_VERSION } from "../version.js";
 
 export const DEFAULT_POLL_USER_AGENT = `Mozilla/5.0 (compatible; FeedKeeper/${APP_VERSION}; +https://github.com/visualfusion/feedkeeper)`;
+export const PLAIN_POLL_USER_AGENT = `FeedKeeper/${APP_VERSION} (+https://github.com/visualfusion/feedkeeper)`;
 
 /** Kept independent of application config so the guarded downloader also works in CLI tools. */
 function integer(name: string, fallback: number, min: number, max: number): number {
@@ -36,6 +37,8 @@ export function readPollSettings() {
     tickMs: integer("POLL_TICK_MS", 1_000, 20, 60_000),
     maxItemsPerPoll: integer("POLL_MAX_ITEMS", 250, 10, 2_000),
     userAgent: userAgent("POLL_USER_AGENT", DEFAULT_POLL_USER_AGENT),
+    fallbackUserAgent: process.env.POLL_USER_AGENT?.trim() ? null : PLAIN_POLL_USER_AGENT,
+    rateLimitCooldownMs: integer("POLL_RATE_LIMIT_COOLDOWN_MS", 60_000, 10, 3_600_000),
   };
 }
 export type PollSettings = ReturnType<typeof readPollSettings>;

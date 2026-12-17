@@ -14,6 +14,7 @@ import {
 } from "./repository.js";
 import { SsrfBlockedError, normalizeUrlCandidate } from "./ssrfGuard.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
+import { unsupportedPlatformReason } from "./platformFeeds.js";
 import { requestFeedPoll } from "./poller.js";
 import { decodeEntities, plainTitle } from "./text.js";
 
@@ -274,6 +275,13 @@ export async function importOpmlFeeds(userId: number, xmlContent: string): Promi
     if (!urlCheck.success) {
       result.failed++;
       result.errors.push({ url: item.url, reason: "invalid_url_format" });
+      continue;
+    }
+
+    const unsupported = unsupportedPlatformReason(new URL(candidateUrl));
+    if (unsupported === "x" || unsupported === "reddit") {
+      result.failed++;
+      result.errors.push({ url: item.url, reason: unsupported === "x" ? "x_feeds_unsupported" : "reddit_feeds_unsupported" });
       continue;
     }
 

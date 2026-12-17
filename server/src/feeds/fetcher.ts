@@ -147,6 +147,8 @@ async function downloadPublic(
   let slotWait: NodeJS.Timeout | undefined;
   const signal = opts.signal ? AbortSignal.any([controller.signal, opts.signal]) : controller.signal;
   const dispatcher = createPublicDispatcher();
+  let activeUserAgent = settings.userAgent;
+  let triedFallbackAgent = false;
   try {
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
       const candidate = new URL(normalizeUrlCandidate(currentUrl));
@@ -159,12 +161,19 @@ async function downloadPublic(
       try {
         const validated = await validateUrl(candidate.href, signal);
         signal.throwIfAborted();
-        const headers: Record<string, string> = { "User-Agent": settings.userAgent, Accept: opts.accept };
+        const headers: Record<string, string> = { "User-Agent": activeUserAgent, Accept: opts.accept };
         if (redirects === 0 && opts.etag) headers["If-None-Match"] = opts.etag;
         if (redirects === 0 && opts.lastModified) headers["If-Modified-Since"] = opts.lastModified;
         const response = await undiciFetch(validated, { headers, redirect: "manual", signal, dispatcher });
         const rateLimitUntil = parseRateLimitReset(response.headers, Date.now(), response.status === 429);
         if (rateLimitUntil) feedRequests.defer(host, rateLimitUntil);
+        if (response.status === 403 && !triedFallbackAgent && settings.fallbackUserAgent && settings.fallbackUserAgent !== activeUserAgent) {
+          await response.body?.cancel();
+          triedFallbackAgent = true;
+          activeUserAgent = settings.fallbackUserAgent;
+          redirects--;
+          continue;
+        }
         if (response.status === 304) {
           await response.body?.cancel();
           return {
@@ -191,7 +200,10 @@ async function downloadPublic(
         if (!response.ok) {
           let retryAt = parseRetryAfter(response.headers.get("retry-after"));
           if (response.status === 429 || response.status === 503) {
-            retryAt = Math.max(retryAt ?? 0, rateLimitUntil ?? 0, Date.now() + readPollSettings().retryBaseMs * (0.5 + Math.random() * 0.5));
+            const fallbackDelay = response.status === 429
+              ? settings.rateLimitCooldownMs
+              : settings.retryBaseMs * (0.5 + Math.random() * 0.5);
+            retryAt = Math.max(retryAt ?? 0, rateLimitUntil ?? 0, Date.now() + fallbackDelay);
             feedRequests.defer(host, retryAt);
           }
           await response.body?.cancel();

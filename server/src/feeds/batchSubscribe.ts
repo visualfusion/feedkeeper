@@ -4,6 +4,7 @@ import { assertPublicFeedUrl, blockedUrlBody } from "./blockedHosts.js";
 import { requestFeedPoll } from "./poller.js";
 import { createFeed, createFolder, findFeedByUrl, isUserSubscribed, subscribe, type Feed } from "./repository.js";
 import { SsrfBlockedError, normalizeUrlCandidate } from "./ssrfGuard.js";
+import { unsupportedPlatformReason } from "./platformFeeds.js";
 
 /** Most feeds one request may carry; clients send longer lists in several requests. */
 export const MAX_SUBSCRIPTION_BATCH = 200;
@@ -28,19 +29,22 @@ export interface BatchSubscriptionResult {
   status: BatchSubscriptionStatus;
   /** The subscription's id (the id of its feed), for `added` and `exists`. */
   subscriptionId?: number;
-  /** Why an address was refused: `invalid_url`, a blocked-address code or `url_validation_failed`. */
+  /** Why an address was refused: `invalid_url`, `x_feeds_unsupported`, `reddit_feeds_unsupported`, a blocked-address code or `url_validation_failed`. */
   reason?: string;
 }
 
 async function checkAddress(raw: string): Promise<{ url: string } | { reason: string }> {
-  let candidate: string;
+  let parsed: URL;
   try {
-    candidate = new URL(normalizeUrlCandidate(raw)).toString();
+    parsed = new URL(normalizeUrlCandidate(raw));
   } catch {
     return { reason: "invalid_url" };
   }
+  const unsupported = unsupportedPlatformReason(parsed);
+  if (unsupported === "x") return { reason: "x_feeds_unsupported" };
+  if (unsupported === "reddit") return { reason: "reddit_feeds_unsupported" };
   try {
-    return { url: (await assertPublicFeedUrl(candidate)).toString() };
+    return { url: (await assertPublicFeedUrl(parsed.toString())).toString() };
   } catch (error) {
     return { reason: error instanceof SsrfBlockedError ? blockedUrlBody(error).error : "url_validation_failed" };
   }

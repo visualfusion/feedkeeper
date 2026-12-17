@@ -113,6 +113,23 @@ test("subscribing in a batch answers at once, keeps working on the feeds and can
     const tooMany = Array.from({ length: 201 }, (_, index) => ({ url: `${origin}/feed-${index}.xml` }));
     assert.equal((await call("/subscriptions/batch", device, { method: "POST", body: { items: tooMany } })).status, 400);
     assert.equal((await call("/subscriptions/batch", readOnly, { method: "POST", body: { items: items.slice(0, 1) } })).status, 403);
+
+    // Unsupported platforms (Reddit, X) are rejected without creating feeds.
+    const unsupported = await call("/subscriptions/batch", device, {
+      method: "POST",
+      body: {
+        items: [
+          { url: "https://www.reddit.com/r/technology/.rss" },
+          { url: "https://x.com/visualfusion" },
+        ],
+      },
+    });
+    assert.equal(unsupported.status, 200);
+    assert.deepEqual([unsupported.body.added, unsupported.body.exists, unsupported.body.invalid], [0, 0, 2]);
+    assert.deepEqual(
+      unsupported.body.results.map((r: { status: string; reason?: string }) => [r.status, r.reason]),
+      [["invalid", "reddit_feeds_unsupported"], ["invalid", "x_feeds_unsupported"]],
+    );
   } finally {
     await poller.stopPollingScheduler();
     await archive.stopImageCache();
