@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.56.0] - 2026-12-17
+
+### Added
+- Added an optional `iconFill` flag to settings extension sections so host products can render filled brand marks alongside outlined navigation icons.
+
+### Changed
+- Redesigned the web settings page with a framed sidebar navigation card, a unified right-hand section container with header bar, and matched card heights.
+- Standardized buttons and form inputs across settings pages to a shared 36 px height and updated toggle switches to a pill-shaped glass style.
+- Replaced hand-drawn settings, navigation, profile menu, and reader icons with consistent 1.75-stroke Lucide-style icons.
+
 ## [0.55.4] - 2026-12-17
 
 ### Changed
