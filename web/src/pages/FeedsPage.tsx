@@ -330,31 +330,9 @@ export function FeedsPage() {
       ) : (
         <>
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 sm:gap-3">
-              {sidebar && (
-                <button
-                  type="button"
-                  onClick={sidebar.toggle}
-                  aria-label={t("items.toggleSidebar")}
-                  aria-expanded={sidebar.open}
-                  aria-controls="library-sidebar"
-                  title={t("items.toggleSidebar")}
-                  className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg border transition-colors ${
-                    sidebar.open
-                      ? "border-[var(--c-blue3)] bg-[var(--c-surface-hover)] text-[var(--c-text)] shadow-xs"
-                      : "border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] hover:border-[var(--c-blue3)] hover:text-[var(--c-text)]"
-                  }`}
-                >
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="16" rx="2" />
-                    <line x1="9" y1="4" x2="9" y2="20" />
-                  </svg>
-                </button>
-              )}
-              <div className="relative flex-1 min-w-0">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] opacity-60"><SearchIcon /></span>
-                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("feeds.searchPlaceholder")} aria-label={t("feeds.searchPlaceholder")} className="input w-full pl-9" />
-              </div>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] opacity-60"><SearchIcon /></span>
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("feeds.searchPlaceholder")} aria-label={t("feeds.searchPlaceholder")} className="input pl-9" />
             </div>
             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label={t("feeds.folder")}>
               {chips.map((chip) => {

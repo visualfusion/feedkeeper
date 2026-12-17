@@ -16,6 +16,7 @@ import { hasCommandModifier, isEditableTarget } from "../utils/keyboard.ts";
 import { resolvePageExtensions } from "../extensions/host.ts";
 import { useExtensions } from "../extensions/useExtensions.ts";
 import { LibrarySidebarProvider } from "../contexts/LibrarySidebarContext.tsx";
+import { FeedKeeperStackIcon } from "./LibrarySidebar.tsx";
 
 export function Layout() {
   const { t, i18n } = useTranslation();
@@ -187,17 +188,9 @@ export function Layout() {
                     : "text-[var(--c-text)]/70 hover:text-[var(--c-text)] font-medium"
                 }`}
               >
-                <svg
+                <FeedKeeperStackIcon
                   className={`w-[21px] h-[21px] transition-transform duration-200 pointer-events-none ${isActive ? "scale-105" : ""}`}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={isActive ? 2.3 : 1.9}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 6h16M4 12h16M4 18h12" />
-                </svg>
+                />
                 <span className="text-[10px] leading-tight tracking-tight truncate max-w-full px-1 pointer-events-none select-none">{t("nav.items")}</span>
               </div>
             )}

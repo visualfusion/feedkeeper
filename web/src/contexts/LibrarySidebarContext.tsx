@@ -269,6 +269,7 @@ export function LibrarySidebarProvider({ children }: { children: ReactNode }) {
           onSelectUnread={handleSelectUnread}
           onSelectSaved={handleSelectSaved}
           onSelectScope={handleSelectScope}
+          onToggle={toggle}
           headerHeight={headerHeight}
         />
       )}

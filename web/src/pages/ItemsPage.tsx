@@ -118,9 +118,6 @@ export function ItemsPage() {
     });
   }
 
-  const sidebarOpen = sharedSidebar ? sharedSidebar.open : localSidebarOpen;
-  const toggleSidebar = sharedSidebar ? sharedSidebar.toggle : toggleLocalSidebar;
-
   function changeViewMode(mode: "list" | "newspaper") {
     if (mode === viewMode) return;
     resetItemsScrollY();
@@ -952,7 +949,7 @@ export function ItemsPage() {
 
       if (!sharedSidebar && (event.key === "b" || event.key === "B")) {
         event.preventDefault();
-        toggleSidebar();
+        toggleLocalSidebar();
         return;
       }
 
@@ -1026,6 +1023,7 @@ export function ItemsPage() {
           onSelectUnread={handleSidebarSelectUnread}
           onSelectSaved={handleSidebarSelectSaved}
           onSelectScope={handleSidebarSelectScope}
+          onToggle={toggleLocalSidebar}
           headerHeight={headerHeight}
         />
       )}
@@ -1126,25 +1124,6 @@ export function ItemsPage() {
           />
         )}
         <div className="items-toolbar relative z-10 flex items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-label={t("items.toggleSidebar")}
-            aria-expanded={sidebarOpen}
-            aria-controls="library-sidebar"
-            title={t("items.toggleSidebar")}
-            className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg border transition-colors ${
-              sidebarOpen
-                ? "border-[var(--c-blue3)] bg-[var(--c-surface-hover)] text-[var(--c-text)] shadow-xs"
-                : "border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] hover:border-[var(--c-blue3)] hover:text-[var(--c-text)]"
-            }`}
-          >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <line x1="9" y1="4" x2="9" y2="20" />
-            </svg>
-          </button>
-
           <div className="relative flex-1 min-w-0">
             <input
               ref={desktopSearchRef}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { NavLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Calendar, CircleDashed, Newspaper, Star } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight, CircleDashed, Star } from "lucide-react";
 import type { Feed, Folder } from "../api/client.ts";
 import type { PageExtension } from "../extensions/host.ts";
 import { Favicon } from "./Favicon.tsx";
@@ -42,6 +42,14 @@ function saveExpandedFolders(ids: number[]) {
   }
 }
 
+export function FeedKeeperStackIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="2 -81 92 92" fill="currentColor" aria-hidden="true">
+      <path d="M21.979 -68.546L22.059 -69.462L22.297 -70.351L22.686 -71.186L23.214 -71.94L23.865 -72.59L24.619 -73.118L25.453 -73.507L26.342 -73.745L27.259 -73.826L68.865 -73.826L69.782 -73.745L70.671 -73.507L71.505 -73.118L72.259 -72.59L72.91 -71.94L73.438 -71.186L73.827 -70.351L74.065 -69.462L74.145 -68.546ZM14.428 -58.918L14.509 -59.835L14.747 -60.724L15.136 -61.558L15.664 -62.312L16.314 -62.963L17.068 -63.491L17.903 -63.88L18.792 -64.118L19.708 -64.198L76.416 -64.198L77.332 -64.118L78.221 -63.88L79.056 -63.491L79.81 -62.963L80.46 -62.312L80.988 -61.558L81.377 -60.724L81.615 -59.835L81.696 -58.918ZM19.142 -54.571L76.982 -54.571L78.334 -54.48L79.631 -54.215L80.86 -53.788L82.01 -53.211L83.07 -52.496L84.026 -51.654L84.868 -50.697L85.584 -49.637L86.161 -48.487L86.588 -47.258L86.853 -45.961L86.944 -44.61L86.944 -5.714L86.853 -4.362L86.588 -3.065L86.161 -1.836L85.584 -0.686L84.868 0.374L84.026 1.33L83.07 2.172L82.01 2.888L80.86 3.465L79.631 3.892L78.334 4.157L76.982 4.248L19.142 4.248L17.79 4.157L16.493 3.892L15.264 3.465L14.114 2.888L13.054 2.172L12.098 1.33L11.256 0.374L10.54 -0.686L9.963 -1.836L9.536 -3.065L9.271 -4.362L9.18 -5.714L9.18 -44.61L9.271 -45.961L9.536 -47.258L9.963 -48.487L10.54 -49.637L11.256 -50.697L12.098 -51.654L13.054 -52.496L14.114 -53.211L15.264 -53.788L16.493 -54.215L17.79 -54.48L19.142 -54.571ZM19.142 -49.291L18.506 -49.248L17.897 -49.124L17.319 -48.923L16.779 -48.652L16.281 -48.316L15.831 -47.92L15.436 -47.47L15.099 -46.972L14.828 -46.432L14.627 -45.854L14.503 -45.245L14.46 -44.61L14.46 -5.714L14.503 -5.078L14.627 -4.469L14.828 -3.891L15.099 -3.351L15.436 -2.853L15.831 -2.403L16.281 -2.007L16.779 -1.671L17.319 -1.4L17.897 -1.199L18.506 -1.075L19.142 -1.032L76.982 -1.032L77.618 -1.075L78.227 -1.199L78.805 -1.4L79.345 -1.671L79.843 -2.007L80.293 -2.403L80.688 -2.853L81.025 -3.351L81.296 -3.891L81.497 -4.469L81.621 -5.078L81.664 -5.714L81.664 -44.61L81.621 -45.245L81.497 -45.854L81.296 -46.432L81.025 -46.972L80.688 -47.47L80.293 -47.92L79.843 -48.316L79.345 -48.652L78.805 -48.923L78.227 -49.124L77.618 -49.248L76.982 -49.291ZM27.012 -33.856L39.825 -33.856L40.384 -33.818L40.92 -33.709L41.428 -33.532L41.904 -33.294L42.342 -32.998L42.737 -32.65L43.085 -32.254L43.381 -31.816L43.62 -31.341L43.796 -30.832L43.906 -30.296L43.944 -29.738L43.944 -16.925L43.906 -16.366L43.796 -15.83L43.62 -15.322L43.381 -14.846L43.085 -14.408L42.737 -14.013L42.342 -13.665L41.904 -13.369L41.428 -13.13L40.92 -12.954L40.384 -12.844L39.825 -12.806L27.012 -12.806L26.454 -12.844L25.918 -12.954L25.409 -13.13L24.934 -13.369L24.496 -13.665L24.1 -14.013L23.752 -14.408L23.456 -14.846L23.218 -15.322L23.041 -15.83L22.932 -16.366L22.894 -16.925L22.894 -29.738L22.932 -30.296L23.041 -30.832L23.218 -31.341L23.456 -31.816L23.752 -32.254L24.1 -32.65L24.496 -32.998L24.934 -33.294L25.409 -33.532L25.918 -33.709L26.454 -33.818L27.012 -33.856ZM50.808 -33.944L73.23 -33.944L73.552 -33.922L73.862 -33.859L74.155 -33.757L74.429 -33.62L74.682 -33.449L74.91 -33.248L75.111 -33.02L75.282 -32.767L75.419 -32.493L75.521 -32.2L75.584 -31.89L75.606 -31.568L75.606 -31.568L75.584 -31.246L75.521 -30.936L75.419 -30.643L75.282 -30.369L75.111 -30.116L74.91 -29.888L74.682 -29.687L74.429 -29.516L74.155 -29.379L73.862 -29.277L73.552 -29.214L73.23 -29.192L50.808 -29.192L50.485 -29.214L50.176 -29.277L49.883 -29.379L49.608 -29.516L49.356 -29.687L49.128 -29.888L48.927 -30.116L48.756 -30.369L48.618 -30.643L48.516 -30.936L48.453 -31.246L48.432 -31.568L48.432 -31.568L48.453 -31.89L48.516 -32.2L48.618 -32.493L48.756 -32.767L48.927 -33.02L49.128 -33.248L49.356 -33.449L49.608 -33.62L49.883 -33.757L50.176 -33.859L50.485 -33.922L50.808 -33.944ZM50.808 -25.707L73.23 -25.707L73.552 -25.686L73.862 -25.622L74.155 -25.52L74.429 -25.383L74.682 -25.212L74.91 -25.011L75.111 -24.783L75.282 -24.53L75.419 -24.256L75.521 -23.963L75.584 -23.654L75.606 -23.331L75.606 -23.331L75.584 -23.009L75.521 -22.7L75.419 -22.406L75.282 -22.132L75.111 -21.879L74.91 -21.651L74.682 -21.45L74.429 -21.28L74.155 -21.142L73.862 -21.04L73.552 -20.977L73.23 -20.955L50.808 -20.955L50.485 -20.977L50.176 -21.04L49.883 -21.142L49.608 -21.28L49.356 -21.45L49.128 -21.651L48.927 -21.879L48.756 -22.132L48.618 -22.406L48.516 -22.7L48.453 -23.009L48.432 -23.331L48.432 -23.331L48.453 -23.654L48.516 -23.963L48.618 -24.256L48.756 -24.53L48.927 -24.783L49.128 -25.011L49.356 -25.212L49.608 -25.383L49.883 -25.52L50.176 -25.622L50.485 -25.686L50.808 -25.707ZM50.808 -17.47L64.536 -17.47L64.858 -17.449L65.167 -17.386L65.46 -17.284L65.735 -17.146L65.988 -16.975L66.216 -16.774L66.417 -16.546L66.587 -16.294L66.725 -16.019L66.827 -15.726L66.89 -15.417L66.912 -15.094L66.912 -15.094L66.89 -14.772L66.827 -14.463L66.725 -14.17L66.587 -13.895L66.417 -13.642L66.216 -13.414L65.988 -13.213L65.735 -13.043L65.46 -12.905L65.167 -12.803L64.858 -12.74L64.536 -12.718L50.808 -12.718L50.485 -12.74L50.176 -12.803L49.883 -12.905L49.608 -13.043L49.356 -13.213L49.128 -13.414L48.927 -13.642L48.756 -13.895L48.618 -14.17L48.516 -14.463L48.453 -14.772L48.432 -15.094L48.432 -15.094L48.453 -15.417L48.516 -15.726L48.618 -16.019L48.756 -16.294L48.927 -16.546L49.128 -16.774L49.356 -16.975L49.608 -17.146L49.883 -17.284L50.176 -17.386L50.485 -17.449L50.808 -17.47Z" />
+    </svg>
+  );
+}
+
 export interface LibrarySidebarProps {
   open: boolean;
   onClose: () => void;
@@ -58,6 +66,7 @@ export interface LibrarySidebarProps {
   onSelectUnread: () => void;
   onSelectSaved: () => void;
   onSelectScope: (scope: string) => void;
+  onToggle: () => void;
   headerHeight: number;
 }
 
@@ -77,6 +86,7 @@ export function LibrarySidebar({
   onSelectUnread,
   onSelectSaved,
   onSelectScope,
+  onToggle,
   headerHeight,
 }: LibrarySidebarProps) {
   const { t } = useTranslation();
@@ -218,7 +228,7 @@ export function LibrarySidebar({
               : "text-[var(--c-text-muted)] hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)]"
           }`}
         >
-          <Newspaper className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <FeedKeeperStackIcon className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{t("items.allArticles")}</span>
         </button>
 
@@ -376,24 +386,58 @@ export function LibrarySidebar({
 
   if (isDesktop) {
     return createPortal(
-      <aside
-        id="library-sidebar"
-        data-library-sidebar={open ? "open" : "closed"}
-        aria-hidden={!open}
-        inert={!open}
-        className="library-sidebar-panel fixed left-0 bottom-0 z-[25] flex w-[264px] flex-col border-r border-[var(--c-border)] bg-[var(--c-surface)]"
-        style={{ top: headerHeight }}
-      >
-        <div className="flex-1 overflow-y-auto px-3 py-4">
-          {navContent}
-        </div>
-        {footerLink(false)}
-      </aside>,
+      <>
+        <aside
+          id="library-sidebar"
+          data-library-sidebar={open ? "open" : "closed"}
+          aria-hidden={!open}
+          inert={!open}
+          className="library-sidebar-panel fixed left-0 bottom-0 z-[25] flex w-[264px] flex-col border-r border-[var(--c-border)] bg-[var(--c-surface)]"
+          style={{ top: headerHeight }}
+        >
+          <div className="flex-1 overflow-y-auto px-3 py-4">
+            {navContent}
+          </div>
+          {footerLink(false)}
+        </aside>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={t("items.toggleSidebar")}
+          aria-expanded={open}
+          aria-controls="library-sidebar"
+          title={t("items.toggleSidebar")}
+          data-sidebar-handle={open ? "open" : "closed"}
+          className="library-sidebar-handle fixed left-0 top-1/2 z-[26] flex h-14 w-6 items-center justify-center rounded-r-xl border border-l-0 border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] shadow-sm hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)]"
+        >
+          {open ? (
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+      </>,
       document.body,
     );
   }
 
-  if (!open) return null;
+  if (!open) {
+    return createPortal(
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={t("items.toggleSidebar")}
+        aria-expanded={false}
+        aria-controls="library-sidebar"
+        title={t("items.toggleSidebar")}
+        data-sidebar-handle="closed"
+        className="fixed left-0 top-1/2 z-30 flex h-14 w-6 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] shadow-sm transition-colors hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)]"
+      >
+        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+      </button>,
+      document.body,
+    );
+  }
 
   return createPortal(
     <div
@@ -410,6 +454,18 @@ export function LibrarySidebar({
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
       />
       <aside className="library-sidebar-panel relative z-10 flex h-full w-[min(85vw,300px)] flex-col border-r border-[var(--c-border)] bg-[var(--c-surface)] shadow-2xl">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("items.toggleSidebar")}
+          aria-expanded={true}
+          aria-controls="library-sidebar"
+          title={t("items.toggleSidebar")}
+          data-sidebar-handle="open"
+          className="absolute left-full top-1/2 flex h-14 w-6 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] shadow-md transition-colors hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)]"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--c-border)] px-4">
           <span className="text-sm font-semibold text-[var(--c-text)]">{t("items.library")}</span>
           <button

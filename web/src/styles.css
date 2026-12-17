@@ -789,6 +789,18 @@ p:lang(ja) {
   visibility: visible;
 }
 
+.library-sidebar-handle {
+  transform: translate(0, -50%);
+  transition:
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.library-sidebar-handle[data-sidebar-handle="open"] {
+  transform: translate(263px, -50%);
+}
+
 @media (min-width: 1024px) {
   body:has([data-library-sidebar]) [data-app-header] > div,
   body:has([data-library-sidebar]) main[data-app-main] {
@@ -810,6 +822,7 @@ p:lang(ja) {
 
 @media (prefers-reduced-motion: reduce) {
   .library-sidebar-panel,
+  .library-sidebar-handle,
   body:has([data-library-sidebar]) [data-app-header] > div,
   body:has([data-library-sidebar]) main[data-app-main] {
     transition: none;
