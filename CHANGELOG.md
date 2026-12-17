@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.55.1] - 2026-12-17
+
+### Changed
+- Unified the web app favicon assets (`favicon.svg`, `favicon.ico`, 96x96 and 32x32 PNGs) and head link order.
+- Raised the minimum host cooldown for HTTP 429 responses without a `Retry-After` or `RateLimit-Reset` header to 60 seconds (configurable via `POLL_RATE_LIMIT_COOLDOWN_MS`).
+
+### Fixed
+- Retried HTTP 403 feed downloads once with a plain `FeedKeeper/<version>` User-Agent when `POLL_USER_AGENT` is not overridden so feeds behind CDNs that reject `Mozilla/5.0` from non-browser TLS clients load again.
+- Rejected unsupported Reddit and X/Twitter URLs during OPML imports and `POST /api/v1/subscriptions/batch` with `reddit_feeds_unsupported` and `x_feeds_unsupported` instead of creating failing feeds.
+
 ## [0.55.0] - 2026-12-15
 
 ### Changed
