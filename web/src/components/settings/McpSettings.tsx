@@ -16,7 +16,7 @@ function CopyButton({ value }: { value: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }}
-      className="btn-secondary shrink-0 px-3 py-1.5 text-sm"
+      className="btn-secondary shrink-0"
     >
       {copied ? t("settings.copied") : t("settings.copyToken")}
     </button>
@@ -73,7 +73,7 @@ export function McpSettings() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <SettingsCard title={t("settings.mcpTitle")} description={t("settings.mcpHint")}>
         <SettingBlock>
           <div className="flex items-center gap-2 rounded-xl border border-[var(--c-border)] bg-[var(--c-bg)] py-1.5 pl-3 pr-1.5">
@@ -124,7 +124,7 @@ export function McpSettings() {
                   await navigator.clipboard.writeText(snippet);
                   alert(t("settings.mcpConfigCopied"));
                 }}
-                className="btn-secondary shrink-0 px-2.5 py-1 text-xs"
+                className="btn-secondary shrink-0"
               >
                 {t("settings.mcpCopyConfig")}
               </button>
@@ -163,7 +163,7 @@ export function McpSettings() {
                   {grant.last_used_at ? t("settings.tokenLastUsed", { time: formatRelativeTime(new Date(grant.last_used_at), i18n.resolvedLanguage) }) : t("settings.tokenNeverUsed")}
                 </p>
               </div>
-              <button type="button" onClick={() => onDisconnect(grant)} className="btn-secondary shrink-0 px-3 py-1.5 text-sm hover:text-[var(--c-danger)]">
+              <button type="button" onClick={() => onDisconnect(grant)} className="btn-secondary shrink-0 hover:text-[var(--c-danger)]">
                 {t("settings.disconnectApp")}
               </button>
             </div>
@@ -197,7 +197,7 @@ export function McpSettings() {
               ]}
               className="sm:w-48"
             />
-            <button type="submit" className="btn-primary whitespace-nowrap">{t("settings.createToken")}</button>
+            <button type="submit" className="btn-primary shrink-0">{t("settings.createToken")}</button>
           </form>
         </SettingBlock>
 
@@ -219,7 +219,7 @@ export function McpSettings() {
                   {token.last_used_at ? t("settings.tokenLastUsed", { time: formatRelativeTime(new Date(token.last_used_at), i18n.resolvedLanguage) }) : t("settings.tokenNeverUsed")}
                 </p>
               </div>
-              <button type="button" onClick={() => onDelete(token)} className="btn-secondary shrink-0 px-3 py-1.5 text-sm hover:text-[var(--c-danger)]">
+              <button type="button" onClick={() => onDelete(token)} className="btn-secondary shrink-0 hover:text-[var(--c-danger)]">
                 {t("settings.deleteToken")}
               </button>
             </div>

@@ -92,13 +92,13 @@ function EditorialCard({ item, featured, besideFeature, focused, onOpen, onBookm
           <div className="pointer-events-none relative z-20 mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-5 text-xs text-[var(--c-text-muted)]">
             {formattedDate && (
               <span className="inline-flex items-center gap-1.5" title={formattedTime ?? undefined}>
-                <svg className="h-3.5 w-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></svg>
+                <svg className="h-3.5 w-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></svg>
                 {formattedDate}
               </span>
             )}
             {formattedTime && (
               <span className="inline-flex items-center gap-1.5">
-                <svg className="h-3.5 w-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
+                <svg className="h-3.5 w-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
                 {formattedTime}
               </span>
             )}
@@ -116,7 +116,7 @@ function EditorialCard({ item, featured, besideFeature, focused, onOpen, onBookm
                 aria-label={item.bookmarked ? t("items.unbookmark") : t("items.bookmark")}
                 className={`grid h-8 w-8 place-items-center rounded-lg border transition-colors ${item.bookmarked ? "border-amber-500/40 bg-amber-500/15 text-amber-500" : "border-[var(--c-border)] text-[var(--c-text-muted)] hover:text-amber-500"}`}
               >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill={item.bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill={item.bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
               </button>
               <button
                 type="button"
@@ -125,7 +125,7 @@ function EditorialCard({ item, featured, besideFeature, focused, onOpen, onBookm
                 aria-label={item.read ? t("items.markUnread") : t("items.markRead")}
                 className={`grid h-8 w-8 place-items-center rounded-lg border border-[var(--c-border)] transition-colors ${item.read ? "text-[var(--c-text-muted)]" : "text-[var(--c-blue3)]"}`}
               >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill={item.read ? "none" : "currentColor"} stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill={item.read ? "none" : "currentColor"} stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
               </button>
             </div>
           </div>

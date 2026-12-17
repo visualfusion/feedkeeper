@@ -91,7 +91,7 @@ function PairingPanel({ pairing, onDone }: { pairing: PairingCode; onDone: () =>
           <p className="text-xs text-[var(--c-text-muted)]" role="status">
             {expired ? t("settings.devicePairExpired") : t("settings.devicePairExpires", { minutes: Math.floor(secondsLeft / 60), seconds: String(secondsLeft % 60).padStart(2, "0") })}
           </p>
-          <button type="button" onClick={onDone} className="btn-secondary self-center px-3 py-1.5 text-sm sm:self-start">{t("settings.devicePairDone")}</button>
+          <button type="button" onClick={onDone} className="btn-secondary self-center sm:self-start">{t("settings.devicePairDone")}</button>
         </div>
       </div>
     </SettingBlock>
@@ -139,7 +139,7 @@ export function DevicesSettings() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <SettingsCard
         title={t("settings.devicesTitle")}
         description={t("settings.devicesHint")}
@@ -149,10 +149,10 @@ export function DevicesSettings() {
               href={APP_STORE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-secondary inline-flex items-center gap-1.5 text-sm"
+              className="btn-secondary"
             >
               {t("settings.deviceGetApp")}
-              <svg className="h-3.5 w-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="h-3.5 w-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M7 17 17 7M7 7h10v10" />
               </svg>
             </a>
@@ -187,7 +187,7 @@ export function DevicesSettings() {
                     {[showPlatformInMeta ? platformLabel : null, lastUsed].filter(Boolean).join(" · ")}
                   </p>
                 </div>
-                <button type="button" onClick={() => void onRevoke(device)} className="btn-secondary shrink-0 px-3 py-1.5 text-sm hover:text-[var(--c-danger)]">{t("settings.deviceRevoke")}</button>
+                <button type="button" onClick={() => void onRevoke(device)} className="btn-secondary shrink-0 hover:text-[var(--c-danger)]">{t("settings.deviceRevoke")}</button>
               </div>
             );
           })

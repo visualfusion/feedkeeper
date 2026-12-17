@@ -75,11 +75,11 @@ function ProfileCard() {
             <p className="truncate font-semibold">{user.display_name || user.email}</p>
             <p className="truncate text-sm text-[var(--c-text-muted)]">{user.email}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className="btn-secondary px-3 py-1.5 text-sm" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
+              <button type="button" className="btn-secondary" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
                 {user.avatar_updated_at ? t("settings.avatarChange") : t("settings.avatarUpload")}
               </button>
               {user.avatar_updated_at && (
-                <button type="button" className="btn-secondary px-3 py-1.5 text-sm text-danger" disabled={uploading} onClick={onRemovePhoto}>
+                <button type="button" className="btn-secondary text-danger" disabled={uploading} onClick={onRemovePhoto}>
                   {t("settings.avatarRemove")}
                 </button>
               )}
@@ -94,7 +94,7 @@ function ProfileCard() {
         <SettingRow label={t("settings.displayNameLabel")} htmlFor="profile-name" stacked>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <input id="profile-name" className="input sm:max-w-sm" required maxLength={100} autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-            <button type="submit" disabled={savingName || !trimmedName || trimmedName === user.display_name} className="btn-primary self-start">
+            <button type="submit" disabled={savingName || !trimmedName || trimmedName === user.display_name} className="btn-primary shrink-0 self-start sm:self-auto">
               {t("common.save")}
             </button>
           </div>
@@ -181,7 +181,7 @@ function PasswordSection() {
 
 export function AccountSettings() {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <ProfileCard />
       <PasswordSection />
       <SecuritySettings />

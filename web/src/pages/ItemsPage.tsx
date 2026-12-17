@@ -35,7 +35,7 @@ const PAGE_SIZE = 50;
 
 function SearchIcon() {
   return (
-    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="11" cy="11" r="8" />
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
     </svg>
@@ -929,7 +929,7 @@ export function ItemsPage() {
               aria-pressed={viewMode === "list"}
               className={`relative z-10 flex h-full min-w-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] ${viewMode === "list" ? "text-[var(--c-text)]" : "text-[var(--c-text-muted)] hover:text-[var(--c-text)]"}`}
             >
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none" /></svg>
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none" /></svg>
             </button>
             <button
               type="button"
@@ -939,7 +939,7 @@ export function ItemsPage() {
               aria-pressed={viewMode === "newspaper"}
               className={`relative z-10 flex h-full min-w-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] ${viewMode === "newspaper" ? "text-[var(--c-text)]" : "text-[var(--c-text-muted)] hover:text-[var(--c-text)]"}`}
             >
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" /><path d="M18 14h-8" /><path d="M15 18h-5" /><path d="M10 6h8v4h-8V6Z" /></svg>
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" /><path d="M18 14h-8" /><path d="M15 18h-5" /><path d="M10 6h8v4h-8V6Z" /></svg>
             </button>
             </div>
           )}
@@ -960,7 +960,7 @@ export function ItemsPage() {
             aria-label={t("feeds.markAllRead")}
             className="btn-secondary flex h-10 w-10 shrink-0 items-center justify-center p-0!"
           >
-            <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12l4 4 6-7M11 16l3 0 7-8" /></svg>
+            <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 7 17l-5-5" /><path d="m22 10-7.5 7.5L13 16" /></svg>
           </button>
         </div>
       </div>
@@ -1036,7 +1036,7 @@ export function ItemsPage() {
                 title={t("common.close")}
                 className="w-[38px] h-[38px] rounded-lg border border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] flex items-center justify-center shrink-0 cursor-pointer"
               >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
@@ -1062,7 +1062,7 @@ export function ItemsPage() {
                 viewBox="0 0 24 24"
                 fill={bookmarkedOnly ? "currentColor" : "none"}
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="1.75"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               >
@@ -1088,7 +1088,7 @@ export function ItemsPage() {
                 viewBox="0 0 24 24"
                 fill={effectiveUnreadOnly ? "currentColor" : "none"}
                 stroke="currentColor"
-                strokeWidth="2.2"
+                strokeWidth="1.75"
               >
                 <circle cx="12" cy="12" r="9" />
               </svg>
@@ -1255,7 +1255,7 @@ export function ItemsPage() {
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
-                                strokeWidth="2"
+                                strokeWidth="1.75"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                               >
@@ -1273,7 +1273,7 @@ export function ItemsPage() {
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
-                                strokeWidth="2"
+                                strokeWidth="1.75"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                               >
@@ -1309,7 +1309,7 @@ export function ItemsPage() {
                             viewBox="0 0 24 24"
                             fill={item.bookmarked ? "currentColor" : "none"}
                             stroke="currentColor"
-                            strokeWidth="2"
+                            strokeWidth="1.75"
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           >
@@ -1335,7 +1335,7 @@ export function ItemsPage() {
                             viewBox="0 0 24 24"
                             fill={!item.read ? "currentColor" : "none"}
                             stroke="currentColor"
-                            strokeWidth="2.2"
+                            strokeWidth="1.75"
                           >
                             <circle cx="12" cy="12" r="9" />
                           </svg>
@@ -1371,7 +1371,7 @@ export function ItemsPage() {
                         viewBox="0 0 24 24"
                         fill={item.bookmarked ? "currentColor" : "none"}
                         stroke="currentColor"
-                        strokeWidth="2"
+                        strokeWidth="1.75"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       >
@@ -1397,7 +1397,7 @@ export function ItemsPage() {
                         viewBox="0 0 24 24"
                         fill={!item.read ? "currentColor" : "none"}
                         stroke="currentColor"
-                        strokeWidth="2.2"
+                        strokeWidth="1.75"
                       >
                         <circle cx="12" cy="12" r="9" />
                       </svg>

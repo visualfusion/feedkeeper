@@ -29,6 +29,8 @@ export interface SettingsExtensionSection {
   group: string;
   /** Path data (`d` attributes) of a 24×24 stroked icon. */
   icon?: string[];
+  /** Fill the icon paths with `currentColor` instead of stroking them (for solid brand marks). */
+  iconFill?: boolean;
   /** Only administrators see the section. */
   admin?: boolean;
   /** Fills the container when the section opens. The returned function runs when it closes. */
@@ -106,6 +108,7 @@ function validSection(value: unknown): value is SettingsExtensionSection {
     isText(value.label, 80) && isText(value.description, 300) && isText(value.group, 60) &&
     (value.shortLabel === undefined || isText(value.shortLabel, 40)) &&
     (value.icon === undefined || (Array.isArray(value.icon) && value.icon.length <= 8 && value.icon.every((path) => typeof path === "string" && path.length <= 400))) &&
+    (value.iconFill === undefined || typeof value.iconFill === "boolean") &&
     (value.admin === undefined || typeof value.admin === "boolean") &&
     typeof value.mount === "function"
   );

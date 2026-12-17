@@ -11,13 +11,14 @@ test("a host adds settings sections and hides built-in ones, and everything it h
     hidden: ["users", "database", "no-such-section", 42],
     sections: [
       section("tenants"),
-      section("overview", { group: "Betrieb", shortLabel: "Start", icon: ["M4 6h16"] }),
+      section("overview", { group: "Betrieb", shortLabel: "Start", icon: ["M4 6h16"], iconFill: true }),
       section("account"),                       // clashes with a built-in section
       section("tenants", { label: "Again" }),   // repeats an id: the first one counts
       section("Bad ID"),                        // not a valid id
       section("no-mount", { mount: undefined }),
       section("long-label", { label: "x".repeat(81) }),
       section("bad-icon", { icon: [1] }),
+      section("bad-icon-fill", { iconFill: "yes" }),
       section("bad-admin", { admin: "yes" }),
       null, "text", 7,
     ],

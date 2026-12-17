@@ -101,7 +101,7 @@ function ReauthModal({
             className="text-[var(--c-text-muted)] hover:text-[var(--c-text)] p-1 rounded-lg"
             aria-label={t("security.cancel")}
           >
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
               <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
@@ -121,13 +121,13 @@ function ReauthModal({
           <div className="mb-5">
             <button
               type="button"
-              className="btn-primary w-full flex items-center justify-center gap-2 py-2.5 font-medium"
+              className="btn-primary w-full"
               onClick={handlePasskey}
               disabled={busy}
             >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="7.5" cy="15.5" r="5.5" />
-                <path d="m21 2-9.6 9.6M15.5 7.5l3 3M18.5 4.5l3 3" />
+              <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+                <path d="M16.5 7.5h.01" />
               </svg>
               {t("security.usePasskey")}
             </button>
@@ -149,7 +149,7 @@ function ReauthModal({
               {t("security.password")}
               <input
                 ref={passwordRef}
-                className="input text-sm text-[var(--c-text)]"
+                className="input"
                 type="password"
                 autoComplete="current-password"
                 disabled={busy}
@@ -166,7 +166,7 @@ function ReauthModal({
             <label className="flex flex-col gap-1 text-xs font-medium text-[var(--c-text-muted)]">
               {t("security.code")}
               <input
-                className="input text-sm text-[var(--c-text)]"
+                className="input"
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 disabled={busy}
@@ -181,7 +181,7 @@ function ReauthModal({
           {status.emailReauthEnabled && !emailSent && (
             <button
               type="button"
-              className="btn-secondary self-start text-xs"
+              className="btn-secondary self-start"
               disabled={busy}
               onClick={handleSendEmail}
             >
@@ -194,7 +194,7 @@ function ReauthModal({
               {t("security.emailCode")}
               <input
                 ref={passwordRef}
-                className="input text-sm text-[var(--c-text)]"
+                className="input"
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 disabled={busy}
@@ -208,12 +208,12 @@ function ReauthModal({
           )}
 
           <div className="flex justify-end gap-2.5 mt-2">
-            <button type="button" className="btn-secondary text-sm" onClick={onCancel} disabled={busy}>
+            <button type="button" className="btn-secondary" onClick={onCancel} disabled={busy}>
               {t("security.cancel")}
             </button>
             <button
               type="submit"
-              className="btn-primary text-sm"
+              className="btn-primary"
               disabled={busy || (!password.trim() && !emailCode.trim())}
             >
               {t("security.confirmAction")}
@@ -306,12 +306,9 @@ export function SecuritySettings() {
             role="status"
             className="flex items-center gap-2.5 rounded-xl border border-[var(--c-success-border)] bg-[var(--c-success-bg)] px-3.5 py-2.5 text-sm font-medium text-[var(--c-green3)]"
           >
-            <svg className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path
-                fillRule="evenodd"
-                d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z"
-                clipRule="evenodd"
-              />
+            <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="m9 12 2 2 4-4" />
             </svg>
             <span>{success}</span>
           </p>
@@ -323,12 +320,10 @@ export function SecuritySettings() {
             role="alert"
             className="flex items-center gap-2.5 rounded-xl border border-[var(--c-danger-border)] bg-[var(--c-danger-bg)] px-3.5 py-2.5 text-sm font-medium text-[var(--c-danger)]"
           >
-            <svg className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path
-                fillRule="evenodd"
-                d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 10 5Zm0 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
-                clipRule="evenodd"
-              />
+            <svg className="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" x2="12" y1="8" y2="12" />
+              <line x1="12" x2="12.01" y1="16" y2="16" />
             </svg>
             <span>{error}</span>
           </p>
@@ -344,7 +339,7 @@ export function SecuritySettings() {
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-sm font-medium">{key.name}</span>
                 <button
                   type="button"
-                  className="btn-secondary shrink-0 text-sm"
+                  className="btn-secondary shrink-0"
                   disabled={busy}
                   aria-label={t("security.removeNamed", { name: key.name })}
                   onClick={() =>
@@ -388,7 +383,7 @@ export function SecuritySettings() {
                 aria-label={t("security.passkeyName")}
               />
             </label>
-            <button type="submit" className="btn-primary whitespace-nowrap" disabled={busy || !name.trim()}>
+            <button type="submit" className="btn-primary shrink-0" disabled={busy || !name.trim()}>
               {t("security.addPasskey")}
             </button>
           </form>

@@ -8,7 +8,7 @@ const placements = {
   /** At the bottom of the account menu. */
   menu: "border-t border-[var(--c-border)] px-3 py-2.5 text-xs",
   /** At the end of a page. */
-  page: "mt-10 border-t border-[var(--c-border)] pt-4 text-xs",
+  page: "mt-4 justify-center text-xs",
 } as const;
 
 /** Links an operator or host adds, such as the legal notice; nothing is shown without them. */

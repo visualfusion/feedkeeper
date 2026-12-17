@@ -14,8 +14,19 @@ import { FooterLinks } from "../components/FooterLinks.tsx";
 import { groupSettingsSections, resolveSettingsExtensions } from "../extensions/host.ts";
 import { useExtensions } from "../extensions/useExtensions.ts";
 
-const icon = (path: ReactNode) => (
-  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>
+const icon = (path: ReactNode, filled = false) => (
+  <svg
+    className="h-[18px] w-[18px] shrink-0"
+    viewBox="0 0 24 24"
+    fill={filled ? "currentColor" : "none"}
+    stroke={filled ? "none" : "currentColor"}
+    strokeWidth={filled ? undefined : "1.75"}
+    strokeLinecap={filled ? undefined : "round"}
+    strokeLinejoin={filled ? undefined : "round"}
+    aria-hidden="true"
+  >
+    {path}
+  </svg>
 );
 
 interface Section {
@@ -57,13 +68,13 @@ export function SettingsPage() {
   const extensions = useExtensions();
 
   const builtIn: Section[] = [
-    { id: "account", label: t("settings.sectionAccount"), description: t("settings.sectionAccountHint"), icon: icon(<><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>), render: () => <AccountSettings /> },
-    { id: "general", label: t("settings.sectionGeneral"), description: t("settings.sectionGeneralHint"), icon: icon(<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>), render: () => <GeneralSettings /> },
-    { id: "filters", label: t("settings.sectionFilters"), description: t("settings.sectionFiltersHint"), icon: icon(<path d="M3 5h18l-7 8v6l-4 2v-8Z" />), render: () => <FilterSettings /> },
-    { id: "devices", label: t("settings.sectionDevices"), description: t("settings.sectionDevicesHint"), icon: icon(<><rect x="7" y="2" width="10" height="20" rx="2.5" /><path d="M11 18h2" /></>), render: () => <DevicesSettings /> },
-    { id: "mcp", label: t("settings.sectionMcp"), description: t("settings.sectionMcpHint"), icon: icon(<><path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0Z" /><path d="M12 17v4" /></>), render: () => <McpSettings /> },
-    { id: "users", label: t("settings.sectionUsers"), description: t("settings.sectionUsersHint"), icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6" /></>), admin: true, render: () => <UsersSettings /> },
-    { id: "database", label: t("settings.sectionDatabase"), description: t("settings.sectionDatabaseHint"), icon: icon(<><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /></>), admin: true, render: () => <DatabaseSettings /> },
+    { id: "account", label: t("settings.sectionAccount"), description: t("settings.sectionAccountHint"), icon: icon(<><circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" /></>), render: () => <AccountSettings /> },
+    { id: "general", label: t("settings.sectionGeneral"), description: t("settings.sectionGeneralHint"), icon: icon(<><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></>), render: () => <GeneralSettings /> },
+    { id: "filters", label: t("settings.sectionFilters"), description: t("settings.sectionFiltersHint"), icon: icon(<><path d="M3 6h18" /><path d="M7 12h10" /><path d="M10 18h4" /></>), render: () => <FilterSettings /> },
+    { id: "devices", label: t("settings.sectionDevices"), description: t("settings.sectionDevicesHint"), icon: icon(<><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8" /><path d="M10 19v-3.96 3.15" /><path d="M7 19h5" /><rect width="6" height="10" x="16" y="12" rx="2" /></>), render: () => <DevicesSettings /> },
+    { id: "mcp", label: t("settings.sectionMcp"), description: t("settings.sectionMcpHint"), icon: icon(<><path d="m19 5 3-3" /><path d="m2 22 3-3" /><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z" /><path d="M7.5 13.5 10 11" /><path d="M10.5 16.5 13 14" /><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z" /></>), render: () => <McpSettings /> },
+    { id: "users", label: t("settings.sectionUsers"), description: t("settings.sectionUsersHint"), icon: icon(<><path d="M18 21a8 8 0 0 0-16 0" /><circle cx="10" cy="8" r="5" /><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" /></>), admin: true, render: () => <UsersSettings /> },
+    { id: "database", label: t("settings.sectionDatabase"), description: t("settings.sectionDatabaseHint"), icon: icon(<><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5V19A9 3 0 0 0 21 19V5" /><path d="M3 12A9 3 0 0 0 21 12" /></>), admin: true, render: () => <DatabaseSettings /> },
   ];
   const isAdmin = user?.role === "admin";
   const { hidden, sections: hostSections } = resolveSettingsExtensions(extensions, builtIn.map((section) => section.id), isAdmin);
@@ -72,7 +83,7 @@ export function SettingsPage() {
     label: section.label,
     description: section.description,
     group: section.group,
-    icon: icon(<>{(section.icon ?? DEFAULT_EXTENSION_ICON).map((path) => <path key={path} d={path} />)}</>),
+    icon: icon(<>{(section.icon ?? DEFAULT_EXTENSION_ICON).map((path) => <path key={path} d={path} />)}</>, Boolean(section.iconFill)),
     render: () => <ExtensionMount name={`settings-${section.id}`} mount={section.mount} />,
   }));
   const available = [...builtIn.filter((section) => !hidden.has(section.id) && (!section.admin || isAdmin)), ...extension];
@@ -103,10 +114,10 @@ export function SettingsPage() {
         type="button"
         onClick={() => select(section.id)}
         aria-current={isActive ? "page" : undefined}
-        className={`inline-flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] ${isActive ? "bg-[var(--c-mobile-nav-active)] text-[var(--c-text)]" : "text-[var(--c-text-muted)] hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)]"}`}
+        className={`inline-flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)] ${isActive ? "bg-[var(--c-mobile-nav-active)] text-[var(--c-text)]" : "text-[var(--c-text-muted)] hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)]"}`}
       >
         {section.icon}
-        {section.label}
+        <span className="truncate">{section.label}</span>
       </button>
     );
   };
@@ -125,7 +136,7 @@ export function SettingsPage() {
           <span className="block text-sm font-semibold text-[var(--c-text)]">{section.label}</span>
           <span className="mt-0.5 block text-xs leading-snug text-[var(--c-text-muted)]">{section.description}</span>
         </span>
-        <svg className="h-4 w-4 shrink-0 text-[var(--c-text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg className="h-4 w-4 shrink-0 text-[var(--c-text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m9 6 6 6-6 6" />
         </svg>
       </button>
@@ -134,7 +145,7 @@ export function SettingsPage() {
 
   const adminSections = available.filter((section) => section.admin && !section.group);
   const extensionGroups = groupSettingsSections(extension);
-  const groupHeading = "mt-5 mb-1 px-3 text-xs font-semibold tracking-[0.08em] uppercase text-[var(--c-text-muted)]";
+  const groupHeading = "mt-4 mb-1 px-2.5 text-xs font-semibold tracking-[0.08em] uppercase text-[var(--c-text-muted)]";
 
   const listGroups: Array<{ key: string; heading?: string; sections: Section[] }> = [
     { key: "main", sections: available.filter((section) => !section.admin && !section.group) },
@@ -163,14 +174,18 @@ export function SettingsPage() {
     return (
       <div className="flex flex-col gap-4">
         <button type="button" onClick={backToList} className="-ml-1 inline-flex w-fit items-center gap-1 rounded-lg px-1 py-1 text-sm font-medium text-[var(--c-text-muted)] cursor-pointer hover:text-[var(--c-text)] focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)]">
-          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m15 6-6 6 6 6" />
           </svg>
           {t("settings.title")}
         </button>
         <div key={requested.id} className="min-w-0 animate-page-fade">
-          <SectionHeader title={requested.label} description={requested.description} />
-          {requested.render()}
+          <section className="card overflow-hidden">
+            <SectionHeader title={requested.label} description={requested.description} icon={requested.icon} />
+            <div className="bg-[var(--c-bg)]/60 p-4 sm:p-5">
+              {requested.render()}
+            </div>
+          </section>
           <FooterLinks placement="page" />
         </div>
       </div>
@@ -178,31 +193,36 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
+    <div className="grid grid-cols-[15rem_minmax(0,1fr)] gap-x-6 gap-y-0">
+      <nav className="card sticky top-20 flex flex-col gap-0.5 self-start p-3" aria-label={t("settings.title")}>
+        <h1 className="mb-2 border-b border-[var(--c-border)] px-2.5 pb-2.5 text-sm font-semibold text-[var(--c-text)]">
+          {t("settings.title")}
+        </h1>
+        {available.filter((section) => !section.admin && !section.group).map(navButton)}
+        {adminSections.length > 0 && (
+          <>
+            <p className={groupHeading}>{t("settings.adminGroup")}</p>
+            {adminSections.map(navButton)}
+          </>
+        )}
+        {extensionGroups.map(({ group, sections: members }) => (
+          <Fragment key={group}>
+            <p className={groupHeading}>{group}</p>
+            {members.map(navButton)}
+          </Fragment>
+        ))}
+      </nav>
 
-      <div className="grid grid-cols-[13rem_minmax(0,1fr)] gap-10">
-        <nav className="sticky top-24 flex flex-col gap-0.5 self-start" aria-label={t("settings.title")}>
-          {available.filter((section) => !section.admin && !section.group).map(navButton)}
-          {adminSections.length > 0 && (
-            <>
-              <p className={groupHeading}>{t("settings.adminGroup")}</p>
-              {adminSections.map(navButton)}
-            </>
-          )}
-          {extensionGroups.map(({ group, sections: members }) => (
-            <Fragment key={group}>
-              <p className={groupHeading}>{group}</p>
-              {members.map(navButton)}
-            </Fragment>
-          ))}
-        </nav>
-
-        <div key={active.id} className="min-w-0 animate-page-fade">
-          <SectionHeader title={active.label} description={active.description} />
-          {active.render()}
-          <FooterLinks placement="page" />
-        </div>
+      <div key={active.id} className="min-w-0 flex flex-col animate-page-fade">
+        <section className="card flex flex-1 flex-col overflow-hidden">
+          <SectionHeader title={active.label} description={active.description} icon={active.icon} />
+          <div className="flex-1 bg-[var(--c-bg)]/60 p-4 sm:p-5">
+            {active.render()}
+          </div>
+        </section>
+      </div>
+      <div className="col-start-2">
+        <FooterLinks placement="page" />
       </div>
     </div>
   );

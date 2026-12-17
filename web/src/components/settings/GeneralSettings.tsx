@@ -130,7 +130,7 @@ function NotificationsRow() {
       inline
     >
       <div className="flex items-center gap-3">
-        {status === "on" && <button type="button" onClick={() => void sendTest()} className="btn-secondary px-3 py-1.5 text-sm">{t("settings.notificationsTest")}</button>}
+        {status === "on" && <button type="button" onClick={() => void sendTest()} className="btn-secondary">{t("settings.notificationsTest")}</button>}
         <Toggle id="notifications-toggle" label={t("settings.notifications")} checked={status === "on"} onChange={(checked) => !busy && status !== "blocked" && void onChange(checked)} />
       </div>
     </SettingRow>
@@ -177,7 +177,7 @@ export function GeneralSettings() {
   const [confirmMarkAllRead, setConfirmMarkAllReadState] = useState(getConfirmMarkAllRead);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <SettingsCard title={t("settings.appearanceTitle")}>
         <SettingRow label={t("settings.theme")} hint={t("settings.themeHint")}>
           <ThemeSwitch />

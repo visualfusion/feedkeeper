@@ -226,11 +226,20 @@ input[type="checkbox"]:disabled {
   }
 
   .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
     background-color: var(--c-blue1);
     color: #fdfdfd;
+    border: 1px solid transparent;
     border-radius: 0.5rem;
-    padding: 0.5rem 1rem;
+    padding: 0.4375rem 0.875rem;
+    min-height: 36px;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     transition: opacity 0.15s ease;
   }
@@ -245,18 +254,27 @@ input[type="checkbox"]:disabled {
   }
 
   .btn-secondary {
-    background-color: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    background-color: var(--c-bg);
     color: var(--c-text);
     border: 1px solid var(--c-border);
     border-radius: 0.5rem;
-    padding: 0.5rem 1rem;
+    padding: 0.4375rem 0.875rem;
+    min-height: 36px;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
-    transition: background-color 0.15s ease, opacity 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
   }
 
   .btn-secondary:hover {
-    background-color: var(--c-border);
+    background-color: var(--c-surface-hover);
+    border-color: var(--c-blue3);
   }
 
   .btn-secondary:disabled {
@@ -265,17 +283,16 @@ input[type="checkbox"]:disabled {
   }
 
   .input {
-    background-color: var(--c-surface);
+    background-color: var(--c-bg);
     border: 1px solid var(--c-border);
     border-radius: 0.5rem;
-    padding: 0.375rem 0.75rem;
+    padding: 0.4375rem 0.75rem;
     font-size: 1rem;
-    line-height: 1.5rem;
-    min-height: 38px;
+    line-height: 1.25rem;
+    min-height: 36px;
     color: var(--c-text);
     width: 100%;
-    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-    transition: border-color 0.15s ease;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
   }
 
   @media (min-width: 640px) {
@@ -292,6 +309,7 @@ input[type="checkbox"]:disabled {
   .input:focus {
     outline: none;
     border-color: var(--c-blue3);
+    background-color: var(--c-surface);
   }
 
   .input::placeholder {
@@ -311,6 +329,63 @@ input[type="checkbox"]:disabled {
 
   .text-danger {
     color: var(--c-danger);
+  }
+
+  .fk-toggle {
+    position: relative;
+    display: inline-block;
+    width: 52px;
+    height: 28px;
+    border-radius: 9999px;
+    background-color: light-dark(rgba(15, 23, 42, 0.14), rgba(255, 255, 255, 0.16));
+    box-shadow: inset 0 1px 2px light-dark(rgba(15, 23, 42, 0.1), rgba(0, 0, 0, 0.35));
+    transition: background-color 0.24s ease, box-shadow 0.24s ease;
+  }
+
+  .fk-toggle::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 30px;
+    height: 22px;
+    border-radius: 9999px;
+    background-color: #ffffff;
+    box-shadow:
+      0 2px 5px rgba(0, 0, 0, 0.18),
+      0 0.5px 1px rgba(0, 0, 0, 0.1),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transition:
+      transform 0.28s cubic-bezier(0.32, 1.15, 0.56, 1),
+      background-color 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+
+  input:checked + .fk-toggle {
+    background-color: var(--c-blue1);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+  }
+
+  input:checked + .fk-toggle::after {
+    transform: translateX(16px);
+  }
+
+  input:focus-visible + .fk-toggle {
+    outline: 2px solid var(--c-blue3);
+    outline-offset: 2px;
+  }
+
+  label:active .fk-toggle::after {
+    transform: scale(1.06, 1.04);
+    background-color: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(4px);
+    box-shadow:
+      0 3px 10px rgba(0, 0, 0, 0.22),
+      inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  }
+
+  label:active input:checked + .fk-toggle::after {
+    transform: translateX(16px) scale(1.06, 1.04);
   }
 }
 
@@ -667,7 +742,9 @@ p:lang(ja) {
   .items-toolbar-scope,
   .items-toolbar-search,
   .items-toolbar-filters,
-  .mobile-glass-lens {
+  .mobile-glass-lens,
+  .fk-toggle,
+  .fk-toggle::after {
     transition: none;
   }
 }

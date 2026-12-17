@@ -39,7 +39,7 @@ export function UsersSettings() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <SettingsCard title={t("settings.usersTitle")}>
         {users.map((u) => (
           <div key={u.id} className="flex items-center gap-3 px-5 py-3.5 sm:px-6">
@@ -165,7 +165,7 @@ export function DatabaseSettings() {
     : [];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {tiles.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {tiles.map((tile) => (
