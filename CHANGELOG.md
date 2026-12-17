@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.57.3] - 2026-12-17
+
+### Added
+- Added a toggle under Settings > Appearance to hide the FeedKeeper logo in the top bar so header navigation aligns flush on the left.
+
+### Changed
+- Kept the library sidebar and its `B` keyboard shortcut available on `/settings`, loading feeds and sections on direct visits.
+- Split the Reading settings card into separate Reading, Offline & Notifications, and Apps cards.
+- Replaced the App Store text buttons in Reading & Appearance and Devices with the localized Apple App Store badge.
+- Aligned settings card header descriptions to the same size as the section header subtitle and inset inner card dividers from the left and right edges.
+
 ## [0.57.2] - 2026-12-17
 
 ### Fixed
