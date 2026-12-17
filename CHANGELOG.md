@@ -2,6 +2,19 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.57.0] - 2026-12-17
+
+### Added
+- Added a collapsible library sidebar across `/items`, `/feeds`, and registered extension pages, collapsed by default on desktop and reachable with the `B` keyboard shortcut.
+- Added Today (filtered via `publishedSince` on `GET /api/items`), Unread, and Saved views plus registered extension pages directly in the library sidebar.
+- Added Lucide-based section icons and the custom `feedkeeper.logo` mark, mapped to the existing SF Symbol names stored in `folders.icon_symbol`.
+- Added a searchable, categorized section icon picker when creating or editing sections, supported by optional `icon_symbol` fields on `POST /api/folders` and `PATCH /api/folders/:folderId`.
+
+### Changed
+- Replaced the feed and section scope dropdown in the article toolbar with the sidebar toggle and moved desktop feed management into the sidebar footer and profile menu.
+- Hid the top desktop navigation tabs when no extension pages are registered so standalone Core instances show only the brand link and profile menu in the header.
+- Aligned German section labels across the web app to `Ressort` and `Ressorts`.
+
 ## [0.56.0] - 2026-12-17
 
 ### Added
