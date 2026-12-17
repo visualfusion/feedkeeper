@@ -804,8 +804,8 @@ p:lang(ja) {
 @media (min-width: 1024px) {
   body:has([data-library-sidebar]) [data-app-header] > div,
   body:has([data-library-sidebar]) main[data-app-main] {
-    margin-left: max(0px, calc((100vw - 64rem) / 2));
-    margin-right: max(0px, calc((100vw - 64rem) / 2));
+    margin-left: max(0px, calc((100% - 64rem) / 2));
+    margin-right: max(0px, calc((100% - 64rem) / 2));
     width: auto;
     max-width: 64rem;
     transition:
@@ -815,8 +815,8 @@ p:lang(ja) {
 
   body:has([data-library-sidebar="open"]) [data-app-header] > div,
   body:has([data-library-sidebar="open"]) main[data-app-main] {
-    margin-left: max(264px, calc((100vw - 264px - 64rem) / 2 + 264px));
-    margin-right: max(0px, calc((100vw - 264px - 64rem) / 2));
+    margin-left: max(264px, calc((100% - 264px - 64rem) / 2 + 264px));
+    margin-right: max(0px, calc((100% - 264px - 64rem) / 2));
   }
 }
 
