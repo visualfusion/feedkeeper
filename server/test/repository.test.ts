@@ -152,5 +152,33 @@ test("item state changes require a feed subscription", async () => {
     assert.equal(plan.some((step) => step.detail === "SCAN i"), false, `unexpected full table scan: ${JSON.stringify(plan)}`);
   }
 
+  // Re-polling upgrades a smaller signed CDN variant and updateItemFullContent upgrades or fills image_url from og:image.
+  const gu140 = "https://i.guim.co.uk/img/media/xyz/0_0_2000_1600/master/2000.jpg?width=140&quality=85&auto=format&fit=max&s=111";
+  const gu700 = "https://i.guim.co.uk/img/media/xyz/0_0_2000_1600/master/2000.jpg?width=700&quality=85&auto=format&fit=max&s=222";
+  const gu1200 = "https://i.guim.co.uk/img/media/xyz/0_0_2000_1600/master/2000.jpg?width=1200&quality=85&auto=format&fit=max&s=333";
+  const otherImg = "https://example.test/other.jpg?width=1600";
+
+  assert.equal(upsertItems(feedId, [{ guid: "gu-upgrade", link: "https://example.test/gu", title: "Guardian", imageUrl: gu140 }]), 1);
+  const guRowBefore = db.prepare("SELECT id, content_revision FROM items WHERE feed_id = ? AND guid = 'gu-upgrade'").get(feedId) as { id: number; content_revision: number };
+  upsertItems(feedId, [{ guid: "gu-upgrade", link: "https://example.test/gu", title: "Guardian", imageUrl: gu700 }]);
+  const guRowAfter = db.prepare("SELECT image_url, content_revision FROM items WHERE id = ?").get(guRowBefore.id) as { image_url: string; content_revision: number };
+  assert.equal(guRowAfter.image_url, gu700);
+  assert.ok(guRowAfter.content_revision > guRowBefore.content_revision);
+
+  // Smaller or unrelated image does not overwrite the 700px URL.
+  upsertItems(feedId, [{ guid: "gu-upgrade", link: "https://example.test/gu", title: "Guardian", imageUrl: gu140 }]);
+  assert.equal((db.prepare("SELECT image_url FROM items WHERE id = ?").get(guRowBefore.id) as { image_url: string }).image_url, gu700);
+  upsertItems(feedId, [{ guid: "gu-upgrade", link: "https://example.test/gu", title: "Guardian", imageUrl: otherImg }]);
+  assert.equal((db.prepare("SELECT image_url FROM items WHERE id = ?").get(guRowBefore.id) as { image_url: string }).image_url, gu700);
+
+  const { updateItemFullContent } = await import("../src/feeds/repository.js");
+  updateItemFullContent(guRowBefore.id, "<p>Full article body without inline image</p>", undefined, gu1200);
+  assert.equal((db.prepare("SELECT image_url FROM items WHERE id = ?").get(guRowBefore.id) as { image_url: string }).image_url, gu1200);
+
+  assert.equal(upsertItems(feedId, [{ guid: "no-img", link: "https://example.test/no-img", title: "No Img" }]), 1);
+  const noImgId = (db.prepare("SELECT id FROM items WHERE feed_id = ? AND guid = 'no-img'").get(feedId) as { id: number }).id;
+  updateItemFullContent(noImgId, "<p>Full article body</p>", undefined, "https://example.test/og-hero.jpg");
+  assert.equal((db.prepare("SELECT image_url FROM items WHERE id = ?").get(noImgId) as { image_url: string }).image_url, "https://example.test/og-hero.jpg");
+
   db.close();
 });

@@ -4,6 +4,7 @@ import { decodeEntities } from "./text.js";
 const MAX_HERO_WIDTH = 2000;
 /** A larger variant must be clearly larger than the feed's picture, so a small difference does not change anything. */
 const MIN_GAIN = 1.5;
+const IGNORED_VARIANT_PARAMS = ["w", "width", "h", "height", "q", "quality", "fit", "dpr", "s", "sig", "signature", "auto", "format", "fm"];
 
 interface Variant { key: string; width: number }
 
@@ -29,7 +30,7 @@ export function imageVariant(raw: string): Variant | null {
   const widthParam = ["w", "width"].find((name) => /^\d{2,4}$/.test(url.searchParams.get(name) ?? ""));
   if (widthParam) {
     const rest = new URLSearchParams(url.searchParams);
-    for (const name of ["w", "width", "h", "height", "q", "quality", "fit", "dpr"]) rest.delete(name);
+    for (const name of IGNORED_VARIANT_PARAMS) rest.delete(name);
     const normalizedPath = path
       .replace(/(?:\/[^/]+)?\/\d{1,4}x\d{1,4}(?:-[a-z0-9]+)?(?=\/[^/]+$)/i, "/_")
       .replace(/\.(?:webp|jpeg)$/i, ".jpg");
@@ -88,7 +89,7 @@ export function comparableImageKey(raw: string | null | undefined, baseUrl?: str
     .replace(/\/\d{1,4}(?=\/[^/]{12,}$)/, "/_")
     .replace(/(?:\/[^/]+)?\/\d{1,4}x\d{1,4}(?:-[a-z0-9]+)?(?=\/[^/]+$)/i, "/_")
     .replace(/\.(?:webp|jpeg)$/i, ".jpg");
-  for (const name of ["w", "width", "h", "height", "q", "quality", "fit", "dpr"]) url.searchParams.delete(name);
+  for (const name of IGNORED_VARIANT_PARAMS) url.searchParams.delete(name);
   return url.toString();
 }
 
@@ -113,15 +114,48 @@ function imageAddresses(html: string, baseUrl: string | null): string[] {
 }
 
 /**
+ * Keeps the previous image unless the new candidate is a clearly larger variant of the same picture.
+ */
+export function preferLargerImage(previousUrl: string | null | undefined, candidateUrl: string | null | undefined): string | null {
+  if (!previousUrl) return candidateUrl ?? null;
+  if (!candidateUrl) return previousUrl;
+  const prev = imageVariant(previousUrl);
+  const cand = imageVariant(candidateUrl);
+  if (prev && cand && prev.key === cand.key && cand.width >= prev.width * MIN_GAIN && cand.width <= MAX_HERO_WIDTH) {
+    return candidateUrl;
+  }
+  return previousUrl;
+}
+
+/**
  * A feed often offers a thumbnail (`…__wide__148`) of the picture that its article shows in full size. When the
  * article carries the same picture in a clearly larger size, that size is the better hero; otherwise there is none.
  */
-export function largerHeroImage(imageUrl: string | null | undefined, html: string | null | undefined, baseUrl: string | null): string | null {
-  if (!imageUrl || !html || !html.includes("<")) return null;
+export function largerHeroImage(
+  imageUrl: string | null | undefined,
+  html: string | null | undefined,
+  baseUrl: string | null,
+  extraCandidates?: readonly (string | null | undefined)[],
+): string | null {
+  if (!imageUrl) return null;
   const current = imageVariant(imageUrl);
   if (!current) return null;
+  const candidates = html && html.includes("<") ? imageAddresses(html, baseUrl) : [];
+  if (extraCandidates?.length) {
+    const seen = new Set(candidates);
+    for (const raw of extraCandidates) {
+      if (!raw) continue;
+      try {
+        const resolved = new URL(decodeEntities(raw.trim()), baseUrl ?? undefined);
+        if ((resolved.protocol === "https:" || resolved.protocol === "http:") && !seen.has(resolved.toString())) {
+          seen.add(resolved.toString());
+          candidates.push(resolved.toString());
+        }
+      } catch { /* ignore invalid candidate URL */ }
+    }
+  }
   let best: { url: string; width: number } | null = null;
-  for (const address of imageAddresses(html, baseUrl)) {
+  for (const address of candidates) {
     const variant = imageVariant(address);
     if (!variant || variant.key !== current.key) continue;
     if (variant.width < current.width * MIN_GAIN || variant.width > MAX_HERO_WIDTH) continue;

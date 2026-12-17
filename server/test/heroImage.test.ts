@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comparableImageKey, imageVariant, largerHeroImage } from "../src/feeds/heroImage.js";
+import { comparableImageKey, imageVariant, largerHeroImage, preferLargerImage } from "../src/feeds/heroImage.js";
 
 const base = "https://images.example.test/2026/10/purchased-11_1791277144_g5wyjVXE__wide__";
 const article = `<figure><picture>
@@ -49,5 +49,20 @@ test("comparableImageKey and aspect-ratio crop path variants match across preset
   const focalLarge = "https://cdn.example.test/images/6f0f1c3a-3a07-4782-a5a6-cf3270ad98de_w960_r1.5_fpx41.99_fpy45.jpg";
   assert.equal(comparableImageKey(focalSmall), comparableImageKey(focalLarge));
   assert.equal(largerHeroImage(focalSmall, `<img src="${focalLarge}">`, null), focalLarge);
+});
+
+test("signed CDN variants match across signatures and social overlays do not overwrite clean photos", () => {
+  const gu140 = "https://i.guim.co.uk/img/media/abc/491_0_3338_2671/master/3338.jpg?width=140&quality=85&auto=format&fit=max&s=aaa";
+  const gu700 = "https://i.guim.co.uk/img/media/abc/491_0_3338_2671/master/3338.jpg?width=700&quality=85&auto=format&fit=max&s=bbb";
+  const gu1200 = "https://i.guim.co.uk/img/media/abc/491_0_3338_2671/master/3338.jpg?width=1200&quality=85&auto=format&fit=max&s=ccc";
+  const guOverlay = "https://i.guim.co.uk/img/media/abc/491_0_3338_2671/master/3338.jpg?width=1200&height=630&quality=85&auto=format&fit=crop&precrop=40:21&overlay-base64=abc&s=ddd";
+
+  assert.equal(imageVariant(gu140)?.key, imageVariant(gu700)?.key);
+  assert.equal(comparableImageKey(gu140), comparableImageKey(gu700));
+  assert.equal(preferLargerImage(gu140, gu700), gu700);
+  assert.equal(preferLargerImage(gu700, gu140), gu700);
+  assert.equal(preferLargerImage(gu700, guOverlay), gu700);
+  assert.equal(largerHeroImage(gu140, "<p>Text without img</p>", null, [gu1200]), gu1200);
+  assert.equal(largerHeroImage(gu700, "<p>Text without img</p>", null, [guOverlay]), null);
 });
 

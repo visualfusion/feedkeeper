@@ -5,7 +5,7 @@ import { articleText } from "./articleContent.js";
 import { LEAD_VERSION } from "./contentNoise.js";
 import { prepareLeadsInWorker, type PreparedLead } from "./extractorPool.js";
 import { isAvatarImageUrl } from "./feedParser.js";
-import { largerHeroImage } from "./heroImage.js";
+import { largerHeroImage, preferLargerImage } from "./heroImage.js";
 import { refreshGalleryClassification, refreshLead } from "./lead.js";
 import { decodeEntities, plainTitle } from "./text.js";
 import { unwrapRedirectLink } from "./redirectLinks.js";
@@ -458,7 +458,8 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
         const previousImageIsLegacyYouTubeSwf = Boolean(previous.image_url && /^https?:\/\/(?:www\.)?youtube\.com\/v\//i.test(previous.image_url));
         const previousIsLegacyBskyCdn = Boolean(previous.image_url && /^https:\/\/cdn\.bsky\.app\/img\//i.test(previous.image_url));
         const reusablePreviousImage = previous.image_url && !isAvatarImageUrl(previous.image_url) && !previousImageIsLegacyYouTubeSwf && !previousIsLegacyBskyCdn ? previous.image_url : null;
-        const nextImage = largerHeroImage(row.imageUrl, retained, row.link ?? previous.link ?? null) ?? reusablePreviousImage ?? row.imageUrl ?? null;
+        const preferredImage = preferLargerImage(reusablePreviousImage, row.imageUrl);
+        const nextImage = largerHeroImage(preferredImage, retained, row.link ?? previous.link ?? null) ?? preferredImage;
 
         const changed = (row.title !== undefined && row.title !== previous.title) ||
           (row.link !== undefined && row.link !== previous.link) ||
@@ -1024,7 +1025,7 @@ export function findItemById(id: number): Item | undefined {
   return db.prepare<[number], Item>("SELECT * FROM items WHERE id = ?").get(id);
 }
 
-export function updateItemFullContent(id: number, fullContentHtml: string, precomputedLead?: PreparedLead): void {
+export function updateItemFullContent(id: number, fullContentHtml: string, precomputedLead?: PreparedLead, extractedImageUrl?: string | null): void {
   if (precomputedLead) {
     db.prepare("UPDATE items SET full_content_html = ?, content_lead = ?, lead_version = ?, is_empty_gallery = ? WHERE id = ?")
       .run(fullContentHtml, precomputedLead.contentLead, precomputedLead.leadVersion, Number(precomputedLead.isEmptyGallery), id);
@@ -1032,13 +1033,25 @@ export function updateItemFullContent(id: number, fullContentHtml: string, preco
     db.prepare("UPDATE items SET full_content_html = ? WHERE id = ?").run(fullContentHtml, id);
     refreshLead(id);
   }
-  upgradeHeroImage(id, fullContentHtml);
+  upgradeHeroImage(id, fullContentHtml, extractedImageUrl);
 }
 
 /** The feed's picture is often a thumbnail of the one the article shows: use the larger size once the text is known. */
-function upgradeHeroImage(id: number, html: string): void {
+function upgradeHeroImage(id: number, html: string, extractedImageUrl?: string | null): void {
   const item = db.prepare<[number], { image_url: string | null; link: string | null }>("SELECT image_url, link FROM items WHERE id = ?").get(id);
-  const larger = item ? largerHeroImage(item.image_url, html, item.link) : null;
+  if (!item) return;
+  if (!item.image_url) {
+    if (extractedImageUrl && !isAvatarImageUrl(extractedImageUrl)) {
+      try {
+        const parsed = new URL(extractedImageUrl.trim());
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          db.prepare("UPDATE items SET image_url = ? WHERE id = ?").run(parsed.toString(), id);
+        }
+      } catch { /* ignore invalid extracted image URL */ }
+    }
+    return;
+  }
+  const larger = largerHeroImage(item.image_url, html, item.link, extractedImageUrl ? [extractedImageUrl] : undefined);
   if (larger) db.prepare("UPDATE items SET image_url = ? WHERE id = ?").run(larger, id);
 }
 

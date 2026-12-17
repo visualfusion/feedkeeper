@@ -86,7 +86,7 @@ export async function executeFullText(userId: number, itemId: number, force: boo
     if (!current || current.link !== item.link) return { ok: false, error: "item_not_found" };
     if (improvesContent(current, result.article.contentHtml, result.article.plainTextLength)) {
       db.transaction(() => {
-        updateItemFullContent(itemId, result.article.contentHtml, result.article.preparedLead);
+        updateItemFullContent(itemId, result.article.contentHtml, result.article.preparedLead, result.article.imageUrl);
         recordAttempt(itemId, "ready");
       })();
     } else recordAttempt(itemId, current.full_content_html ? "ready" : "feed_only");
