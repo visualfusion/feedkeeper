@@ -4,9 +4,7 @@ import QRCode from "qrcode";
 import { api, type Device, type PairingCode } from "../../api/client.ts";
 import { formatRelativeTime } from "../../utils/relativeTime.ts";
 import { toast } from "../../utils/toast.ts";
-import { SettingBlock, SettingsCard } from "./ui.tsx";
-
-const APP_STORE_URL = "https://apps.apple.com/app/feedkeeper/id6819176523";
+import { AppStoreBadge, SettingBlock, SettingsCard } from "./ui.tsx";
 
 const PLATFORM_LABELS: Record<string, string> = {
   macos: "macOS",
@@ -145,17 +143,7 @@ export function DevicesSettings() {
         description={t("settings.devicesHint")}
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <a
-              href={APP_STORE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-secondary"
-            >
-              {t("settings.deviceGetApp")}
-              <svg className="h-3.5 w-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M7 17 17 7M7 7h10v10" />
-              </svg>
-            </a>
+            <AppStoreBadge alt={t("settings.deviceGetApp")} heightClass="h-9" />
             <button type="button" disabled={busy} onClick={() => void onAdd()} className="btn-primary">{t("settings.deviceAdd")}</button>
           </div>
         }
@@ -172,7 +160,7 @@ export function DevicesSettings() {
               ? t("settings.tokenLastUsed", { time: formatRelativeTime(new Date(device.lastUsedAt), i18n.resolvedLanguage) })
               : t("settings.tokenNeverUsed");
             return (
-              <div key={device.id} className="flex items-center gap-3.5 px-5 py-3.5 sm:px-6">
+              <div key={device.id} className="flex items-center gap-3.5 py-3.5">
                 <DeviceIcon platform={device.platform} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

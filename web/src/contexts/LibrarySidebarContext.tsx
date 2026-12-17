@@ -86,12 +86,10 @@ export function LibrarySidebarProvider({ children }: { children: ReactNode }) {
 
   const isItemsPage = location.pathname === "/items";
   const isFeedsPage = location.pathname === "/feeds";
-  const isExtensionPage = location.pathname.startsWith("/extensions/");
-  const isSidebarRoute = isItemsPage || isFeedsPage || isExtensionPage;
 
-  // When landing directly on an extension page, populate folders/feeds for the sidebar if not yet loaded.
+  // When landing directly on a page without its own library fetch (e.g. /settings or /extensions/*), populate folders/feeds if not yet loaded.
   useEffect(() => {
-    if (!isExtensionPage || feeds.length > 0 || folders.length > 0) return;
+    if (isItemsPage || isFeedsPage || feeds.length > 0 || folders.length > 0) return;
     let cancelled = false;
     Promise.all([api.listFeeds(), api.listFolders().catch(() => ({ folders: [] }))])
       .then(([loadedFeeds, loadedFolders]) => {
@@ -103,7 +101,7 @@ export function LibrarySidebarProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isExtensionPage, feeds.length, folders.length]);
+  }, [isItemsPage, isFeedsPage, feeds.length, folders.length]);
 
   useEffect(() => {
     const header = document.querySelector<HTMLElement>("[data-app-header]");
@@ -161,7 +159,6 @@ export function LibrarySidebarProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!isSidebarRoute) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (document.querySelector('dialog[open], [role="dialog"], [data-shortcuts-modal][open]')) return;
       if (isEditableTarget(event.target) || isEditableTarget(document.activeElement) || hasCommandModifier(event)) {
@@ -174,7 +171,7 @@ export function LibrarySidebarProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isSidebarRoute, toggle]);
+  }, [toggle]);
 
   const navigateToItems = useCallback(
     (opts: { scope?: string; saved?: boolean; today?: boolean; unread?: boolean; all?: boolean }) => {
@@ -252,27 +249,25 @@ export function LibrarySidebarProvider({ children }: { children: ReactNode }) {
   return (
     <LibrarySidebarContext.Provider value={value}>
       {children}
-      {isSidebarRoute && (
-        <LibrarySidebar
-          open={open}
-          onClose={() => setOpen(false)}
-          feeds={feeds}
-          folders={folders}
-          pages={pages}
-          filterScope={isItemsPage ? itemsState.filterScope : ""}
-          bookmarkedOnly={isItemsPage ? itemsState.bookmarkedOnly : false}
-          unreadOnly={isItemsPage ? itemsState.unreadOnly : false}
-          todayOnly={isItemsPage ? itemsState.todayOnly : false}
-          isSpecialPage={!isItemsPage}
-          onSelectAll={handleSelectAll}
-          onSelectToday={handleSelectToday}
-          onSelectUnread={handleSelectUnread}
-          onSelectSaved={handleSelectSaved}
-          onSelectScope={handleSelectScope}
-          onToggle={toggle}
-          headerHeight={headerHeight}
-        />
-      )}
+      <LibrarySidebar
+        open={open}
+        onClose={() => setOpen(false)}
+        feeds={feeds}
+        folders={folders}
+        pages={pages}
+        filterScope={isItemsPage ? itemsState.filterScope : ""}
+        bookmarkedOnly={isItemsPage ? itemsState.bookmarkedOnly : false}
+        unreadOnly={isItemsPage ? itemsState.unreadOnly : false}
+        todayOnly={isItemsPage ? itemsState.todayOnly : false}
+        isSpecialPage={!isItemsPage}
+        onSelectAll={handleSelectAll}
+        onSelectToday={handleSelectToday}
+        onSelectUnread={handleSelectUnread}
+        onSelectSaved={handleSelectSaved}
+        onSelectScope={handleSelectScope}
+        onToggle={toggle}
+        headerHeight={headerHeight}
+      />
     </LibrarySidebarContext.Provider>
   );
 }

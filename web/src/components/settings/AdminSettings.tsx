@@ -42,7 +42,7 @@ export function UsersSettings() {
     <div className="flex flex-col gap-4">
       <SettingsCard title={t("settings.usersTitle")}>
         {users.map((u) => (
-          <div key={u.id} className="flex items-center gap-3 px-5 py-3.5 sm:px-6">
+          <div key={u.id} className="flex items-center gap-3 py-3.5">
             <UserAvatar user={u} className="h-9 w-9 text-xs" />
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{u.display_name}</p>

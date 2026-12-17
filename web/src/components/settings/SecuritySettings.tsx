@@ -301,7 +301,7 @@ export function SecuritySettings() {
   return (
     <SettingsCard title={t("security.title")} description={t("security.intro")}>
       {success && (
-        <div className="px-5 pt-3 pb-1 sm:px-6">
+        <div className="pt-3 pb-1">
           <p
             role="status"
             className="flex items-center gap-2.5 rounded-xl border border-[var(--c-success-border)] bg-[var(--c-success-bg)] px-3.5 py-2.5 text-sm font-medium text-[var(--c-green3)]"
@@ -315,7 +315,7 @@ export function SecuritySettings() {
         </div>
       )}
       {error && (
-        <div className="px-5 pt-3 pb-1 sm:px-6">
+        <div className="pt-3 pb-1">
           <p
             role="alert"
             className="flex items-center gap-2.5 rounded-xl border border-[var(--c-danger-border)] bg-[var(--c-danger-bg)] px-3.5 py-2.5 text-sm font-medium text-[var(--c-danger)]"

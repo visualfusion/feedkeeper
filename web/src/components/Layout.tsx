@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BrandLockup } from "./BrandLockup.tsx";
@@ -12,6 +12,7 @@ import { resetItemsScrollY } from "../utils/scrollState.ts";
 import { onItemsChanged, refreshBadge } from "../utils/badge.ts";
 import { syncNow } from "../utils/offlineSync.ts";
 import { hasCommandModifier, isEditableTarget } from "../utils/keyboard.ts";
+import { getHideHeaderLogo, subscribeHideHeaderLogo } from "../utils/readingSettings.ts";
 
 import { resolvePageExtensions } from "../extensions/host.ts";
 import { useExtensions } from "../extensions/useExtensions.ts";
@@ -23,6 +24,7 @@ export function Layout() {
   const pages = resolvePageExtensions(useExtensions(), i18n.resolvedLanguage || "en");
   const location = useLocation();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const hideHeaderLogo = useSyncExternalStore(subscribeHideHeaderLogo, getHideHeaderLogo);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -106,13 +108,15 @@ export function Layout() {
       >
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
           <div className="flex h-full items-center gap-8 min-w-0">
-            <NavLink
-              to="/items"
-              onClick={handleItemsClick}
-              className="flex items-center gap-2.5 shrink-0 hover:opacity-85 transition-opacity"
-            >
-              <BrandLockup size={28} />
-            </NavLink>
+            {!hideHeaderLogo && (
+              <NavLink
+                to="/items"
+                onClick={handleItemsClick}
+                className="flex items-center gap-2.5 shrink-0 hover:opacity-85 transition-opacity"
+              >
+                <BrandLockup size={28} />
+              </NavLink>
+            )}
 
             <DesktopNav onItemsClick={handleItemsClick} pages={pages} />
           </div>

@@ -10,11 +10,14 @@ import { api } from "../../api/client.ts";
 import { toast } from "../../utils/toast.ts";
 import {
   getConfirmMarkAllRead,
+  getHideHeaderLogo,
   getMarkReadOnScroll,
   setConfirmMarkAllRead,
+  setHideHeaderLogo,
   setMarkReadOnScroll,
+  subscribeHideHeaderLogo,
 } from "../../utils/readingSettings.ts";
-import { SettingsCard, SettingRow, Toggle } from "./ui.tsx";
+import { AppStoreBadge, SettingsCard, SettingRow, Toggle } from "./ui.tsx";
 
 function ThemeSwitch() {
   const { t } = useTranslation();
@@ -46,8 +49,6 @@ function ThemeSwitch() {
   );
 }
 
-const APP_STORE_URL = "https://apps.apple.com/app/feedkeeper/id6819176523";
-
 function InstallRow() {
   const { t } = useTranslation();
   const mode = useSyncExternalStore(subscribeInstallPrompt, currentInstallMode);
@@ -69,14 +70,7 @@ function NativeAppRow() {
   const { t } = useTranslation();
   return (
     <SettingRow label={t("settings.nativeApp")} hint={t("settings.nativeAppHint")} inline>
-      <a
-        href={APP_STORE_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="btn-secondary whitespace-nowrap"
-      >
-        {t("settings.nativeAppButton")}
-      </a>
+      <AppStoreBadge alt={t("settings.nativeAppButton")} heightClass="h-10" />
     </SettingRow>
   );
 }
@@ -175,6 +169,7 @@ export function GeneralSettings() {
   const [autoReaderMode, setAutoReaderMode] = useState(() => localStorage.getItem("feedkeeper_auto_reader_mode") !== "false");
   const [markReadOnScroll, setMarkReadOnScrollState] = useState(getMarkReadOnScroll);
   const [confirmMarkAllRead, setConfirmMarkAllReadState] = useState(getConfirmMarkAllRead);
+  const hideHeaderLogo = useSyncExternalStore(subscribeHideHeaderLogo, getHideHeaderLogo);
 
   return (
     <div className="flex flex-col gap-4">
@@ -184,6 +179,14 @@ export function GeneralSettings() {
         </SettingRow>
         <SettingRow label={t("settings.language")} hint={t("settings.languageHint")}>
           <LanguageSwitcher />
+        </SettingRow>
+        <SettingRow label={t("settings.hideHeaderLogo")} hint={t("settings.hideHeaderLogoHint")} htmlFor="hide-header-logo-toggle" inline>
+          <Toggle
+            id="hide-header-logo-toggle"
+            label={t("settings.hideHeaderLogo")}
+            checked={hideHeaderLogo}
+            onChange={(checked) => setHideHeaderLogo(checked)}
+          />
         </SettingRow>
       </SettingsCard>
 
@@ -221,8 +224,14 @@ export function GeneralSettings() {
             }}
           />
         </SettingRow>
+      </SettingsCard>
+
+      <SettingsCard title={t("settings.offlineNotificationsTitle")}>
         <OfflineRow />
         <NotificationsRow />
+      </SettingsCard>
+
+      <SettingsCard title={t("settings.appsTitle")}>
         <InstallRow />
         <NativeAppRow />
       </SettingsCard>

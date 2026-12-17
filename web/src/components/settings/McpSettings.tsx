@@ -151,7 +151,7 @@ export function McpSettings() {
           <SettingBlock><p className="text-sm text-[var(--c-text-muted)]">{t("settings.noConnectedApps")}</p></SettingBlock>
         ) : (
           grants.map((grant) => (
-            <div key={grant.id} className="flex items-center gap-3 px-5 py-3.5 sm:px-6">
+            <div key={grant.id} className="flex items-center gap-3 py-3.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium">{grant.client_name}</span>
@@ -205,7 +205,7 @@ export function McpSettings() {
           <SettingBlock><p className="text-sm text-[var(--c-text-muted)]">{t("settings.noTokens")}</p></SettingBlock>
         ) : (
           tokens.map((token) => (
-            <div key={token.id} className="flex items-center gap-3 px-5 py-3.5 sm:px-6">
+            <div key={token.id} className="flex items-center gap-3 py-3.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium">{token.name}</span>

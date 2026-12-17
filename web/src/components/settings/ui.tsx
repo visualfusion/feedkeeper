@@ -1,17 +1,44 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+const APP_STORE_URL = "https://apps.apple.com/app/feedkeeper/id6819176523";
+
+/** Localized Apple App Store badge linking to FeedKeeper's App Store listing. */
+export function AppStoreBadge({ alt, heightClass = "h-10" }: { alt: string; heightClass?: string }) {
+  const { i18n } = useTranslation();
+  const badgeLang = i18n.resolvedLanguage === "de" ? "de" : i18n.resolvedLanguage === "ja" ? "ja" : "en";
+  return (
+    <a
+      href={APP_STORE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex shrink-0 items-center rounded-md transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-[var(--c-blue3)]"
+    >
+      <img
+        src={`/apple/download-${badgeLang}-black.svg`}
+        alt={alt}
+        width={badgeLang === "ja" ? 109 : 120}
+        height={40}
+        className={`block ${heightClass} w-auto`}
+        loading="lazy"
+        decoding="async"
+      />
+    </a>
+  );
+}
 
 /** A titled group of settings; rows inside are separated by hairlines. */
 export function SettingsCard({ title, description, children, footer }: { title?: string; description?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
-    <section className="card">
+    <section className="card px-5">
       {(title || description) && (
-        <header className="border-b border-[var(--c-border)] px-5 py-3 sm:px-5">
+        <header className="border-b border-[var(--c-border)] py-3">
           {title && <h3 className="text-sm font-semibold">{title}</h3>}
-          {description && <p className="mt-0.5 text-sm text-[var(--c-text-muted)]">{description}</p>}
+          {description && <p className="mt-0.5 text-xs text-[var(--c-text-muted)]">{description}</p>}
         </header>
       )}
       <div className="divide-y divide-[var(--c-border)]">{children}</div>
-      {footer && <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--c-border)] px-5 py-3 sm:px-5">{footer}</footer>}
+      {footer && <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--c-border)] py-3">{footer}</footer>}
     </section>
   );
 }
@@ -21,7 +48,7 @@ export function SettingRow({ label, hint, htmlFor, children, stacked = false, in
   // `inline` keeps small controls such as toggles beside the label on phones too.
   const layout = stacked ? "flex-col" : inline ? "flex-row items-center justify-between gap-4 sm:gap-6" : "flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-6";
   return (
-    <div className={`flex gap-3 px-5 py-3.5 ${layout}`}>
+    <div className={`flex gap-3 py-3.5 ${layout}`}>
       <div className="min-w-0">
         <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label>
         {hint && <p className="mt-0.5 text-sm text-[var(--c-text-muted)]">{hint}</p>}
@@ -33,7 +60,7 @@ export function SettingRow({ label, hint, htmlFor, children, stacked = false, in
 
 /** Plain content block inside a card, with the card's padding. */
 export function SettingBlock({ children }: { children: ReactNode }) {
-  return <div className="px-5 py-4">{children}</div>;
+  return <div className="py-4">{children}</div>;
 }
 
 export function Toggle({ id, checked, onChange, label }: { id: string; checked: boolean; onChange: (checked: boolean) => void; label: string }) {
