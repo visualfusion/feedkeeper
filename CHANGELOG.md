@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.55.4] - 2026-12-17
+
+### Changed
+- Replaced raw page-copy SQLite backups in `feedkeeper backup` with `VACUUM INTO` using file-backed temp storage and a bounded cache so backups drop freelist pages without spiking memory.
+- Enabled `auto_vacuum = INCREMENTAL` on newly created database files and expanded scheduled cleanup to reclaim up to 4096 freelist pages per run when incremental auto-vacuum is active.
+
 ## [0.55.3] - 2026-12-17
 
 ### Fixed
