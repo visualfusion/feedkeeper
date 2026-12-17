@@ -2,6 +2,13 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.55.3] - 2026-12-17
+
+### Fixed
+- Upgraded stored feed item images when a later feed poll or full-text extraction provides a larger variant of the same image.
+- Ignored CDN signing and format query parameters (`s`, `sig`, `signature`, `auto`, `format`, `fm`) when comparing image variants while keeping social-card overlays separate from clean photos.
+- Passed extracted Open Graph hero images into full-text updates so articles without inline images still receive a full-resolution hero image.
+
 ## [0.55.2] - 2026-12-17
 
 ### Fixed
