@@ -15,6 +15,7 @@ import { hasCommandModifier, isEditableTarget } from "../utils/keyboard.ts";
 
 import { resolvePageExtensions } from "../extensions/host.ts";
 import { useExtensions } from "../extensions/useExtensions.ts";
+import { LibrarySidebarProvider } from "../contexts/LibrarySidebarContext.tsx";
 
 export function Layout() {
   const { t, i18n } = useTranslation();
@@ -91,6 +92,7 @@ export function Layout() {
     (location.pathname.startsWith("/feeds") ? 1 : location.pathname.startsWith("/settings") ? 2 : 0);
 
   return (
+    <LibrarySidebarProvider>
     <div className="min-h-screen flex flex-col">
       <header
         data-app-header
@@ -123,7 +125,7 @@ export function Layout() {
       <OfflineBanner />
 
       {/* Main content with bottom padding for mobile tab bar */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-4 pb-24 md:py-6">
+      <main data-app-main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-4 pb-24 md:py-6">
         <div key={location.pathname} className="animate-page-fade">
           <Outlet />
         </div>
@@ -270,5 +272,6 @@ export function Layout() {
         </div>
       </nav>
     </div>
+    </LibrarySidebarProvider>
   );
 }

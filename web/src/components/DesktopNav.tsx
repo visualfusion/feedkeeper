@@ -20,6 +20,7 @@ export function DesktopNav({ onItemsClick, pages }: { onItemsClick: () => void; 
 
   // Links differ in width (label length per language), so the underline matches the active label exactly.
   useLayoutEffect(() => {
+    if (pages.length === 0) return;
     const container = containerRef.current;
     if (!container) return;
     const measure = () => {
@@ -30,7 +31,9 @@ export function DesktopNav({ onItemsClick, pages }: { onItemsClick: () => void; 
     const observer = new ResizeObserver(measure);
     container.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [location.pathname, i18n.resolvedLanguage, pageIds]);
+  }, [location.pathname, i18n.resolvedLanguage, pageIds, pages.length]);
+
+  if (pages.length === 0) return null;
 
   return (
     <nav ref={containerRef} className="relative hidden h-full items-stretch gap-6 md:flex">
@@ -48,9 +51,6 @@ export function DesktopNav({ onItemsClick, pages }: { onItemsClick: () => void; 
       ))}
       <NavLink to="/items" onClick={onItemsClick} className={linkClass}>
         {t("nav.items")}
-      </NavLink>
-      <NavLink to="/feeds" className={linkClass}>
-        {t("nav.feeds")}
       </NavLink>
     </nav>
   );

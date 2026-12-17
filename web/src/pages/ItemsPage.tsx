@@ -1,9 +1,11 @@
-import { useEffect, useState, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useState, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, isTransient, type Feed, type Folder, type Item } from "../api/client.ts";
-import { CustomSelect, type SelectOption } from "../components/CustomSelect.tsx";
+import { LibrarySidebar } from "../components/LibrarySidebar.tsx";
+import { SectionIcon } from "../components/SectionIcon.tsx";
+import { useLibrarySidebar } from "../contexts/LibrarySidebarContext.tsx";
 import { TodayDate } from "../components/TodayDate.tsx";
 import { ArticleReaderModal, type ArticleContentUpdate } from "../components/ArticleReaderModal.tsx";
 import { ArticleExcerpt } from "../components/ArticleExcerpt.tsx";
@@ -88,6 +90,36 @@ export function ItemsPage() {
 
   const isPhone = useIsPhone();
   const activeView = isPhone ? "newspaper" : viewMode;
+  const sharedSidebar = useLibrarySidebar();
+
+  const STORAGE_KEY_SIDEBAR = "feedkeeper_library_sidebar";
+  const [localSidebarOpen, setLocalSidebarOpen] = useState<boolean>(() => {
+    try {
+      if (window.matchMedia("(min-width: 1024px)").matches) {
+        return localStorage.getItem(STORAGE_KEY_SIDEBAR) === "open";
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return false;
+  });
+
+  function toggleLocalSidebar() {
+    setLocalSidebarOpen((prev) => {
+      const next = !prev;
+      if (window.matchMedia("(min-width: 1024px)").matches) {
+        try {
+          localStorage.setItem(STORAGE_KEY_SIDEBAR, next ? "open" : "closed");
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return next;
+    });
+  }
+
+  const sidebarOpen = sharedSidebar ? sharedSidebar.open : localSidebarOpen;
+  const toggleSidebar = sharedSidebar ? sharedSidebar.toggle : toggleLocalSidebar;
 
   function changeViewMode(mode: "list" | "newspaper") {
     if (mode === viewMode) return;
@@ -104,6 +136,7 @@ export function ItemsPage() {
   const STORAGE_KEY_SCOPE = "feedkeeper_filter_scope";
   const STORAGE_KEY_UNREAD = "feedkeeper_filter_unread";
   const STORAGE_KEY_BOOKMARKED = "feedkeeper_filter_bookmarked";
+  const STORAGE_KEY_TODAY = "feedkeeper_filter_today";
   const articleParam = searchParams.get("article");
 
   // Initialize filterScope: URL takes precedence, then localStorage, fallback to ""
@@ -112,6 +145,9 @@ export function ItemsPage() {
     if (feedParam) return `feed:${feedParam}`;
     const folderParam = searchParams.get("folder");
     if (folderParam) return `folder:${folderParam}`;
+    if (searchParams.get("all") === "1" || searchParams.get("today") === "1" || searchParams.get("unread") === "1" || searchParams.get("saved") === "1") {
+      return "";
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEY_SCOPE);
       if (saved) return saved;
@@ -122,6 +158,8 @@ export function ItemsPage() {
   })();
 
   const initialUnreadOnly = (() => {
+    if (searchParams.get("unread") === "1") return true;
+    if (searchParams.get("all") === "1" || searchParams.get("today") === "1") return false;
     try {
       const saved = localStorage.getItem(STORAGE_KEY_UNREAD);
       if (saved !== null) return saved === "true";
@@ -135,7 +173,7 @@ export function ItemsPage() {
     // The home screen shortcut opens the saved articles.
     if (searchParams.get("saved") === "1") return true;
     // A link to one article (from a notification) shows it in the normal list, not in a remembered saved view.
-    if (searchParams.get("article")) return false;
+    if (searchParams.get("article") || searchParams.get("all") === "1" || searchParams.get("today") === "1" || searchParams.get("unread") === "1") return false;
     try {
       const saved = localStorage.getItem(STORAGE_KEY_BOOKMARKED);
       if (saved !== null) return saved === "true";
@@ -145,15 +183,25 @@ export function ItemsPage() {
     return false;
   })();
 
+  const initialTodayOnly = (() => {
+    if (searchParams.get("today") === "1") return true;
+    if (searchParams.get("article") || searchParams.get("saved") === "1" || searchParams.get("all") === "1" || searchParams.get("unread") === "1" || searchParams.get("feed") || searchParams.get("folder")) {
+      return false;
+    }
+    try {
+      return localStorage.getItem(STORAGE_KEY_TODAY) === "true";
+    } catch {
+      return false;
+    }
+  })();
+
   const [filterScope, setFilterScope] = useState<string>(initialScope);
   const [unreadOnly, setUnreadOnly] = useState<boolean>(initialUnreadOnly);
   const [bookmarkedOnly, setBookmarkedOnly] = useState<boolean>(initialBookmarkedOnly);
+  const [todayOnly, setTodayOnly] = useState<boolean>(initialTodayOnly);
   // The saved list shows every saved article, read or not.
   const effectiveUnreadOnly = unreadOnly && !bookmarkedOnly;
   const [search, setSearch] = useState("");
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const mobileSearchRef = useRef<HTMLInputElement>(null);
-  const mobileSearchButtonRef = useRef<HTMLButtonElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [headerHeight, setHeaderHeight] = useState(61);
   const [toolbarDocked, setToolbarDocked] = useState(false);
@@ -180,54 +228,106 @@ export function ItemsPage() {
     };
   }, [headerHeight]);
 
-  useEffect(() => {
-    if (mobileSearchOpen) mobileSearchRef.current?.focus();
-  }, [mobileSearchOpen]);
-
-  useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 640px)");
-    const closeOnDesktop = () => {
-      if (desktop.matches) setMobileSearchOpen(false);
-    };
-    desktop.addEventListener("change", closeOnDesktop);
-    return () => desktop.removeEventListener("change", closeOnDesktop);
-  }, []);
-
-  function closeMobileSearch() {
-    setMobileSearchOpen(false);
-    requestAnimationFrame(() => mobileSearchButtonRef.current?.focus());
-  }
-
   function updateSearch(value: string) {
     resetItemsScrollY();
     setSearch(value);
   }
 
-  function toggleUnreadOnly() {
+  function setUnreadFilter(next: boolean) {
+    if (next === unreadOnly) return;
     resetItemsScrollY();
-    setUnreadOnly((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(STORAGE_KEY_UNREAD, String(next));
-      } catch {
-        // Ignore localStorage errors
-      }
-      return next;
-    });
+    setUnreadOnly(next);
+    try {
+      localStorage.setItem(STORAGE_KEY_UNREAD, String(next));
+    } catch {
+      // Ignore localStorage errors
+    }
+  }
+
+  function toggleUnreadOnly() {
+    setUnreadFilter(!unreadOnly);
+  }
+
+  function setBookmarkedFilter(next: boolean) {
+    if (next === bookmarkedOnly) return;
+    resetItemsScrollY();
+    setBookmarkedOnly(next);
+    try {
+      localStorage.setItem(STORAGE_KEY_BOOKMARKED, String(next));
+    } catch {
+      // Ignore localStorage errors
+    }
+  }
+
+  function setTodayFilter(next: boolean) {
+    if (next === todayOnly) return;
+    resetItemsScrollY();
+    setTodayOnly(next);
+    try {
+      localStorage.setItem(STORAGE_KEY_TODAY, String(next));
+    } catch {
+      // Ignore localStorage errors
+    }
   }
 
   function toggleBookmarkedOnly() {
-    resetItemsScrollY();
-    setBookmarkedOnly((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(STORAGE_KEY_BOOKMARKED, String(next));
-      } catch {
-        // Ignore localStorage errors
-      }
-      return next;
-    });
+    setBookmarkedFilter(!bookmarkedOnly);
   }
+
+  function handleSidebarSelectAll() {
+    onScopeChange("");
+    setBookmarkedFilter(false);
+    setTodayFilter(false);
+    setUnreadFilter(false);
+  }
+
+  function handleSidebarSelectToday() {
+    onScopeChange("");
+    setBookmarkedFilter(false);
+    setTodayFilter(true);
+    setUnreadFilter(false);
+  }
+
+  function handleSidebarSelectUnread() {
+    onScopeChange("");
+    setBookmarkedFilter(false);
+    setTodayFilter(false);
+    setUnreadFilter(true);
+  }
+
+  function handleSidebarSelectSaved() {
+    onScopeChange("");
+    setTodayFilter(false);
+    setBookmarkedFilter(true);
+  }
+
+  function handleSidebarSelectScope(scope: string) {
+    onScopeChange(scope);
+    if (bookmarkedOnly) setBookmarkedFilter(false);
+    if (todayOnly) setTodayFilter(false);
+  }
+
+  useEffect(() => {
+    sharedSidebar?.setLibraryData(feeds, folders);
+  }, [sharedSidebar, feeds, folders]);
+
+  useEffect(() => {
+    sharedSidebar?.registerItems({
+      filterScope,
+      bookmarkedOnly,
+      unreadOnly,
+      todayOnly,
+      onSelectAll: handleSidebarSelectAll,
+      onSelectToday: handleSidebarSelectToday,
+      onSelectUnread: handleSidebarSelectUnread,
+      onSelectSaved: handleSidebarSelectSaved,
+      onSelectScope: handleSidebarSelectScope,
+    });
+  });
+
+  useEffect(() => {
+    return () => sharedSidebar?.registerItems(null);
+  }, [sharedSidebar]);
 
   // Restore scroll position when returning to items page
   useEffect(() => {
@@ -266,6 +366,8 @@ export function ItemsPage() {
       const newScope = `feed:${feedParam}`;
       if (newScope !== filterScope) resetItemsScrollY();
       setFilterScope(newScope);
+      setBookmarkedOnly(false);
+      setTodayOnly(false);
       try {
         localStorage.setItem(STORAGE_KEY_SCOPE, newScope);
       } catch {
@@ -275,11 +377,32 @@ export function ItemsPage() {
       const newScope = `folder:${folderParam}`;
       if (newScope !== filterScope) resetItemsScrollY();
       setFilterScope(newScope);
+      setBookmarkedOnly(false);
+      setTodayOnly(false);
       try {
         localStorage.setItem(STORAGE_KEY_SCOPE, newScope);
       } catch {
         // Ignore localStorage errors
       }
+    } else if (searchParams.get("all") === "1") {
+      setFilterScope("");
+      setBookmarkedOnly(false);
+      setTodayOnly(false);
+      setUnreadOnly(false);
+    } else if (searchParams.get("today") === "1") {
+      setFilterScope("");
+      setBookmarkedOnly(false);
+      setTodayOnly(true);
+      setUnreadOnly(false);
+    } else if (searchParams.get("unread") === "1") {
+      setFilterScope("");
+      setBookmarkedOnly(false);
+      setTodayOnly(false);
+      setUnreadOnly(true);
+    } else if (searchParams.get("saved") === "1") {
+      setFilterScope("");
+      setBookmarkedOnly(true);
+      setTodayOnly(false);
     } else if (initialScope && !searchParams.toString()) {
       // If we restored from localStorage and URL has no params, reflect it in the URL
       const nextParams = new URLSearchParams(searchParams);
@@ -382,12 +505,18 @@ export function ItemsPage() {
     announceItemsChanged();
   }
 
+  function startOfLocalTodayIso(): string {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  }
+
   async function load() {
     const version = ++loadVersion.current;
     setLoading(true);
     setLoadError(false);
     setMoreError(false);
     setLoadingMore(false);
+    const publishedSince = todayOnly && !bookmarkedOnly ? startOfLocalTodayIso() : undefined;
     try {
       let data: Item[];
       try {
@@ -396,6 +525,7 @@ export function ItemsPage() {
           folderId: currentFolderId,
           unreadOnly: effectiveUnreadOnly,
           bookmarkedOnly,
+          publishedSince,
           search: search || undefined,
           limit: PAGE_SIZE,
         });
@@ -408,6 +538,7 @@ export function ItemsPage() {
           folderId: currentFolderId,
           unreadOnly: effectiveUnreadOnly,
           bookmarkedOnly,
+          publishedSince,
           search: search || undefined,
           limit: PAGE_SIZE,
         });
@@ -437,11 +568,13 @@ export function ItemsPage() {
     setLoadingMore(true);
     setMoreError(false);
     try {
+      const publishedSince = todayOnly && !bookmarkedOnly ? startOfLocalTodayIso() : undefined;
       const data = await api.listItems({
         feedId: currentFeedId,
         folderId: currentFolderId,
         unreadOnly: effectiveUnreadOnly,
         bookmarkedOnly,
+        publishedSince,
         search: search || undefined,
         limit: PAGE_SIZE,
         offset,
@@ -491,7 +624,7 @@ export function ItemsPage() {
       loadVersion.current++;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterScope, unreadOnly, bookmarkedOnly, search]);
+  }, [filterScope, unreadOnly, bookmarkedOnly, todayOnly, search]);
 
   // After subscribing the first fetch can still be running: look again until a feed has been fetched, then load its articles.
   useEffect(() => {
@@ -800,12 +933,8 @@ export function ItemsPage() {
 
       if (event.key === "/") {
         event.preventDefault();
-        if (desktopSearchRef.current && desktopSearchRef.current.offsetParent !== null) {
-          desktopSearchRef.current.focus();
-          desktopSearchRef.current.select();
-        } else {
-          setMobileSearchOpen(true);
-        }
+        desktopSearchRef.current?.focus();
+        desktopSearchRef.current?.select();
         return;
       }
 
@@ -818,6 +947,12 @@ export function ItemsPage() {
       if (event.key === "A" && event.shiftKey) {
         event.preventDefault();
         requestMarkAllRead();
+        return;
+      }
+
+      if (!sharedSidebar && (event.key === "b" || event.key === "B")) {
+        event.preventDefault();
+        toggleSidebar();
         return;
       }
 
@@ -861,45 +996,13 @@ export function ItemsPage() {
     timeStyle: "short",
   });
 
-  const scopeOptions = useMemo<SelectOption[]>(() => {
-    const list: SelectOption[] = [{ value: "", label: t("items.allFeeds") }];
-    if (folders.length > 0) {
-      for (const folder of folders) {
-        list.push({
-          value: `folder:${folder.id}`,
-          label: folder.name,
-          group: t("feeds.folderGroup"),
-          badge: folder.unread_count,
-        });
-      }
-    }
-    for (const feed of feeds) {
-      const label = feed.label ?? feed.title ?? feed.url;
-      list.push({
-        value: `feed:${feed.id}`,
-        label,
-        group: t("feeds.feedGroup"),
-        badge: feed.unread_count,
-        icon: (
-          <Favicon
-            feedId={feed.id}
-            iconHash={feed.icon_hash}
-            iconUrl={feed.icon_url}
-            siteUrl={feed.site_url}
-            feedUrl={feed.url}
-            fallbackName={label}
-            className="w-4 h-4 rounded-xs shrink-0 object-contain"
-          />
-        ),
-      });
-    }
-    return list;
-  }, [folders, feeds, t]);
+  const currentFolder = currentFolderId !== undefined ? folders.find((folder) => folder.id === currentFolderId) : undefined;
+  const currentFeedLabel = currentFeed ? (currentFeed.label ?? currentFeed.title ?? currentFeed.url) : undefined;
 
   // The page title names the current filter; the generic title covers feeds that are still loading.
-  const scopeTitle = filterScope
-    ? scopeOptions.find((option) => option.value === filterScope)?.label ?? t("items.title")
-    : t("items.allFeeds");
+  const scopeTitle = currentFeedLabel
+    ?? currentFolder?.name
+    ?? (filterScope ? t("items.title") : t("items.allFeeds"));
 
   function handleItemUpdated(updated: ArticleContentUpdate) {
     setItems((prev) => prev.map((it) => (it.id === updated.id ? { ...it, ...updated } : it)));
@@ -908,10 +1011,59 @@ export function ItemsPage() {
 
   const content = (
     <div className="flex flex-col gap-5 sm:gap-6">
+      {!sharedSidebar && (
+        <LibrarySidebar
+          open={localSidebarOpen}
+          onClose={() => setLocalSidebarOpen(false)}
+          feeds={feeds}
+          folders={folders}
+          filterScope={filterScope}
+          bookmarkedOnly={bookmarkedOnly}
+          unreadOnly={unreadOnly}
+          todayOnly={todayOnly}
+          onSelectAll={handleSidebarSelectAll}
+          onSelectToday={handleSidebarSelectToday}
+          onSelectUnread={handleSidebarSelectUnread}
+          onSelectSaved={handleSidebarSelectSaved}
+          onSelectScope={handleSidebarSelectScope}
+          headerHeight={headerHeight}
+        />
+      )}
       <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
           <h1 className="sr-only">{scopeTitle}</h1>
-          <TodayDate />
+          {filterScope === "" ? (
+            <TodayDate />
+          ) : (
+            <div className="flex min-w-0 items-center gap-2">
+              {currentFeed ? (
+                <Favicon
+                  feedId={currentFeed.id}
+                  iconHash={currentFeed.icon_hash}
+                  iconUrl={currentFeed.icon_url}
+                  siteUrl={currentFeed.site_url}
+                  feedUrl={currentFeed.url}
+                  fallbackName={currentFeedLabel ?? ""}
+                  className="h-4 w-4 shrink-0 rounded-xs object-contain"
+                />
+              ) : currentFolder ? (
+                <SectionIcon symbol={currentFolder.icon_symbol} className="h-4 w-4 shrink-0 text-[var(--c-text-muted)]" />
+              ) : null}
+              <span className="truncate text-sm font-semibold text-[var(--c-text)]">{scopeTitle}</span>
+              <button
+                type="button"
+                onClick={() => onScopeChange("")}
+                aria-label={t("items.clearFilter")}
+                title={t("items.clearFilter")}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--c-text-muted)] transition-colors hover:bg-[var(--c-surface-hover)] hover:text-[var(--c-text)]"
+              >
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-2 min-w-0">
           {!(currentFeed && !search && (currentFeedKind === "audio" || currentFeedKind === "video")) && (
@@ -973,18 +1125,27 @@ export function ItemsPage() {
             style={{ backgroundColor: "color-mix(in srgb, var(--c-surface) 85%, transparent)" }}
           />
         )}
-        <div className={`items-toolbar relative z-10 flex items-center gap-2 sm:gap-3 ${mobileSearchOpen ? "items-toolbar-open" : ""}`}>
-          <div className="items-toolbar-scope min-w-0 flex-1 sm:flex-none sm:w-64" inert={mobileSearchOpen}>
-            <CustomSelect
-              value={filterScope}
-              onChange={onScopeChange}
-              options={scopeOptions}
-              className="w-full"
-              placeholder={t("items.allFeeds")}
-            />
-          </div>
+        <div className="items-toolbar relative z-10 flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={t("items.toggleSidebar")}
+            aria-expanded={sidebarOpen}
+            aria-controls="library-sidebar"
+            title={t("items.toggleSidebar")}
+            className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg border transition-colors ${
+              sidebarOpen
+                ? "border-[var(--c-blue3)] bg-[var(--c-surface-hover)] text-[var(--c-text)] shadow-xs"
+                : "border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] hover:border-[var(--c-blue3)] hover:text-[var(--c-text)]"
+            }`}
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <line x1="9" y1="4" x2="9" y2="20" />
+            </svg>
+          </button>
 
-          <div className="relative hidden sm:block flex-1 min-w-0">
+          <div className="relative flex-1 min-w-0">
             <input
               ref={desktopSearchRef}
               type="search"
@@ -999,52 +1160,7 @@ export function ItemsPage() {
             <span className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none opacity-45 text-[var(--c-text-muted)]"><SearchIcon /></span>
           </div>
 
-          <div className="items-toolbar-search relative h-[38px] min-w-0 overflow-hidden sm:hidden">
-            <button
-              ref={mobileSearchButtonRef}
-              type="button"
-              onClick={() => setMobileSearchOpen(true)}
-              aria-label={t("items.searchPlaceholder")}
-              aria-controls="mobile-article-search"
-              aria-expanded={mobileSearchOpen}
-              title={t("items.searchPlaceholder")}
-              aria-hidden={mobileSearchOpen}
-              tabIndex={mobileSearchOpen ? -1 : 0}
-              className={`absolute inset-y-0 left-0 z-10 flex w-[38px] items-center justify-center rounded-lg border transition-opacity duration-150 ${mobileSearchOpen ? "pointer-events-none opacity-0" : search ? "border-[var(--c-blue3)] bg-[var(--c-surface-hover)] text-[var(--c-text)] opacity-100" : "border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] opacity-100"}`}
-            >
-              <SearchIcon />
-            </button>
-            <div className={`flex h-full min-w-0 items-center gap-2 transition-opacity duration-200 ${mobileSearchOpen ? "opacity-100 delay-75" : "pointer-events-none opacity-0"}`} inert={!mobileSearchOpen}>
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] opacity-60"><SearchIcon /></span>
-              <input
-                id="mobile-article-search"
-                ref={mobileSearchRef}
-                type="search"
-                placeholder={t("items.searchPlaceholder")}
-                aria-label={t("items.searchPlaceholder")}
-                className="input min-w-0 flex-1 pl-9"
-                value={search}
-                onChange={(e) => updateSearch(e.target.value)}
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setSearchFocused(false)}
-                onKeyDown={(e) => { if (e.key === "Escape") closeMobileSearch(); }}
-              />
-              <button
-                type="button"
-                onClick={closeMobileSearch}
-                aria-label={t("common.close")}
-                title={t("common.close")}
-                className="w-[38px] h-[38px] rounded-lg border border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <div className="items-toolbar-filters flex items-center gap-1.5 sm:gap-2 shrink-0" inert={mobileSearchOpen}>
+          <div className="items-toolbar-filters flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleBookmarkedOnly}
@@ -1095,8 +1211,8 @@ export function ItemsPage() {
             </button>
           </div>
         </div>
-        {(searchFocused || mobileSearchOpen || search.trim().length > 0) && (
-          <div className="relative z-10 mt-2 flex flex-wrap items-center gap-1.5 sm:pl-[calc(16rem+0.75rem)]">
+        {(searchFocused || search.trim().length > 0) && (
+          <div className="relative z-10 mt-2 flex flex-wrap items-center gap-1.5">
             {([
               { token: "has:audio", label: t("items.filterAudio") },
               { token: "has:video", label: t("items.filterVideo") },
@@ -1483,7 +1599,7 @@ export function ItemsPage() {
   );
 
   return (
-    <PullToRefresh disabled={loading || !syncAllowed || Boolean(selectedArticle) || mobileSearchOpen} onRefresh={refreshArticles}>
+    <PullToRefresh disabled={loading || !syncAllowed || Boolean(selectedArticle)} onRefresh={refreshArticles}>
       {content}
     </PullToRefresh>
   );

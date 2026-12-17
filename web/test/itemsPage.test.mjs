@@ -136,3 +136,91 @@ test("rapid back navigation reuses each pending extraction and ignores an inacti
     assert.match(dialog().textContent, /Full story one\./);
   } finally { await f.cleanup(); }
 });
+
+test("library sidebar is collapsed by default and supports folder expansion, filtering, clearing, and B shortcut", async () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (query) => ({
+    matches: query === "(min-width: 1024px)",
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  localStorage.clear();
+  sessionStorage.clear();
+  observers.clear();
+
+  const requests = [];
+  api.onboardingStatus = async () => ({ needsOnboarding: false });
+  api.me = async () => ({ id: 1, intro_dismissed_at: "2026-11-01", displayName: "Reader" });
+  api.listFolders = async () => ({
+    folders: [{ id: 10, user_id: 1, name: "Tech", created_at: "2026-11-01", feed_count: 1, unread_count: 3 }],
+  });
+  api.listFeeds = async () => [
+    { id: 1, title: "Tech Blog", url: "https://tech.example/feed", folder_id: 10, unread_count: 3, last_polled_at: "2026-11-01" },
+    { id: 2, title: "Loose Feed", url: "https://loose.example/feed", folder_id: null, unread_count: 1, last_polled_at: "2026-11-01" },
+  ];
+  api.listItems = async (options = {}) => {
+    requests.push(options);
+    return [{
+      id: 1, feed_id: 1, feed_title: "Tech Blog", feed_url: "https://tech.example/feed",
+      feed_full_text_mode: "auto", title: "Story 1", link: "https://tech.example/1",
+      published_at: "2026-11-01T12:00:00Z", content_html: "<p>Content.</p>",
+      full_content_html: null, read: false, bookmarked: false,
+    }];
+  };
+
+  const root = createRoot(document.getElementById("root"));
+  try {
+    await act(async () => root.render(React.createElement(I18nextProvider, { i18n },
+      React.createElement(AuthProvider, null, React.createElement(MemoryRouter, { initialEntries: ["/items"] }, React.createElement(ItemsPage))))));
+    await waitFor(() => card(1));
+
+    // Collapsed by default
+    const closedSidebar = document.getElementById("library-sidebar");
+    assert.equal(closedSidebar?.getAttribute("data-library-sidebar"), "closed");
+    assert.equal(closedSidebar?.getAttribute("aria-hidden"), "true");
+
+    // Open via toggle button
+    await click(button("items.toggleSidebar"));
+    const sidebar = document.getElementById("library-sidebar");
+    assert.equal(sidebar?.getAttribute("data-library-sidebar"), "open");
+    assert.equal(sidebar?.getAttribute("aria-hidden"), "false");
+    assert.match(sidebar.textContent, /Tech/);
+    assert.match(sidebar.textContent, /Loose Feed/);
+    assert.ok(!sidebar.textContent.includes("Tech Blog"), "collapsed folder hides child feeds");
+
+    // Expand folder
+    await click(button("items.expandFolder", sidebar));
+    assert.match(sidebar.textContent, /Tech Blog/, "expanded folder reveals child feeds");
+
+    // Filter by folder
+    const folderBtn = [...sidebar.querySelectorAll("button")].find(b => b.textContent.includes("Tech") && !b.getAttribute("aria-label"));
+    await click(folderBtn);
+    await waitFor(() => requests.some(r => r.folderId === 10));
+
+    // Filter by feed
+    const feedBtn = [...sidebar.querySelectorAll("button")].find(b => b.textContent.includes("Tech Blog"));
+    await click(feedBtn);
+    await waitFor(() => requests.some(r => r.feedId === 1));
+
+    // Clear filter button resets scope
+    await click(button("items.clearFilter"));
+    await waitFor(() => requests.at(-1).feedId === undefined && requests.at(-1).folderId === undefined);
+
+    // Toggle closed via B shortcut
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", bubbles: true }));
+    });
+    assert.equal(document.getElementById("library-sidebar")?.getAttribute("data-library-sidebar"), "closed");
+
+    // Toggle open via B shortcut
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", bubbles: true }));
+    });
+    assert.equal(document.getElementById("library-sidebar")?.getAttribute("data-library-sidebar"), "open", "B shortcut reopens sidebar");
+  } finally {
+    await act(async () => root.unmount());
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
+    window.matchMedia = originalMatchMedia;
+  }
+});

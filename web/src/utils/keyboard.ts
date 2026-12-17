@@ -21,6 +21,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["/"], labelKey: "shortcuts.search" },
       { keys: ["R"], labelKey: "shortcuts.refresh" },
       { keys: ["Shift", "A"], labelKey: "shortcuts.markAllRead" },
+      { keys: ["B"], labelKey: "shortcuts.toggleSidebar" },
       { keys: ["?"], labelKey: "shortcuts.showShortcuts" },
     ],
   },

@@ -48,6 +48,7 @@ const listQuerySchema = z.object({
   bookmarkedOnly: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   includeMuted: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   search: z.string().max(200).optional(),
+  publishedSince: z.string().datetime().optional(),
   limit: z.coerce.number().int().positive().max(200).optional(),
   offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
   offline: z.enum(["true", "false"]).transform((value) => value === "true").optional(),

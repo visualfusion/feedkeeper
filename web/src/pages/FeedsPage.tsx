@@ -14,6 +14,8 @@ import { FolderManager } from "../components/feeds/FolderManager.tsx";
 import { toast } from "../utils/toast.ts";
 import { reportFeedRefresh, reportAllRefresh } from "../utils/refreshFeedback.ts";
 import { DownloadIcon, FolderIcon, PlusIcon, RefreshIcon, SearchIcon, UploadIcon } from "../components/feeds/icons.tsx";
+import { SectionIcon } from "../components/SectionIcon.tsx";
+import { useLibrarySidebar } from "../contexts/LibrarySidebarContext.tsx";
 
 const POLL_PRESETS = [5, 15, 30, 60, 180, 360, 720, 1440];
 const UNCATEGORIZED = "none";
@@ -34,6 +36,7 @@ function matchesQuery(feed: Feed, query: string): boolean {
 
 export function FeedsPage() {
   const { t } = useTranslation();
+  const sidebar = useLibrarySidebar();
   const [feeds, setFeeds] = useState<Feed[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,6 +78,10 @@ export function FeedsPage() {
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    sidebar?.setLibraryData(feeds, folders);
+  }, [sidebar, feeds, folders]);
 
   // Bring a newly added feed into view so long lists still show where it landed.
   useEffect(() => {
@@ -245,9 +252,19 @@ export function FeedsPage() {
     }
   }
 
-  const chips: { key: Filter; label: string; count?: number; danger?: boolean }[] = [
+  const folderIconById = useMemo(
+    () => new Map(folders.map((folder) => [`folder:${folder.id}`, folder.icon_symbol ?? null])),
+    [folders],
+  );
+
+  const chips: { key: Filter; label: string; count?: number; danger?: boolean; iconSymbol?: string | null }[] = [
     { key: "all", label: t("feeds.filterAll"), count: feeds.length },
-    ...allGroups.map((group) => ({ key: group.key as Filter, label: group.name, count: group.feeds.length })),
+    ...allGroups.map((group) => ({
+      key: group.key as Filter,
+      label: group.name,
+      count: group.feeds.length,
+      iconSymbol: group.key.startsWith("folder:") ? (folderIconById.get(group.key) ?? null) : undefined,
+    })),
     ...(failingCount > 0 ? [{ key: "failing" as Filter, label: t("feeds.filterFailing"), count: failingCount, danger: true }] : []),
   ];
 
@@ -313,9 +330,31 @@ export function FeedsPage() {
       ) : (
         <>
           <div className="flex flex-col gap-3">
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] opacity-60"><SearchIcon /></span>
-              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("feeds.searchPlaceholder")} aria-label={t("feeds.searchPlaceholder")} className="input pl-9" />
+            <div className="flex items-center gap-2 sm:gap-3">
+              {sidebar && (
+                <button
+                  type="button"
+                  onClick={sidebar.toggle}
+                  aria-label={t("items.toggleSidebar")}
+                  aria-expanded={sidebar.open}
+                  aria-controls="library-sidebar"
+                  title={t("items.toggleSidebar")}
+                  className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                    sidebar.open
+                      ? "border-[var(--c-blue3)] bg-[var(--c-surface-hover)] text-[var(--c-text)] shadow-xs"
+                      : "border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text-muted)] hover:border-[var(--c-blue3)] hover:text-[var(--c-text)]"
+                  }`}
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <line x1="9" y1="4" x2="9" y2="20" />
+                  </svg>
+                </button>
+              )}
+              <div className="relative flex-1 min-w-0">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] opacity-60"><SearchIcon /></span>
+                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("feeds.searchPlaceholder")} aria-label={t("feeds.searchPlaceholder")} className="input w-full pl-9" />
+              </div>
             </div>
             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label={t("feeds.folder")}>
               {chips.map((chip) => {
@@ -332,6 +371,9 @@ export function FeedsPage() {
                         : "border-[var(--c-border)] text-[var(--c-text-muted)] hover:text-[var(--c-text)]"
                     } ${chip.danger && !active ? "text-[var(--c-danger)]" : ""}`}
                   >
+                    {chip.iconSymbol !== undefined && (
+                      <SectionIcon symbol={chip.iconSymbol} className="h-3.5 w-3.5 shrink-0" />
+                    )}
                     {chip.label}
                     {chip.count !== undefined && <span className="text-xs tabular-nums opacity-70">{chip.count}</span>}
                   </button>

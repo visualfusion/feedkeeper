@@ -168,6 +168,7 @@ export interface Folder {
   user_id: number;
   name: string;
   created_at: string;
+  icon_symbol?: string | null;
   feed_count: number;
   unread_count: number;
 }
@@ -318,10 +319,16 @@ export const api = {
     request<{ refreshed: number; newItems: number; errors: number; deferred?: number }>("/feeds/refresh-all", { method: "POST" }),
 
   listFolders: () => request<{ folders: Folder[] }>("/folders"),
-  createFolder: (name: string) =>
-    request<Folder>("/folders", { method: "POST", body: JSON.stringify({ name }) }),
-  updateFolder: (id: number, name: string) =>
-    request<Folder>(`/folders/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+  createFolder: (name: string, iconSymbol?: string | null) =>
+    request<Folder>("/folders", {
+      method: "POST",
+      body: JSON.stringify(iconSymbol !== undefined ? { name, icon_symbol: iconSymbol } : { name }),
+    }),
+  updateFolder: (id: number, updates: string | { name?: string; icon_symbol?: string | null }) =>
+    request<Folder>(`/folders/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(typeof updates === "string" ? { name: updates } : updates),
+    }),
   deleteFolder: (id: number) => request<{ success: boolean }>(`/folders/${id}`, { method: "DELETE" }),
   markFolderRead: (id: number) => request<{ read: number }>(`/folders/${id}/read`, { method: "POST" }),
 
@@ -335,6 +342,7 @@ export const api = {
       /** Rewrite images so the web app can keep them for offline reading. */
       offline?: boolean;
       search?: string;
+      publishedSince?: string;
       limit?: number;
       offset?: number;
     } = {},
@@ -347,6 +355,7 @@ export const api = {
     if (params.includeMuted) query.set("includeMuted", "true");
     if (params.offline) query.set("offline", "true");
     if (params.search) query.set("search", params.search);
+    if (params.publishedSince) query.set("publishedSince", params.publishedSince);
     if (params.limit) query.set("limit", String(params.limit));
     if (params.offset) query.set("offset", String(params.offset));
     const qs = query.toString();

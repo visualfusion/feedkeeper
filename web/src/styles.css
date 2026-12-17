@@ -767,3 +767,51 @@ p:lang(ja) {
     font-size: 16px !important;
   }
 }
+
+/* Synchronized open/close animation for docked desktop library sidebar and main content */
+.library-sidebar-panel {
+  transition:
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.library-sidebar-panel[data-library-sidebar="closed"] {
+  opacity: 0;
+  transform: translateX(-100%);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.library-sidebar-panel[data-library-sidebar="open"] {
+  opacity: 1;
+  transform: translateX(0);
+  visibility: visible;
+}
+
+@media (min-width: 1024px) {
+  body:has([data-library-sidebar]) [data-app-header] > div,
+  body:has([data-library-sidebar]) main[data-app-main] {
+    margin-left: max(0px, calc((100vw - 64rem) / 2));
+    margin-right: max(0px, calc((100vw - 64rem) / 2));
+    width: auto;
+    max-width: 64rem;
+    transition:
+      margin-left 260ms cubic-bezier(0.16, 1, 0.3, 1),
+      margin-right 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  body:has([data-library-sidebar="open"]) [data-app-header] > div,
+  body:has([data-library-sidebar="open"]) main[data-app-main] {
+    margin-left: max(264px, calc((100vw - 264px - 64rem) / 2 + 264px));
+    margin-right: max(0px, calc((100vw - 264px - 64rem) / 2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-sidebar-panel,
+  body:has([data-library-sidebar]) [data-app-header] > div,
+  body:has([data-library-sidebar]) main[data-app-main] {
+    transition: none;
+  }
+}
