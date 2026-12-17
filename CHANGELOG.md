@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.57.1] - 2026-12-17
+
+### Changed
+- Moved the library sidebar toggle out of the article and feed toolbars onto a vertically centered handle attached to the sidebar edge so it stays reachable on every page, including registered extension pages.
+- Replaced the newspaper icon on All Articles in the library sidebar and the list icon on the Articles tab in the mobile bottom bar with the custom card-stack icon from the native FeedKeeper app.
+
 ## [0.57.0] - 2026-12-17
 
 ### Added
