@@ -9,6 +9,9 @@ const MIGRATIONS_DIR = join(__dirname, "migrations");
 
 mkdirSync(dirname(config.databasePath), { recursive: true });
 export const db: DatabaseType = new Database(config.databasePath);
+if (config.databasePath !== ":memory:" && (db.pragma("page_count", { simple: true }) as number) === 0) {
+  db.pragma("auto_vacuum = INCREMENTAL");
+}
 db.pragma("journal_mode = WAL");
 db.pragma("synchronous = NORMAL");
 db.pragma("foreign_keys = ON");

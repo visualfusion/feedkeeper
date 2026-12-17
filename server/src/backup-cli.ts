@@ -33,11 +33,9 @@ async function main(): Promise<void> {
     process.umask(0o077);
     const { db } = await import("./db/index.js");
     try {
-      await db.backup(filePath, {
-        progress({ remainingPages }) {
-          return remainingPages;
-        },
-      });
+      db.pragma("temp_store = FILE");
+      db.pragma("cache_size = -16384");
+      db.prepare("VACUUM INTO ?").run(filePath);
       const saved = new Database(filePath, { readonly: true, fileMustExist: true });
       try {
         assertHealthy(saved);

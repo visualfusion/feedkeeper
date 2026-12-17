@@ -116,6 +116,7 @@ export function updateRetentionSettings(settings: Partial<RetentionSettings>): R
 const TOMBSTONE_RETENTION_DAYS = 90;
 const CLEANUP_BATCH_SIZE = 250;
 const FULL_VACUUM_MAX_DB_BYTES = 64 * 1024 * 1024;
+const INCREMENTAL_VACUUM_PAGES = 4096;
 const yieldEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 let scheduledCleanupRunning = false;
 
@@ -239,20 +240,21 @@ function buildRetentionQueries(settings: RetentionSettings): RetentionQueries {
 function compactDatabase(totalDeleted: number, sizeBefore: number, allowFullVacuum: boolean): void {
   // Optimize query planning; avoid blocking the event loop with a full VACUUM on large databases.
   db.exec("PRAGMA optimize;");
-  if (totalDeleted > 0) {
-    try {
-      const autoVacuum = (db.pragma("auto_vacuum", { simple: true }) as number) ?? 0;
-      if (autoVacuum === 2) {
-        db.pragma("incremental_vacuum(500)");
-      } else if (allowFullVacuum && sizeBefore <= FULL_VACUUM_MAX_DB_BYTES) {
-        const freelist = (db.pragma("freelist_count", { simple: true }) as number) ?? 0;
-        if (freelist > 500) {
-          db.exec("VACUUM;");
-        }
+  try {
+    const autoVacuum = (db.pragma("auto_vacuum", { simple: true }) as number) ?? 0;
+    if (autoVacuum === 2) {
+      const freelist = (db.pragma("freelist_count", { simple: true }) as number) ?? 0;
+      if (freelist > 0) {
+        db.pragma(`incremental_vacuum(${INCREMENTAL_VACUUM_PAGES})`);
       }
-    } catch (err) {
-      console.warn("[cleanup] VACUUM skipped or could not run:", err);
+    } else if (totalDeleted > 0 && allowFullVacuum && sizeBefore <= FULL_VACUUM_MAX_DB_BYTES) {
+      const freelist = (db.pragma("freelist_count", { simple: true }) as number) ?? 0;
+      if (freelist > 500) {
+        db.exec("VACUUM;");
+      }
     }
+  } catch (err) {
+    console.warn("[cleanup] VACUUM skipped or could not run:", err);
   }
   try {
     db.pragma("wal_checkpoint(PASSIVE)");
