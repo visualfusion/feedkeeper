@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.55.2] - 2026-12-17
+
+### Fixed
+- Selected the largest `media:content` and `media:thumbnail` image variant by width instead of stopping at the first small entry in Media RSS feeds.
+- Retried HTTP 403 article extraction requests once with a plain `FeedKeeper/<version>` User-Agent so full-text content and Open Graph hero images load from sites that reject `Mozilla/5.0` from non-browser TLS clients.
+
 ## [0.55.1] - 2026-12-17
 
 ### Changed
