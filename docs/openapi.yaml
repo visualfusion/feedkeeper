@@ -1345,6 +1345,10 @@ components:
                   - type: object
                     properties:
                       layoutImageUrl: { type: [string, "null"], description: "The picture the newspaper shows for the story: imageUrl, or the first picture of the article text when the feed has none; null without any. Present when edition.layout-image is advertised. imageUrl itself is unchanged." }
+                      layoutImageFocus:
+                        type: [object, "null"]
+                        description: "The point of the newspaper picture to keep in view when it is cropped, as fractions of its width and height (from fp-x/fp-y or _fpx/_fpy in the address); null when the address names none, then clients keep the upper middle. Present when edition.layout-image-focus is advertised."
+                        properties: { x: { type: number, minimum: 0, maximum: 1 }, y: { type: number, minimum: 0, maximum: 1 } }
                       readingMinutes: { type: integer, minimum: 1, description: "Reading time in whole minutes (words / 220, Japanese characters / 450, at least 1) of the full text, or of the feed content while it is not known. Present when edition.reading-minutes is advertised. Clients must use it instead of estimating, so that every client lays out the same issue the same way." }
     EditionState:
       type: object

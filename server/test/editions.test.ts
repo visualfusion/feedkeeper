@@ -293,6 +293,10 @@ test("server editions and app preferences keep devices in step without changing 
       assert.equal(pictures.find((item) => item.id === a)!.layoutImageUrl, "https://img.test/feed.jpg", "the feed's picture is the newspaper picture");
       assert.equal(pictures.find((item) => item.id === b)!.layoutImageUrl, "https://img.test/first.jpg", "without a feed picture the first picture of the text is used");
       assert.equal(pictures.find((item) => item.id === b)!.imageUrl, null, "imageUrl is not changed");
+      db.prepare("UPDATE items SET image_url = 'https://cdn.test/a_w520_r2_fpx40_fpy30.jpg' WHERE id = ?").run(a);
+      const focused = ((await call("/edition?images=original")).body.items as { id: number; layoutImageFocus: { x: number; y: number } | null }[]);
+      assert.deepEqual(focused.find((item) => item.id === a)!.layoutImageFocus, { x: 0.4, y: 0.3 }, "the focus of the newspaper picture is served");
+      assert.equal(focused.find((item) => item.id === b)!.layoutImageFocus, null, "a picture without a named focus has none");
       db.prepare("UPDATE items SET content_html = '<p>Body</p>' WHERE id = ?").run(b);
       assert.equal(((await call("/edition?images=original")).body.items as { id: number; layoutImageUrl: string | null }[]).find((item) => item.id === b)!.layoutImageUrl, null, "no picture at all stays null");
       const proxied = ((await call("/edition?images=proxy")).body.items as { id: number; layoutImageUrl: string | null }[]).find((item) => item.id === a)!.layoutImageUrl;

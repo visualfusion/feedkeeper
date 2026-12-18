@@ -50,6 +50,7 @@ const FEATURES = [
   "edition.layout",
   "edition.reading-minutes",
   "edition.layout-image",
+  "edition.layout-image-focus",
   "edition.feedback",
   "search.fts",
   "account-capabilities",

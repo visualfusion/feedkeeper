@@ -48,6 +48,7 @@ import { blockedUrlBody } from "../../feeds/blockedHosts.js";
 import { MAX_SUBSCRIPTION_BATCH, fetchStatusFor, subscribeBatch } from "../../feeds/batchSubscribe.js";
 import { buildOverview } from "../../mcp/digest.js";
 import { decodeCursor, encodeCursor } from "../../mcp/items.js";
+import { imageFocus, type ImageFocus } from "../../feeds/imageFocus.js";
 import { readingMinutesOf } from "../../feeds/readingTime.js";
 import { readingPositions, serializeItem, serializeSubscriptionDetail } from "./serialize.js";
 import { mediaPositions, upsertMediaPosition } from "../../feeds/mediaPosition.js";
@@ -685,10 +686,11 @@ resourcesRouter.get("/notes/export", (req, res) => {
  * The picture a story shows in the newspaper: the feed's picture, else the first picture of the article's text.
  * Served next to `imageUrl`, which stays as it is for every other use, so all clients set the same issue.
  */
-function layoutImages(rows: Row[], req: Request): Map<number, string | null> {
+function layoutImages(rows: Row[], req: Request): Map<number, { url: string | null; focus: ImageFocus | null }> {
   const chosen = rows.map((row) => ({ ...row, image_url: row.image_url ?? itemImageUrls(row)[0] ?? null }));
   const prepared = prepare(chosen, req, req.query.images === "proxy" ? "proxy" : "original", false);
-  return new Map(prepared.map((row) => [row.id, row.image_url ?? null]));
+  const originals = new Map(chosen.map((row) => [row.id, row.image_url]));
+  return new Map(prepared.map((row) => [row.id, { url: row.image_url ?? null, focus: imageFocus(originals.get(row.id)) }]));
 }
 
 function editionResponse(req: Request, edition: ServerEdition) {
@@ -706,7 +708,8 @@ function editionResponse(req: Request, edition: ServerEdition) {
     items: prepared.map((row) => ({
       ...serializeItem(row, progress, false, hasNotes.has(row.id), mediaProgress),
       readingMinutes: readingMinutesOf(row),
-      layoutImageUrl: layoutImage.get(row.id) ?? null,
+      layoutImageUrl: layoutImage.get(row.id)?.url ?? null,
+      layoutImageFocus: layoutImage.get(row.id)?.focus ?? null,
     })),
   };
 }
