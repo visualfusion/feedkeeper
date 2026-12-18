@@ -286,6 +286,17 @@ test("server editions and app preferences keep devices in step without changing 
       const curated = editions.publishCuratedEdition(owner, { itemIds: [b, a], expectedRevision: 0 });
       assert.deepEqual((await call("/edition")).body.items.map((item: { id: number }) => item.id), [b, a]);
       assert.ok((await call("/edition")).body.items.every((item: { readingMinutes: number }) => Number.isInteger(item.readingMinutes) && item.readingMinutes >= 1), "edition items carry the reading time");
+      // The newspaper picture: the feed's picture, else the first one of the text, else none; imageUrl stays as it is.
+      db.prepare("UPDATE items SET image_url = NULL, content_html = '<p>Body</p><img src=\"https://img.test/first.jpg\"><img src=\"https://img.test/second.jpg\">' WHERE id = ?").run(b);
+      db.prepare("UPDATE items SET image_url = 'https://img.test/feed.jpg' WHERE id = ?").run(a);
+      const pictures = (await call("/edition?images=original")).body.items as { id: number; imageUrl: string | null; layoutImageUrl: string | null }[];
+      assert.equal(pictures.find((item) => item.id === a)!.layoutImageUrl, "https://img.test/feed.jpg", "the feed's picture is the newspaper picture");
+      assert.equal(pictures.find((item) => item.id === b)!.layoutImageUrl, "https://img.test/first.jpg", "without a feed picture the first picture of the text is used");
+      assert.equal(pictures.find((item) => item.id === b)!.imageUrl, null, "imageUrl is not changed");
+      db.prepare("UPDATE items SET content_html = '<p>Body</p>' WHERE id = ?").run(b);
+      assert.equal(((await call("/edition?images=original")).body.items as { id: number; layoutImageUrl: string | null }[]).find((item) => item.id === b)!.layoutImageUrl, null, "no picture at all stays null");
+      const proxied = ((await call("/edition?images=proxy")).body.items as { id: number; layoutImageUrl: string | null }[]).find((item) => item.id === a)!.layoutImageUrl;
+      assert.match(proxied!, /\/items\/\d+\/image\?src=/, "pictures follow the image proxy like imageUrl");
       const ensured = await call("/edition/generate", "POST", { requestId: randomUUID(), force: true, expectedRevision: curated.revision });
       assert.equal(ensured.status, 200);
       assert.equal(ensured.body.id, curated.id);

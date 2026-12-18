@@ -4,7 +4,7 @@ import { Router, type Request } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { FULL_TEXT_STATUS } from "../items.js";
-import { findArchivedImage, fetchItemImage, withArchivedImages, withProxiedImages } from "../../feeds/archive.js";
+import { findArchivedImage, fetchItemImage, itemImageUrls, withArchivedImages, withProxiedImages } from "../../feeds/archive.js";
 import { warmReaderHtmlForResponse } from "../../feeds/articleContent.js";
 import { ImageCacheBusyError } from "../../feeds/imageCache.js";
 import { discoverFeeds } from "../../feeds/discovery.js";
@@ -681,6 +681,16 @@ resourcesRouter.get("/notes/export", (req, res) => {
 
 // ---- Curated Edition ("Deine Zeitung") ------------------------------------
 
+/**
+ * The picture a story shows in the newspaper: the feed's picture, else the first picture of the article's text.
+ * Served next to `imageUrl`, which stays as it is for every other use, so all clients set the same issue.
+ */
+function layoutImages(rows: Row[], req: Request): Map<number, string | null> {
+  const chosen = rows.map((row) => ({ ...row, image_url: row.image_url ?? itemImageUrls(row)[0] ?? null }));
+  const prepared = prepare(chosen, req, req.query.images === "proxy" ? "proxy" : "original", false);
+  return new Map(prepared.map((row) => [row.id, row.image_url ?? null]));
+}
+
 function editionResponse(req: Request, edition: ServerEdition) {
   const byId = new Map(findItemsForUser(req.user!.id, edition.itemIds).map((row) => [row.id, row]));
   const rows = edition.itemIds
@@ -690,9 +700,14 @@ function editionResponse(req: Request, edition: ServerEdition) {
   const mediaProgress = mediaPositions(req.user!.id, rows.map((r) => r.id));
   const hasNotes = itemsWithNotes(req.user!.id, rows.map((r) => r.id));
   const prepared = prepare(rows, req, req.query.images === "proxy" ? "proxy" : "original", false);
+  const layoutImage = layoutImages(rows, req);
   return {
     ...edition,
-    items: prepared.map((row) => ({ ...serializeItem(row, progress, false, hasNotes.has(row.id), mediaProgress), readingMinutes: readingMinutesOf(row) })),
+    items: prepared.map((row) => ({
+      ...serializeItem(row, progress, false, hasNotes.has(row.id), mediaProgress),
+      readingMinutes: readingMinutesOf(row),
+      layoutImageUrl: layoutImage.get(row.id) ?? null,
+    })),
   };
 }
 

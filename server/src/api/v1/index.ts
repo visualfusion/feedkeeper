@@ -49,6 +49,7 @@ const FEATURES = [
   "edition.overview",
   "edition.layout",
   "edition.reading-minutes",
+  "edition.layout-image",
   "edition.feedback",
   "search.fts",
   "account-capabilities",
