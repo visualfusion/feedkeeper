@@ -17,19 +17,25 @@ interface NewspaperGridProps {
 }
 
 function EditorialImage({ url, featured }: { url: string | null | undefined; featured: boolean }) {
-  const [status, setStatus] = useState<"loading" | "visible" | "hidden">("loading");
+  const [status, setStatus] = useState<"loading" | "visible" | "small" | "hidden">("loading");
   if (!url || !/^https?:\/\//i.test(url)) return null;
+  const aspect = featured ? "aspect-[3/2] lg:aspect-[16/9]" : "aspect-[3/2]";
 
   return (
-    <div className={status === "hidden" ? "hidden" : "overflow-hidden border-b border-[var(--c-border)] bg-[var(--c-bg)]"}>
+    <div className={status === "hidden" ? "hidden" : "relative overflow-hidden border-b border-[var(--c-border)] bg-[var(--c-bg)]"}>
+      {status === "small" && (
+        // Publishers such as The Guardian only offer a small signed thumbnail: show it whole on a blurred backdrop instead of dropping the picture.
+        <img src={url} alt="" aria-hidden="true" className={`absolute inset-0 h-full w-full scale-125 object-cover opacity-60 blur-2xl ${aspect}`} />
+      )}
       <img
         src={url}
         alt=""
         loading="lazy"
-        className={`w-full object-cover transition-transform duration-300 group-hover:scale-[1.025] ${featured ? "aspect-[3/2] lg:aspect-[16/9]" : "aspect-[3/2]"} ${status === "visible" ? "opacity-100" : "opacity-0"}`}
+        className={`relative w-full transition-transform duration-300 group-hover:scale-[1.025] ${aspect} ${status === "small" ? "object-contain" : "object-cover"} ${status === "loading" ? "opacity-0" : "opacity-100"}`}
         onLoad={(event) => {
           const { naturalWidth, naturalHeight } = event.currentTarget;
-          setStatus(naturalWidth >= (featured ? 400 : 160) && naturalHeight >= (featured ? 220 : 100) ? "visible" : "hidden");
+          if (naturalWidth >= (featured ? 400 : 160) && naturalHeight >= (featured ? 220 : 100)) setStatus("visible");
+          else setStatus(naturalWidth >= 96 && naturalHeight >= 64 ? "small" : "hidden");
         }}
         onError={() => setStatus("hidden")}
       />
