@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.57.4] - 2026-12-18
+
+### Added
+- Added per-host poll metrics to the log (`feed_poll_host_metrics`) with success counts, error counts by code and the last retry time for the hosts with the most errors.
+- Added a `feed_poll_throttled` log line, at most once per host and minute, for HTTP 429 and 503 responses. It records the status, the `Retry-After`, `Server` and `Via` headers and the remaining host cooldown.
+
 ## [0.57.3] - 2026-12-17
 
 ### Added
