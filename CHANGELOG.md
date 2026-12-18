@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.57.5] - 2026-12-18
+
+### Added
+- Added a `feed_poll_network_error` log line, at most once per host and minute, with the underlying cause of a failed fetch (for example `ECONNRESET` or `UND_ERR_CONNECT_TIMEOUT`) and the time until it failed. The per-host poll metrics now count errors by cause.
+
 ## [0.57.4] - 2026-12-18
 
 ### Added
