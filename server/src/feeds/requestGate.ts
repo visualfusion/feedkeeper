@@ -45,6 +45,7 @@ export class RequestGate {
     return new Promise((resolve, reject) => {
       const waiter: Waiter = { host, signal, priority, resolve, reject, abort: () => {
         this.waiting = this.waiting.filter(entry => entry !== waiter);
+        if (!this.waiting.length) this.clearGapTimer();
         reject(signal.reason);
       } };
       signal.addEventListener("abort", waiter.abort, { once: true });
@@ -97,16 +98,21 @@ export class RequestGate {
         this.pump();
       });
     }
+    if (!this.waiting.length) this.clearGapTimer();
   }
   /** Hosts with a request gap are retried once the gap has passed; one timer covers all of them. */
   private pumpAfter(ms: number) {
     if (this.gapTimer || this.stopped) return;
     this.gapTimer = setTimeout(() => { this.gapTimer = undefined; this.pump(); }, ms);
-    this.gapTimer.unref();
+  }
+  private clearGapTimer() {
+    if (!this.gapTimer) return;
+    clearTimeout(this.gapTimer);
+    this.gapTimer = undefined;
   }
   stop() {
     this.stopped = true;
-    if (this.gapTimer) clearTimeout(this.gapTimer);
+    this.clearGapTimer();
     for (const waiter of this.waiting.splice(0)) {
       waiter.signal.removeEventListener("abort", waiter.abort);
       waiter.reject(new PollShutdownError());
