@@ -18,7 +18,7 @@ interface Job { feed_id: number; host: string; enqueued_at: number; available_at
 type Attempt = (feed: Feed, signal: AbortSignal, interactive: boolean) => Promise<PollResult>;
 type Waiter = { promise: Promise<PollResult>; resolve: (result: PollResult) => void; timer: NodeJS.Timeout };
 
-interface HostStats { ok: number; errors: Record<string, number>; lastError: string | null; lastErrorAt: number | null; lastRetryAt: number | null }
+interface HostStats { ok: number; errors: Record<string, number>; causes: Record<string, number>; lastError: string | null; lastErrorAt: number | null; lastRetryAt: number | null }
 const HOST_METRICS_LIMIT = 15;
 const THROTTLE_LOG_INTERVAL_MS = 60_000;
 
@@ -37,6 +37,17 @@ export function errorBackoffMs(pollIntervalMinutes: number, consecutiveErrors: n
 function isTransient(error: unknown): boolean {
   return error instanceof FeedHttpError ? [408, 425, 429, 500, 502, 503, 504].includes(error.status)
     : error instanceof TypeError || error instanceof RequestQueueFullError || (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name));
+}
+/** Underlying reason of a failed fetch (e.g. ECONNRESET, UND_ERR_CONNECT_TIMEOUT, CERT_HAS_EXPIRED); fetch hides it in `cause`. */
+export function networkCause(error: unknown): string | null {
+  if (!(error instanceof TypeError)) return null;
+  const cause = (error as { cause?: unknown }).cause;
+  if (cause && typeof cause === "object") {
+    const { code, name } = cause as { code?: unknown; name?: unknown };
+    if (typeof code === "string" && code) return code;
+    if (typeof name === "string" && name) return name;
+  }
+  return "unknown";
 }
 export function pollErrorCode(error: unknown): string {
   if (error instanceof FeedBlockedError) return FEED_BLOCKED_ERROR;
@@ -233,6 +244,7 @@ export class PollQueue {
     }
   }
   private async run(job: Job, feed: Feed, signal: AbortSignal, interactive: boolean): Promise<PollResult> {
+    const startedAt = Date.now();
     try {
       const result = await this.attempt(feed, signal, interactive);
       db.prepare("DELETE FROM feed_poll_jobs WHERE feed_id = ?").run(feed.id);
@@ -250,7 +262,9 @@ export class PollQueue {
       if (error instanceof FeedHttpError && [429, 503].includes(error.status)) this.counters.throttled++;
       const message = pollErrorCode(error);
       this.errorCounts[message] = (this.errorCounts[message] ?? 0) + 1;
-      this.recordHost(job.host, message, error instanceof FeedHttpError ? error.retryAt : undefined);
+      const cause = networkCause(error);
+      this.recordHost(job.host, message, error instanceof FeedHttpError ? error.retryAt : undefined, cause);
+      if (cause) this.logNetworkError(job.host, feed.id, cause, Date.now() - startedAt);
       if (error instanceof FeedHttpError && [429, 503].includes(error.status)) this.logThrottle(job.host, feed.id, error);
       const transient = isTransient(error);
       const retry = transient && job.attempts < this.settings.maxRetries;
@@ -273,14 +287,15 @@ export class PollQueue {
       return { newItems: 0, error: message, ...(transient ? { deferred: true, retryAt: resumeAt } : {}) };
     }
   }
-  private recordHost(host: string, code: string | null, retryAt?: number): void {
-    const stats = this.hostStats.get(host) ?? { ok: 0, errors: {}, lastError: null, lastErrorAt: null, lastRetryAt: null };
+  private recordHost(host: string, code: string | null, retryAt?: number, cause?: string | null): void {
+    const stats = this.hostStats.get(host) ?? { ok: 0, errors: {}, causes: {}, lastError: null, lastErrorAt: null, lastRetryAt: null };
     if (code === null) stats.ok++;
     else {
       stats.errors[code] = (stats.errors[code] ?? 0) + 1;
       stats.lastError = code;
       stats.lastErrorAt = Date.now();
       if (retryAt) stats.lastRetryAt = retryAt;
+      if (cause) stats.causes[cause] = (stats.causes[cause] ?? 0) + 1;
     }
     this.hostStats.set(host, stats);
   }
@@ -292,6 +307,14 @@ export class PollQueue {
     console.log(JSON.stringify({ event: "feed_poll_throttled", host, feedId, status: error.status,
       retryAfter: error.detail?.retryAfter ?? null, server: error.detail?.server ?? null, via: error.detail?.via ?? null,
       retryInMs: error.retryAt ? Math.max(0, error.retryAt - now) : null, hostCooldownMs: Math.max(0, feedRequests.cooldown(host) - now) }));
+  }
+  /** One line per host and minute with the underlying reason and the time until the attempt failed. */
+  private logNetworkError(host: string, feedId: number, cause: string, elapsedMs: number): void {
+    const now = Date.now();
+    const key = `net:${host}`;
+    if (now - (this.throttleLoggedAt.get(key) ?? 0) < THROTTLE_LOG_INTERVAL_MS) return;
+    this.throttleLoggedAt.set(key, now);
+    console.log(JSON.stringify({ event: "feed_poll_network_error", host, feedId, cause, elapsedMs }));
   }
   /** Cumulative per-host outcomes since start; only hosts with errors, worst first. */
   hostMetrics() {

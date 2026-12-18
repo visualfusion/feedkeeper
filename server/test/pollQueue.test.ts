@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 process.env.DATABASE_PATH = ":memory:";
 process.env.SESSION_SECRET = "poll-queue-test-secret-at-least-32-chars";
 const { db, runMigrations } = await import("../src/db/index.js");
-const { PollQueue, retryDelay, errorBackoffMs } = await import("../src/feeds/pollQueue.js");
+const { PollQueue, retryDelay, errorBackoffMs, networkCause } = await import("../src/feeds/pollQueue.js");
 const { readPollSettings } = await import("../src/feeds/pollSettings.js");
 const { FeedHttpError } = await import("../src/feeds/fetcher.js");
 const { createFeed, subscribe } = await import("../src/feeds/repository.js");
@@ -221,6 +221,30 @@ test("poll queue: per-host metrics aggregate outcomes and throttle logs are rate
     assert.equal(throttled.length, 1, "one throttle line per host and minute");
     assert.equal(throttled[0].retryAfter, "120");
     assert.equal(throttled[0].server, "test-edge");
+    await q.stop();
+  } finally { console.log = original; }
+});
+
+test("poll queue: network failures record the underlying cause per host", async () => {
+  reset();
+  assert.equal(networkCause(new TypeError("fetch failed", { cause: Object.assign(new Error("x"), { code: "ECONNRESET" }) })), "ECONNRESET");
+  assert.equal(networkCause(new TypeError("fetch failed")), "unknown");
+  assert.equal(networkCause(new Error("other")), null);
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (line: unknown) => { lines.push(String(line)); };
+  try {
+    const f1 = feed("reset.example.test", 1);
+    const f2 = feed("reset.example.test", 2);
+    const q = new PollQueue(async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("x"), { code: "ECONNRESET" }) }); },
+      () => true, { ...settings, maxRetries: 0 });
+    await q.submit(f1); await q.submit(f2);
+    const host = q.hostMetrics().find(h => h.host === "reset.example.test")!;
+    assert.deepEqual(host.causes, { ECONNRESET: 2 });
+    const logged = lines.map(l => JSON.parse(l)).filter(l => l.event === "feed_poll_network_error");
+    assert.equal(logged.length, 1);
+    assert.equal(logged[0].cause, "ECONNRESET");
+    assert.equal(typeof logged[0].elapsedMs, "number");
     await q.stop();
   } finally { console.log = original; }
 });
