@@ -18,6 +18,10 @@ interface Job { feed_id: number; host: string; enqueued_at: number; available_at
 type Attempt = (feed: Feed, signal: AbortSignal, interactive: boolean) => Promise<PollResult>;
 type Waiter = { promise: Promise<PollResult>; resolve: (result: PollResult) => void; timer: NodeJS.Timeout };
 
+interface HostStats { ok: number; errors: Record<string, number>; lastError: string | null; lastErrorAt: number | null; lastRetryAt: number | null }
+const HOST_METRICS_LIMIT = 15;
+const THROTTLE_LOG_INTERVAL_MS = 60_000;
+
 const MAX_ERROR_BACKOFF_MS = 24 * 60 * 60_000;
 
 export function retryDelay(attempt: number, settings: PollSettings, random = Math.random()): number {
@@ -66,6 +70,8 @@ export class PollQueue {
   private errorCounts: Record<string, number> = {};
   private counters = { succeeded: 0, newItems: 0, completed: 0, errors: 0, retries: 0, throttled: 0, coalesced: 0, deferred: 0, durationMs: 0, maxDurationMs: 0, startLagMs: 0, maxStartLagMs: 0 };
   private since = Date.now();
+  private hostStats = new Map<string, HostStats>();
+  private throttleLoggedAt = new Map<string, number>();
 
   constructor(private attempt: Attempt, private eligible: (feedId: number) => boolean, readonly settings = readPollSettings()) {
     configurePollHostCooldowns();
@@ -147,6 +153,7 @@ export class PollQueue {
       this.logTimer = setInterval(() => {
         try {
           console.log(JSON.stringify({ event: "feed_poll_metrics", ...this.metrics() }));
+          console.log(JSON.stringify({ event: "feed_poll_host_metrics", hosts: this.hostMetrics() }));
           db.prepare("DELETE FROM feed_poll_hosts WHERE retry_at <= ?").run(Date.now());
         } catch { console.error(JSON.stringify({ event: "feed_poll_queue_error", code: "metrics_storage_failure" })); }
       }, 60_000);
@@ -229,7 +236,8 @@ export class PollQueue {
     try {
       const result = await this.attempt(feed, signal, interactive);
       db.prepare("DELETE FROM feed_poll_jobs WHERE feed_id = ?").run(feed.id);
-      if (!result.error) { this.counters.succeeded++; this.counters.newItems += result.newItems; }
+      if (!result.error) { this.counters.succeeded++; this.counters.newItems += result.newItems; this.recordHost(job.host, null); }
+      else this.recordHost(job.host, result.error);
       return result;
     } catch (error) {
       if (this.stopped || error instanceof PollShutdownError) return { newItems: 0, error: null, deferred: true };
@@ -242,6 +250,8 @@ export class PollQueue {
       if (error instanceof FeedHttpError && [429, 503].includes(error.status)) this.counters.throttled++;
       const message = pollErrorCode(error);
       this.errorCounts[message] = (this.errorCounts[message] ?? 0) + 1;
+      this.recordHost(job.host, message, error instanceof FeedHttpError ? error.retryAt : undefined);
+      if (error instanceof FeedHttpError && [429, 503].includes(error.status)) this.logThrottle(job.host, feed.id, error);
       const transient = isTransient(error);
       const retry = transient && job.attempts < this.settings.maxRetries;
       const retryAt = Math.max(Date.now() + retryDelay(job.attempts, this.settings), error instanceof FeedHttpError ? error.retryAt ?? 0 : 0);
@@ -262,6 +272,34 @@ export class PollQueue {
       if (retry) this.counters.retries++;
       return { newItems: 0, error: message, ...(transient ? { deferred: true, retryAt: resumeAt } : {}) };
     }
+  }
+  private recordHost(host: string, code: string | null, retryAt?: number): void {
+    const stats = this.hostStats.get(host) ?? { ok: 0, errors: {}, lastError: null, lastErrorAt: null, lastRetryAt: null };
+    if (code === null) stats.ok++;
+    else {
+      stats.errors[code] = (stats.errors[code] ?? 0) + 1;
+      stats.lastError = code;
+      stats.lastErrorAt = Date.now();
+      if (retryAt) stats.lastRetryAt = retryAt;
+    }
+    this.hostStats.set(host, stats);
+  }
+  /** One line per host and minute: enough to tell rate limiting from bot checks without flooding the log. */
+  private logThrottle(host: string, feedId: number, error: FeedHttpError): void {
+    const now = Date.now();
+    if (now - (this.throttleLoggedAt.get(host) ?? 0) < THROTTLE_LOG_INTERVAL_MS) return;
+    this.throttleLoggedAt.set(host, now);
+    console.log(JSON.stringify({ event: "feed_poll_throttled", host, feedId, status: error.status,
+      retryAfter: error.detail?.retryAfter ?? null, server: error.detail?.server ?? null, via: error.detail?.via ?? null,
+      retryInMs: error.retryAt ? Math.max(0, error.retryAt - now) : null, hostCooldownMs: Math.max(0, feedRequests.cooldown(host) - now) }));
+  }
+  /** Cumulative per-host outcomes since start; only hosts with errors, worst first. */
+  hostMetrics() {
+    return [...this.hostStats.entries()]
+      .map(([host, stats]) => ({ host, ...stats, errorTotal: Object.values(stats.errors).reduce((sum, n) => sum + n, 0) }))
+      .filter(entry => entry.errorTotal > 0)
+      .sort((a, b) => b.errorTotal - a.errorTotal)
+      .slice(0, HOST_METRICS_LIMIT);
   }
   private resolve(id: number, result: PollResult) {
     const waiter = this.waiters.get(id);

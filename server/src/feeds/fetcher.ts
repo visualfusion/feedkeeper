@@ -69,7 +69,7 @@ function cacheLifetime(headers: { get(name: string): string | null }): number | 
 }
 
 export class FeedHttpError extends Error {
-  constructor(public status: number, public retryAt: number | undefined, public host: string) {
+  constructor(public status: number, public retryAt: number | undefined, public host: string, public detail?: { retryAfter: string | null; server: string | null; via: string | null }) {
     super(`Feed responded with HTTP ${status}`);
   }
 }
@@ -207,7 +207,9 @@ async function downloadPublic(
             feedRequests.defer(host, retryAt);
           }
           await response.body?.cancel();
-          throw new FeedHttpError(response.status, retryAt, host);
+          throw new FeedHttpError(response.status, retryAt, host, {
+            retryAfter: response.headers.get("retry-after"), server: response.headers.get("server"), via: response.headers.get("via"),
+          });
         }
         const contentLength = response.headers.get("content-length");
         if (contentLength && Number(contentLength) > opts.maxBytes) {

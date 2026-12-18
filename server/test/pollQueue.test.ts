@@ -198,3 +198,29 @@ test("poll queue: repeated errors apply exponential backoff in both run and seed
   await q.stop();
 });
 
+
+test("poll queue: per-host metrics aggregate outcomes and throttle logs are rate-limited", async () => {
+  reset();
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (line: unknown) => { lines.push(String(line)); };
+  try {
+    const bad = [feed("limited.example.test", 1), feed("limited.example.test", 2)];
+    const good = feed("fine.example.test", 1);
+    const q = new PollQueue(async f => {
+      if (f.url.includes("limited.example.test")) throw new FeedHttpError(503, undefined, "limited.example.test", { retryAfter: "120", server: "test-edge", via: null });
+      return { newItems: 0, error: null };
+    }, () => true, { ...settings, maxRetries: 0 });
+    for (const f of bad) await q.submit(f);
+    await q.submit(good);
+    const hosts = q.hostMetrics();
+    assert.equal(hosts.length, 1, "only hosts with errors are reported");
+    assert.equal(hosts[0].host, "limited.example.test");
+    assert.deepEqual(hosts[0].errors, { feed_http_503: 2 });
+    const throttled = lines.map(l => JSON.parse(l)).filter(l => l.event === "feed_poll_throttled");
+    assert.equal(throttled.length, 1, "one throttle line per host and minute");
+    assert.equal(throttled[0].retryAfter, "120");
+    assert.equal(throttled[0].server, "test-edge");
+    await q.stop();
+  } finally { console.log = original; }
+});
