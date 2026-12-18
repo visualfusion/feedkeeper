@@ -209,6 +209,7 @@ export function ArticleReaderModal({
     if (!isOpen || !heroImageUrl) return;
     let cancelled = false;
     const image = new Image();
+    image.referrerPolicy = "no-referrer";
     image.onload = () => {
       if (!cancelled && image.naturalWidth > 0 && image.naturalHeight > 0) {
         setLeadImage({ src: heroImageUrl, width: image.naturalWidth, height: image.naturalHeight });
@@ -300,6 +301,7 @@ export function ArticleReaderModal({
             <img
               src={visibleLeadImage.src}
               alt=""
+              referrerPolicy="no-referrer"
               className="block w-full max-h-[380px] object-cover"
               onError={() => setLeadImage(null)}
             />
@@ -315,7 +317,7 @@ export function ArticleReaderModal({
                   className="float-right ml-4 mb-3 sm:ml-6 rounded-xl overflow-hidden border border-[var(--c-border)] bg-[var(--c-bg)] shadow-xs"
                   style={{ width: visibleLeadImage.width, maxWidth: "42%" }}
                 >
-                  <img src={visibleLeadImage.src} alt="" className="block w-full h-auto" onError={() => setLeadImage(null)} />
+                  <img src={visibleLeadImage.src} alt="" referrerPolicy="no-referrer" className="block w-full h-auto" onError={() => setLeadImage(null)} />
                 </div>
               )}
 

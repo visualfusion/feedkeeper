@@ -33,6 +33,7 @@ export function MediaShowHeader({ feed }: { feed: Feed }) {
       <img
         src={cover}
         alt=""
+        referrerPolicy="no-referrer"
         className="h-20 w-20 sm:h-24 sm:w-24 rounded-xl object-cover shrink-0 border border-[var(--c-border)] bg-[var(--c-bg)]"
       />
       <div className="min-w-0 flex-1">
@@ -130,6 +131,7 @@ export function PodcastEpisodeList({
               <img
                 src={item.image_url || feed?.artwork_url || `/api/feeds/${item.feed_id}/icon`}
                 alt=""
+                referrerPolicy="no-referrer"
                 className="h-12 w-12 rounded-lg object-cover shrink-0 border border-[var(--c-border)] bg-[var(--c-bg)]"
                 loading="lazy"
               />
@@ -219,7 +221,7 @@ export function VideoFeedGrid({
           >
             <div className="relative aspect-video w-full bg-black overflow-hidden">
               {item.image_url ? (
-                <img src={item.image_url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                <img src={item.image_url} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" loading="lazy" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-white/60">
                   <svg className="w-10 h-10" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3" /></svg>

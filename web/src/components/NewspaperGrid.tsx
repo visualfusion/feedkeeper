@@ -25,12 +25,13 @@ function EditorialImage({ url, featured }: { url: string | null | undefined; fea
     <div className={status === "hidden" ? "hidden" : "relative overflow-hidden border-b border-[var(--c-border)] bg-[var(--c-bg)]"}>
       {status === "small" && (
         // Publishers such as The Guardian only offer a small signed thumbnail: show it whole on a blurred backdrop instead of dropping the picture.
-        <img src={url} alt="" aria-hidden="true" className={`absolute inset-0 h-full w-full scale-125 object-cover opacity-60 blur-2xl ${aspect}`} />
+        <img src={url} alt="" aria-hidden="true" referrerPolicy="no-referrer" className={`absolute inset-0 h-full w-full scale-125 object-cover opacity-60 blur-2xl ${aspect}`} />
       )}
       <img
         src={url}
         alt=""
         loading="lazy"
+        referrerPolicy="no-referrer"
         className={`relative w-full transition-transform duration-300 group-hover:scale-[1.025] ${aspect} ${status === "small" ? "object-contain" : "object-cover"} ${status === "loading" ? "opacity-0" : "opacity-100"}`}
         onLoad={(event) => {
           const { naturalWidth, naturalHeight } = event.currentTarget;

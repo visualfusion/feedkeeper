@@ -71,6 +71,8 @@ const sanitizeConfig = {
   USE_PROFILES: { html: true },
   // `data-media` and `data-source` are set by the server for videos, social posts and audio players, which show as a card.
   ALLOWED_ATTR: ["href", "src", "alt", "title", "width", "height", "data-media", "data-source"],
+  // Every picture gets `referrerpolicy="no-referrer"` before sanitizing; DOMPurify would drop it otherwise.
+  ADD_ATTR: ["referrerpolicy"],
   FORBID_TAGS: ["form", "input", "button", "textarea", "select", "style", "video", "audio", "source"],
 };
 
@@ -165,6 +167,8 @@ export function sanitizeHtml(rawHtml: string, options: SanitizeOptions = {}): st
       }
     } else {
       img.setAttribute("src", src);
+      // Publishers that block hotlinking answer a request with a foreign Referer with a placeholder picture.
+      img.setAttribute("referrerpolicy", "no-referrer");
       // Load eagerly: Safari lazy-loads images inside the reader's own scroll area
       // unreliably, so they briefly vanish while scrolling.
       img.removeAttribute("loading");

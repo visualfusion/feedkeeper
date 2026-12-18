@@ -26,6 +26,7 @@ test("removes active content and unsafe links from article HTML", () => {
   assert.match(clean, /src="https:\/\/example\.com\/photo\.jpg"/);
   assert.match(clean, /href="https:\/\/example\.com\/story"/);
   assert.match(clean, /rel="noopener noreferrer"/);
+  assert.match(clean, /<img[^>]*referrerpolicy="no-referrer"/, "pictures are requested without a Referer, so publishers that block hotlinking answer with the real picture");
 });
 
 test("removes the repeated hero image while preserving article text", () => {

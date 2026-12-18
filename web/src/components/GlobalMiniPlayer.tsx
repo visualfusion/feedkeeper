@@ -34,7 +34,7 @@ export function GlobalMiniPlayer() {
             className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
           >
             {item.image_url ? (
-              <img src={item.image_url} alt="" className="h-10 w-10 rounded-lg object-cover shrink-0 border border-[var(--c-border)]" />
+              <img src={item.image_url} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-lg object-cover shrink-0 border border-[var(--c-border)]" />
             ) : (
               <div className="h-10 w-10 rounded-lg bg-[var(--c-surface-hover)] border border-[var(--c-border)] flex items-center justify-center shrink-0 text-[var(--c-text-muted)]">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -106,7 +106,7 @@ export function GlobalMiniPlayer() {
 
             {item.image_url && (
               <div className="mb-4 flex justify-center">
-                <img src={item.image_url} alt="" className="w-48 h-48 rounded-2xl object-cover border border-[var(--c-border)] shadow-md" />
+                <img src={item.image_url} alt="" referrerPolicy="no-referrer" className="w-48 h-48 rounded-2xl object-cover border border-[var(--c-border)] shadow-md" />
               </div>
             )}
 
