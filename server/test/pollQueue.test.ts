@@ -248,3 +248,22 @@ test("poll queue: network failures record the underlying cause per host", async 
     await q.stop();
   } finally { console.log = original; }
 });
+
+test("poll queue: queue breakdown lists hosts by due jobs and active cooldowns", async () => {
+  reset();
+  db.exec("DELETE FROM feed_poll_jobs");
+  const q = new PollQueue(async () => ({ newItems: 0, error: null }), () => true, settings);
+  for (let i = 0; i < 3; i++) q.enqueue(feed("many.example.test", i));
+  q.enqueue(feed("few.example.test", 1));
+  db.prepare("INSERT INTO feed_poll_hosts(host,retry_at) VALUES (?,?)").run("many.example.test", Date.now() + 60_000);
+  const queue = q.queueByHost();
+  assert.equal(queue[0].host, "many.example.test");
+  assert.equal(queue[0].due, 3);
+  assert.equal(queue[0].pending, 3);
+  assert.equal(queue[1].host, "few.example.test");
+  const cooldowns = q.activeCooldowns();
+  assert.equal(cooldowns.length, 1);
+  assert.equal(cooldowns[0].host, "many.example.test");
+  assert.ok(cooldowns[0].remainingMs > 0 && cooldowns[0].remainingMs <= 60_000);
+  await q.stop();
+});

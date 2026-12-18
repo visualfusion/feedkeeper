@@ -164,7 +164,7 @@ export class PollQueue {
       this.logTimer = setInterval(() => {
         try {
           console.log(JSON.stringify({ event: "feed_poll_metrics", ...this.metrics() }));
-          console.log(JSON.stringify({ event: "feed_poll_host_metrics", hosts: this.hostMetrics() }));
+          console.log(JSON.stringify({ event: "feed_poll_host_metrics", hosts: this.hostMetrics(), queue: this.queueByHost(), cooldowns: this.activeCooldowns() }));
           db.prepare("DELETE FROM feed_poll_hosts WHERE retry_at <= ?").run(Date.now());
         } catch { console.error(JSON.stringify({ event: "feed_poll_queue_error", code: "metrics_storage_failure" })); }
       }, 60_000);
@@ -315,6 +315,19 @@ export class PollQueue {
     if (now - (this.throttleLoggedAt.get(key) ?? 0) < THROTTLE_LOG_INTERVAL_MS) return;
     this.throttleLoggedAt.set(key, now);
     console.log(JSON.stringify({ event: "feed_poll_network_error", host, feedId, cause, elapsedMs }));
+  }
+  /** Hosts holding the most due jobs: shows which sources fill the queue and how long they have waited. */
+  queueByHost() {
+    const now = Date.now();
+    return db.prepare<[number, number, number], { host: string; pending: number; due: number; oldestMs: number }>(`SELECT host, COUNT(*) pending,
+      COALESCE(SUM(available_at <= ?),0) due, COALESCE(MAX(? - enqueued_at),0) oldestMs FROM feed_poll_jobs
+      GROUP BY host ORDER BY due DESC, pending DESC LIMIT ?`).all(now, now, HOST_METRICS_LIMIT);
+  }
+  /** Hosts currently held back by a rate-limit cooldown, with the remaining time. */
+  activeCooldowns() {
+    const now = Date.now();
+    return db.prepare<[number, number], { host: string; remainingMs: number }>(`SELECT host, retry_at - ? remainingMs FROM feed_poll_hosts
+      WHERE retry_at > ? ORDER BY retry_at DESC LIMIT 20`).all(now, now);
   }
   /** Cumulative per-host outcomes since start; only hosts with errors, worst first. */
   hostMetrics() {
