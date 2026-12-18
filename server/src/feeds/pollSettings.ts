@@ -3,6 +3,16 @@ import { APP_VERSION } from "../version.js";
 export const DEFAULT_POLL_USER_AGENT = `Mozilla/5.0 (compatible; FeedKeeper/${APP_VERSION}; +https://github.com/visualfusion/feedkeeper)`;
 export const PLAIN_POLL_USER_AGENT = `FeedKeeper/${APP_VERSION} (+https://github.com/visualfusion/feedkeeper)`;
 
+/**
+ * Hosts that rate-limit by source IP get a stricter budget than the global defaults.
+ * Google News answers HTTP 429 above roughly 25 requests per minute from a data center address.
+ */
+export interface HostPolicy { concurrency: number; minIntervalMinutes: number; requestGapMs: number }
+const HOST_POLICIES: Record<string, HostPolicy> = {
+  "news.google.com": { concurrency: 1, minIntervalMinutes: 30, requestGapMs: 2_000 },
+};
+export function hostPolicy(host: string): HostPolicy | undefined { return HOST_POLICIES[host]; }
+
 /** Kept independent of application config so the guarded downloader also works in CLI tools. */
 function integer(name: string, fallback: number, min: number, max: number): number {
   const raw = process.env[name];

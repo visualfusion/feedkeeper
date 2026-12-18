@@ -5,7 +5,7 @@ import { findFeedById, updateFeedAfterPoll, type Feed } from "./repository.js";
 import { FeedHttpError } from "./fetcher.js";
 import { FEED_BLOCKED_ERROR, FeedBlockedError } from "./blockedHosts.js";
 import { feedRequests, PollDeferredError, PollShutdownError, RequestQueueFullError, sourceHost } from "./requestGate.js";
-import { readPollSettings, type PollSettings } from "./pollSettings.js";
+import { hostPolicy, readPollSettings, type PollSettings } from "./pollSettings.js";
 import { pushOutboxMetrics } from "../pushOutbox.js";
 
 // Created when the core is loaded at startup, outside HTTP middleware. Background attempts
@@ -145,6 +145,8 @@ export class PollQueue {
           for (const feed of rows) {
             if (this.active.has(feed.id)) continue;
             if (feed.last_polled_at && Date.parse(feed.last_polled_at) + errorBackoffMs(feed.poll_interval_minutes, feed.consecutive_errors ?? 0) > now) continue;
+            const minIntervalMs = (hostPolicy(sourceHost(feed.url))?.minIntervalMinutes ?? 0) * 60_000;
+            if (feed.last_polled_at && Date.parse(feed.last_polled_at) + minIntervalMs > now) continue;
             this.enqueue(feed);
           }
         })();
@@ -186,7 +188,7 @@ export class PollQueue {
   private pump() {
     while (!this.stopped && this.active.size < this.settings.concurrency) {
       const blockedHosts = [...new Set([...this.active.values()].map(entry => entry.host))]
-        .filter(host => [...this.active.values()].filter(entry => entry.host === host).length >= this.settings.hostConcurrency);
+        .filter(host => [...this.active.values()].filter(entry => entry.host === host).length >= (hostPolicy(host)?.concurrency ?? this.settings.hostConcurrency));
       // Feeds somebody is waiting for come first; everything else keeps its order of arrival.
       const job = db.prepare<[number, string, string, number, string], Job>(`SELECT j.* FROM feed_poll_jobs j
         WHERE j.available_at <= ?

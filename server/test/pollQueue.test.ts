@@ -267,3 +267,37 @@ test("poll queue: queue breakdown lists hosts by due jobs and active cooldowns",
   assert.ok(cooldowns[0].remainingMs > 0 && cooldowns[0].remainingMs <= 60_000);
   await q.stop();
 });
+
+test("poll queue: news.google.com is polled at most every 30 minutes, one request at a time and 2 seconds apart", async () => {
+  reset();
+  db.exec("DELETE FROM feed_poll_jobs");
+  const recent = new Date(Date.now() - 20 * 60_000).toISOString();
+  const old = new Date(Date.now() - 40 * 60_000).toISOString();
+  const young = feed("news.google.com", "young"); const aged = feed("news.google.com", "aged"); const other = feed("other.example.test", "other");
+  db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id IN (?, ?)").run(recent, young.id, other.id);
+  db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id = ?").run(old, aged.id);
+  const seen: number[] = [];
+  const q = new PollQueue(async f => { seen.push(f.id); return { newItems: 0, error: null }; }, () => true, settings);
+  await q.seedDue();
+  await until(() => seen.length >= 2);
+  await q.stop();
+  assert.ok(!seen.includes(young.id), "polled 20 minutes ago, below the 30 minute minimum for this host");
+  assert.ok(seen.includes(aged.id));
+  assert.ok(seen.includes(other.id), "other hosts keep the feed's own 15 minute interval");
+});
+
+test("request gate: hosts with a policy run one request at a time with a gap between starts", async () => {
+  const { RequestGate } = await import("../src/feeds/requestGate.js");
+  const gate = new RequestGate({ ...settings, concurrency: 4, hostConcurrency: 2 });
+  const controller = new AbortController();
+  const starts: number[] = [];
+  let running = 0; let maximum = 0;
+  await Promise.all([1, 2, 3].map(async () => {
+    const release = await gate.acquire("news.google.com", controller.signal);
+    starts.push(Date.now()); running++; maximum = Math.max(maximum, running);
+    await sleep(10); running--; release();
+  }));
+  assert.equal(maximum, 1);
+  assert.ok(starts[1] - starts[0] >= 1_900 && starts[2] - starts[1] >= 1_900, `gaps were ${starts[1] - starts[0]} and ${starts[2] - starts[1]} ms`);
+  gate.stop();
+});

@@ -1,4 +1,4 @@
-import { readPollSettings } from "./pollSettings.js";
+import { hostPolicy, readPollSettings } from "./pollSettings.js";
 
 export class PollDeferredError extends Error {
   constructor(public retryAt: number, public host: string) { super("poll_deferred"); }
@@ -24,6 +24,8 @@ type Waiter = { host: string; signal: AbortSignal; priority: RequestPriority; re
 export class RequestGate {
   private running = 0;
   private hosts = new Map<string, number>();
+  private lastStart = new Map<string, number>();
+  private gapTimer: NodeJS.Timeout | undefined;
   private waiting: Waiter[] = [];
   private stopped = false;
   cooldown: (host: string) => number = () => 0;
@@ -74,7 +76,13 @@ export class RequestGate {
         waiter.reject(new PollDeferredError(until, waiter.host));
         continue;
       }
-      if (this.running >= this.limits.concurrency || (this.hosts.get(waiter.host) ?? 0) >= this.limits.hostConcurrency) { i++; continue; }
+      const policy = hostPolicy(waiter.host);
+      if (this.running >= this.limits.concurrency || (this.hosts.get(waiter.host) ?? 0) >= (policy?.concurrency ?? this.limits.hostConcurrency)) { i++; continue; }
+      if (policy) {
+        const wait = (this.lastStart.get(waiter.host) ?? 0) + policy.requestGapMs - Date.now();
+        if (wait > 0) { this.pumpAfter(wait); i++; continue; }
+        this.lastStart.set(waiter.host, Date.now());
+      }
       this.waiting.splice(i, 1);
       waiter.signal.removeEventListener("abort", waiter.abort);
       this.running++;
@@ -90,8 +98,15 @@ export class RequestGate {
       });
     }
   }
+  /** Hosts with a request gap are retried once the gap has passed; one timer covers all of them. */
+  private pumpAfter(ms: number) {
+    if (this.gapTimer || this.stopped) return;
+    this.gapTimer = setTimeout(() => { this.gapTimer = undefined; this.pump(); }, ms);
+    this.gapTimer.unref();
+  }
   stop() {
     this.stopped = true;
+    if (this.gapTimer) clearTimeout(this.gapTimer);
     for (const waiter of this.waiting.splice(0)) {
       waiter.signal.removeEventListener("abort", waiter.abort);
       waiter.reject(new PollShutdownError());
