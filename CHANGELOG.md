@@ -2,6 +2,15 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.58.0] - 2026-12-18
+
+### Added
+- Added `readingMinutes`, `layoutImageUrl` and `layoutImageFocus` to the articles of `GET /api/v1/edition`, advertised as `edition.reading-minutes`, `edition.layout-image` and `edition.layout-image-focus`. `readingMinutes` counts 220 words or 450 Japanese characters per minute. `layoutImageUrl` is the feed picture or, without one, the first picture of the article text. `layoutImageFocus` is the point a picture is cropped around when its address names one (`fp-x` and `fp-y`, or `_fpx` and `_fpy` in the file name). Clients use these fields to set the same newspaper layout. `imageUrl` is unchanged.
+
+### Changed
+- Limited polling of `news.google.com` to one request at a time, a 2 second gap between requests and at most one poll per feed every 30 minutes, to stay below its rate limit.
+- Showed small publisher thumbnails on newspaper cards in the web app on a blurred backdrop instead of hiding them.
+
 ## [0.57.6] - 2026-12-18
 
 ### Added
