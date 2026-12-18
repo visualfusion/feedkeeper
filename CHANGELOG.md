@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.57.6] - 2026-12-18
+
+### Added
+- Added `queue` and `cooldowns` to the `feed_poll_host_metrics` log line. `queue` lists the hosts with the most due poll jobs and how long they have waited. `cooldowns` lists the hosts currently held back by a rate limit and the time remaining.
+
 ## [0.57.5] - 2026-12-18
 
 ### Added
