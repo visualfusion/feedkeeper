@@ -285,6 +285,7 @@ test("server editions and app preferences keep devices in step without changing 
       assert.equal((await call("/edition/generate", "POST", { requestId: randomUUID() })).status, 404);
       const curated = editions.publishCuratedEdition(owner, { itemIds: [b, a], expectedRevision: 0 });
       assert.deepEqual((await call("/edition")).body.items.map((item: { id: number }) => item.id), [b, a]);
+      assert.ok((await call("/edition")).body.items.every((item: { readingMinutes: number }) => Number.isInteger(item.readingMinutes) && item.readingMinutes >= 1), "edition items carry the reading time");
       const ensured = await call("/edition/generate", "POST", { requestId: randomUUID(), force: true, expectedRevision: curated.revision });
       assert.equal(ensured.status, 200);
       assert.equal(ensured.body.id, curated.id);

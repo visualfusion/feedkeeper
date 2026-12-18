@@ -48,6 +48,7 @@ const FEATURES = [
   "native-preferences.client-settings",
   "edition.overview",
   "edition.layout",
+  "edition.reading-minutes",
   "edition.feedback",
   "search.fts",
   "account-capabilities",

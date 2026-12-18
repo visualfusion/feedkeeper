@@ -48,6 +48,7 @@ import { blockedUrlBody } from "../../feeds/blockedHosts.js";
 import { MAX_SUBSCRIPTION_BATCH, fetchStatusFor, subscribeBatch } from "../../feeds/batchSubscribe.js";
 import { buildOverview } from "../../mcp/digest.js";
 import { decodeCursor, encodeCursor } from "../../mcp/items.js";
+import { readingMinutesOf } from "../../feeds/readingTime.js";
 import { readingPositions, serializeItem, serializeSubscriptionDetail } from "./serialize.js";
 import { mediaPositions, upsertMediaPosition } from "../../feeds/mediaPosition.js";
 import { dismissEdition, editionCandidates, ensureEditionSchema, getEdition, getEditionState, type ServerEdition } from "../../native/editions.js";
@@ -691,7 +692,7 @@ function editionResponse(req: Request, edition: ServerEdition) {
   const prepared = prepare(rows, req, req.query.images === "proxy" ? "proxy" : "original", false);
   return {
     ...edition,
-    items: prepared.map((row) => serializeItem(row, progress, false, hasNotes.has(row.id), mediaProgress)),
+    items: prepared.map((row) => ({ ...serializeItem(row, progress, false, hasNotes.has(row.id), mediaProgress), readingMinutes: readingMinutesOf(row) })),
   };
 }
 

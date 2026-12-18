@@ -1337,7 +1337,14 @@ components:
         - type: object
           required: [items]
           properties:
-            items: { type: array, items: { $ref: "#/components/schemas/Item" } }
+            items:
+              type: array
+              items:
+                allOf:
+                  - { $ref: "#/components/schemas/Item" }
+                  - type: object
+                    properties:
+                      readingMinutes: { type: integer, minimum: 1, description: "Reading time in whole minutes (words / 220, Japanese characters / 450, at least 1) of the full text, or of the feed content while it is not known. Present when edition.reading-minutes is advertised. Clients must use it instead of estimating, so that every client lays out the same issue the same way." }
     EditionState:
       type: object
       required: [revision, status, edition]
