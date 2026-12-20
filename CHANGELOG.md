@@ -2,6 +2,21 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.59.0] - 2026-12-20
+
+### Added
+- Added OAuth Client ID Metadata Documents (CIMD) support for remote MCP clients, advertised via `client_id_metadata_document_supported` in OAuth server metadata and fetched through the SSRF guard.
+- Added `outputSchema` and `structuredContent` to JSON MCP tools along with server `title`, `websiteUrl`, and `icons` metadata.
+
+### Changed
+- Enabled open CORS with exposed `WWW-Authenticate`, `Mcp-Session-Id`, and `MCP-Protocol-Version` headers on `/mcp` for bearer-authenticated browser MCP clients.
+- Removed repeated repository documentation links from individual MCP tool descriptions.
+
+### Fixed
+- Set `openWorldHint: true` on `import_opml` because importing an OPML file polls external feed URLs.
+- Requested article pictures in the web app without sending a `Referer` header.
+- Kept the request gate gap timer referenced while waiters exist so queued polls do not stall on exit.
+
 ## [0.58.0] - 2026-12-18
 
 ### Added
