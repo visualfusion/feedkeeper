@@ -12,6 +12,7 @@ import type { TokenScope } from "../auth/tokens.js";
 import { ISSUER, MCP_RESOURCE } from "./constants.js";
 import { getOAuthHost } from "./host.js";
 import { renderConsent, renderError, renderLogin, type MessageKey } from "./pages.js";
+import { isCimdClientId, resolveCimdClient } from "./cimd.js";
 import {
   consumeAuthorizationCode,
   createAuthorizationCode,
@@ -94,6 +95,7 @@ oauthPublicRouter.get(["/.well-known/oauth-authorization-server", "/.well-known/
     revocation_endpoint_auth_methods_supported: ["none"],
     scopes_supported: SCOPES,
     authorization_response_iss_parameter_supported: true,
+    client_id_metadata_document_supported: true,
   });
 });
 
@@ -168,10 +170,18 @@ function pkceMatches(verifier: string, challenge: string): boolean {
   return computed.length === stored.length && timingSafeEqual(computed, stored);
 }
 
-oauthPublicRouter.post("/oauth/token", tokenLimiter, ...formBodies, (req, res) => {
+async function resolveClient(clientId: string): Promise<OAuthClient | null> {
+  if (!clientId) return null;
+  if (isCimdClientId(clientId)) {
+    return resolveCimdClient(clientId, validRedirectUri);
+  }
+  return findClient(clientId);
+}
+
+oauthPublicRouter.post("/oauth/token", tokenLimiter, ...formBodies, async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const clientId = str(body.client_id) || basicClientId(req) || "";
-  const client = clientId ? findClient(clientId) : null;
+  const client = await resolveClient(clientId);
   if (!client) {
     oauthError(res, 401, "invalid_client");
     return;
@@ -266,8 +276,8 @@ type Authorization =
       resource: string;
     };
 
-function parseAuthorization(params: Record<string, unknown>): Authorization {
-  const client = findClient(str(params.client_id));
+async function parseAuthorization(params: Record<string, unknown>): Promise<Authorization> {
+  const client = await resolveClient(str(params.client_id));
   if (!client) return { kind: "fatal", message: "unknownClient" };
   const redirectUri = str(params.redirect_uri);
   // Unlike every other problem, these two must never bounce back to an unverified address.
@@ -320,8 +330,8 @@ function mayUseMcp(req: Request, res: Response, userId: number): boolean {
   return false;
 }
 
-oauthAuthorizeRouter.get("/oauth/authorize", authorizeLimiter, (req, res) => {
-  const parsed = parseAuthorization(req.query);
+oauthAuthorizeRouter.get("/oauth/authorize", authorizeLimiter, async (req, res) => {
+  const parsed = await parseAuthorization(req.query);
   if (parsed.kind === "fatal") {
     page(res, 400, renderError(req, parsed.message));
     return;
@@ -361,7 +371,7 @@ oauthAuthorizeRouter.get("/oauth/authorize", authorizeLimiter, (req, res) => {
 
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1), return_to: z.string().max(4000) });
 
-oauthAuthorizeRouter.post("/oauth/authorize/login", sameOriginOnly, loginLimiter, formOnly, (req, res) => {
+oauthAuthorizeRouter.post("/oauth/authorize/login", sameOriginOnly, loginLimiter, formOnly, async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   // Only our own authorize URL is a valid destination; anything else would be an open redirect.
   if (!parsed.success || !parsed.data.return_to.startsWith("/oauth/authorize?")) {
@@ -370,7 +380,7 @@ oauthAuthorizeRouter.post("/oauth/authorize/login", sameOriginOnly, loginLimiter
   }
   const returnTo = parsed.data.return_to;
   const clientId = new URL(returnTo, issuer).searchParams.get("client_id") ?? "";
-  const client = findClient(clientId);
+  const client = await resolveClient(clientId);
   if (!client) {
     page(res, 400, renderError(req, "unknownClient"));
     return;
@@ -386,9 +396,9 @@ oauthAuthorizeRouter.post("/oauth/authorize/login", sameOriginOnly, loginLimiter
   res.redirect(303, returnTo);
 });
 
-oauthAuthorizeRouter.post("/oauth/authorize/decision", authorizeLimiter, sameOriginOnly, formOnly, (req, res) => {
+oauthAuthorizeRouter.post("/oauth/authorize/decision", authorizeLimiter, sameOriginOnly, formOnly, async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
-  const parsed = parseAuthorization(body);
+  const parsed = await parseAuthorization(body);
   if (parsed.kind === "fatal") {
     page(res, 400, renderError(req, parsed.message));
     return;

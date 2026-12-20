@@ -48,6 +48,10 @@ test("MCP cursors isolate users and read-only tokens expose no write tools", asy
     const client = new Client({ name: "feedkeeper-test", version: "1.0" });
     await server.connect(serverTransport);
     await client.connect(clientTransport);
+    const serverInfo = client.getServerVersion();
+    assert.equal(serverInfo?.title, "FeedKeeper");
+    assert.ok(typeof serverInfo?.websiteUrl === "string" && serverInfo.websiteUrl.startsWith("http"));
+    assert.ok(Array.isArray(serverInfo?.icons) && serverInfo.icons.length > 0);
     const tools = (await client.listTools()).tools;
     for (const tool of tools) {
       assert.ok(typeof tool.name === "string" && tool.name.length > 0, `tool.name missing on ${tool.name}`);
@@ -55,13 +59,26 @@ test("MCP cursors isolate users and read-only tokens expose no write tools", asy
       assert.ok(typeof tool.description === "string" && tool.description.length > 0, `tool.description missing on ${tool.name}`);
       assert.ok(tool.annotations && typeof tool.annotations.readOnlyHint === "boolean", `tool.annotations.readOnlyHint missing on ${tool.name}`);
       assert.ok(tool.annotations && typeof tool.annotations.destructiveHint === "boolean", `tool.annotations.destructiveHint missing on ${tool.name}`);
+      if (tool.name !== "export_opml") {
+        assert.ok(tool.outputSchema, `tool.outputSchema missing on ${tool.name}`);
+      }
+      assert.ok(!tool.description.includes("For API documentation, see"), `redundant docs suffix on ${tool.name}`);
     }
+    const feedsCall = await client.callTool({ name: "list_feeds", arguments: {} });
+    assert.ok(Array.isArray((feedsCall.structuredContent as { feeds?: unknown[] } | undefined)?.feeds));
+    const listCall = await client.callTool({ name: "list_items", arguments: { limit: 2 } });
+    assert.ok(Array.isArray((listCall.structuredContent as { items?: unknown[] } | undefined)?.items));
+    const itemCall = await client.callTool({ name: "get_item", arguments: { itemId: ids[2] } });
+    assert.equal((itemCall.structuredContent as { id?: number } | undefined)?.id, ids[2]);
     const names = tools.map((tool) => tool.name);
     assert.ok(names.includes("list_items"));
     assert.ok(names.includes("get_item"));
     assert.equal(names.includes("mark_read"), scope === "write");
     assert.equal(names.includes("unsubscribe_feed"), scope === "write");
     assert.equal(names.includes("unmute_keyword"), scope === "write");
+    if (scope === "write") {
+      assert.equal(tools.find((tool) => tool.name === "import_opml")?.annotations?.openWorldHint, true);
+    }
     assert.equal(names.includes("cleanup_database"), false);
     assert.match(client.getInstructions() ?? "", /personal RSS reader/);
     await client.close();

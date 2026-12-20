@@ -1,9 +1,26 @@
-import { Router } from "express";
+import cors from "cors";
+import express, { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { requireBearerToken } from "../auth/middleware.js";
 import { requireCapability } from "../auth/capabilities.js";
 import { createMcpServerForUser } from "./server.js";
+
+const mcpCors = cors({
+  origin: "*",
+  credentials: false,
+  methods: ["GET", "POST", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "Authorization",
+    "Content-Type",
+    "Accept",
+    "MCP-Protocol-Version",
+    "Mcp-Session-Id",
+    "Mcp-Method",
+    "Mcp-Name",
+  ],
+  exposedHeaders: ["WWW-Authenticate", "Mcp-Session-Id", "MCP-Protocol-Version"],
+});
 
 const mcpLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -13,6 +30,9 @@ const mcpLimiter = rateLimit({
 });
 
 export const mcpRouter = Router();
+// Bearer-token-only endpoint: allow browser-based MCP clients (e.g. MCP Inspector) without cookies.
+mcpRouter.use(mcpCors);
+mcpRouter.use(express.json({ limit: "1mb" }));
 mcpRouter.use(mcpLimiter);
 
 // Stateless mode: a fresh McpServer + transport per request, scoped to the

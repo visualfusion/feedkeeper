@@ -61,6 +61,8 @@ app.use((_req, res, next) => {
 // Connector backends and browser tools call these without our cookies, so they sit before the same-origin CORS rule.
 app.use(oauthPublicRouter);
 app.use("/websub", websubPublicRouter);
+// Bearer-only MCP endpoint manages its own open CORS and JSON parser before the same-origin cookie rule.
+app.use("/mcp", mcpRouter);
 app.use(
   cors({
     origin: config.publicUrl,
@@ -122,7 +124,6 @@ app.use(
 
 app.use("/api", apiRouter);
 app.use(oauthAuthorizeRouter);
-app.use("/mcp", mcpRouter);
 
 if (existsSync(WEB_DIST)) {
   app.use(

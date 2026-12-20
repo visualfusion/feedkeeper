@@ -15,7 +15,9 @@ WWW-Authenticate: Bearer resource_metadata="<PUBLIC_URL>/.well-known/oauth-prote
 | Path | Document |
 | --- | --- |
 | `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | Resource metadata (RFC 9728): `resource` is `<PUBLIC_URL>/mcp`, the only authorization server is `<PUBLIC_URL>` |
-| `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration` | Authorization server metadata (RFC 8414): endpoints, `S256` as the only PKCE method, public clients only, `authorization_response_iss_parameter_supported` |
+| `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration` | Authorization server metadata (RFC 8414): endpoints, `S256` as the only PKCE method, public clients only, `authorization_response_iss_parameter_supported`, `client_id_metadata_document_supported` |
+
+URL-shaped `client_id` values follow OAuth Client ID Metadata Documents (CIMD): the HTTPS document is fetched through the SSRF guard (no redirects, 32 KB limit, 5 s timeout, cached for 5 minutes), validated (`client_id` match, public client, allowed `redirect_uris`) and stored in `oauth_clients` without requiring a prior `/oauth/register` call.
 
 These routes, the registration, token and revocation endpoints answer with open CORS and never use cookies.
 

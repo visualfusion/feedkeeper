@@ -65,6 +65,23 @@ test("a connector signs in with OAuth, PKCE and a consent page, then reaches /mc
     const metadata = (await (await fetch(`${base}/.well-known/oauth-authorization-server`)).json()) as Record<string, unknown>;
     assert.deepEqual(metadata.code_challenge_methods_supported, ["S256"]);
     assert.equal(metadata.registration_endpoint, "http://localhost:3000/oauth/register");
+    assert.equal(metadata.client_id_metadata_document_supported, true);
+
+    // /mcp allows cross-origin browser MCP clients (Bearer-only) and exposes WWW-Authenticate.
+    const mcpPreflight = await fetch(`${base}/mcp`, {
+      method: "OPTIONS",
+      headers: { origin: "https://inspector.example.test", "access-control-request-method": "POST" },
+    });
+    assert.ok(mcpPreflight.status < 300);
+    assert.equal(mcpPreflight.headers.get("access-control-allow-origin"), "*");
+    assert.match(mcpPreflight.headers.get("access-control-expose-headers") ?? "", /WWW-Authenticate/i);
+    const mcpCorsPost = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { origin: "https://inspector.example.test", "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+    });
+    assert.equal(mcpCorsPost.status, 401);
+    assert.equal(mcpCorsPost.headers.get("access-control-allow-origin"), "*");
 
     // Registration accepts https and loopback redirects, nothing else.
     const register = (body: unknown) => fetch(`${base}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -183,6 +200,83 @@ test("a connector signs in with OAuth, PKCE and a consent page, then reaches /mc
     assert.equal((await post("/oauth/revoke", { token: thirdIssued.body.refresh_token as string, client_id: client.client_id })).status, 200);
     assert.equal((await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: thirdIssued.body.refresh_token as string })).body.error, "invalid_grant");
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM oauth_grants").get() as { n: number }).n, 0);
+
+    // CIMD (Client ID Metadata Document) flow: HTTPS URL client_id resolved without prior /oauth/register.
+    const { setCimdFetcher, clearCimdCache, isCimdClientId } = await import("../src/oauth/cimd.js");
+    assert.equal(isCimdClientId("https://client.example.test/oauth/metadata.json"), true);
+    assert.equal(isCimdClientId("https://client.example.test/"), false);
+    assert.equal(isCimdClientId("https://client.example.test/../metadata.json"), false);
+    assert.equal(isCimdClientId("http://client.example.test/metadata.json"), false);
+
+    const cimdId = "https://cimd.example.test/oauth/client-metadata.json";
+    const cimdRedirect = "https://cimd.example.test/callback";
+    clearCimdCache();
+    setCimdFetcher(async (url) => {
+      if (url === cimdId) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            client_id: cimdId,
+            client_name: "CIMD Assistant",
+            redirect_uris: [cimdRedirect],
+            token_endpoint_auth_method: "none",
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          client_id: "https://other.example.test/mismatch.json",
+          client_name: "Spoofed",
+          redirect_uris: [cimdRedirect],
+        }),
+      };
+    });
+    try {
+      // Mismatched client_id in metadata document is rejected.
+      assert.equal(
+        (await fetch(`${base}/oauth/authorize?${form({ client_id: "https://spoof.example.test/meta.json", redirect_uri: cimdRedirect, response_type: "code", code_challenge: challenge, code_challenge_method: "S256" })}`, { redirect: "manual" })).status,
+        400,
+      );
+      const cimdQuery = form({
+        client_id: cimdId,
+        redirect_uri: cimdRedirect,
+        response_type: "code",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        state: "cimd-1",
+        scope: "mcp:read",
+        resource: "http://localhost:3000/mcp",
+      });
+      // Unregistered redirect URI is rejected.
+      assert.equal(
+        (await fetch(`${base}/oauth/authorize?${form({ client_id: cimdId, redirect_uri: "https://evil.example.test/cb", response_type: "code", code_challenge: challenge, code_challenge_method: "S256" })}`, { redirect: "manual" })).status,
+        400,
+      );
+      const cimdConsent = await fetch(`${base}/oauth/authorize?${cimdQuery}`, { headers: asUser });
+      assert.equal(cimdConsent.status, 200);
+      const cimdFields = hiddenFields(await cimdConsent.text());
+      const cimdAllowed = await post("/oauth/authorize/decision", { ...cimdFields, decision: "allow", grant_scope: "read" }, asUser);
+      assert.equal(cimdAllowed.status, 303);
+      const cimdCode = new URL(cimdAllowed.headers.get("location")!).searchParams.get("code")!;
+      const cimdTokens = await tokenRequest({
+        grant_type: "authorization_code",
+        client_id: cimdId,
+        code: cimdCode,
+        redirect_uri: cimdRedirect,
+        code_verifier: verifier,
+      });
+      assert.equal(cimdTokens.status, 200);
+      assert.equal((await mcpInitialize(cimdTokens.body.access_token as string)).status, 200);
+      const cimdGrants = listGrantsForUser(userId);
+      assert.equal(cimdGrants.length, 1);
+      assert.equal(cimdGrants[0]!.client_name, "CIMD Assistant");
+    } finally {
+      setCimdFetcher(null);
+      clearCimdCache();
+    }
   } finally {
     server.close();
   }

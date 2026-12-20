@@ -39,10 +39,27 @@ import { getFeedbackProfile } from "../native/editionFeedback.js";
 import { getNativePreferences } from "../native/preferences.js";
 import { NativeError } from "../native/requests.js";
 import { capabilityDenial, hasUserCapability } from "../auth/capabilities.js";
+import { config } from "../config.js";
 
 function textResult(payload: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }] };
+  const result = { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }] };
+  if (typeof payload === "object" && payload !== null && !Array.isArray(payload)) {
+    return { ...result, structuredContent: payload as Record<string, unknown> };
+  }
+  return result;
 }
+
+function arrayResult(key: string, items: unknown[]) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(items, null, 2) }],
+    structuredContent: { [key]: items },
+  };
+}
+
+const anyRecord = z.record(z.string(), z.unknown());
+const okOutputSchema = { ok: z.boolean() };
+const updatedOutputSchema = { ok: z.boolean(), updated: z.number().int().nonnegative() };
+const recordOutputSchema = z.looseObject({});
 
 function errorResult(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true as const };
@@ -68,8 +85,21 @@ function selectedItemIds({ itemId, itemIds }: { itemId?: number; itemIds?: numbe
 // instance is created per request (see mcp/http.ts) so tool handlers can
 // safely close over `userId` without leaking data between users.
 export function createMcpServerForUser(userId: number, scope: TokenScope): McpServer {
+  const publicOrigin = (() => {
+    try { return new URL(config.publicUrl).origin; } catch { return null; }
+  })();
   const server = new McpServer(
-    { name: "feedkeeper", version: APP_VERSION },
+    {
+      name: "feedkeeper",
+      title: "FeedKeeper",
+      version: APP_VERSION,
+      ...(publicOrigin
+        ? {
+            websiteUrl: publicOrigin,
+            icons: [{ src: `${publicOrigin}/app-icon-180.png`, mimeType: "image/png", sizes: ["180x180"] }],
+          }
+        : {}),
+    },
     {
       instructions:
         "FeedKeeper is a personal RSS reader, article archiver, and news curation service. " +
@@ -134,10 +164,11 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       inputSchema: {
         onlyWithErrors: z.boolean().optional().describe("When true, only returns feeds whose last poll failed or that have consecutive errors"),
       },
+      outputSchema: { feeds: z.array(anyRecord) },
     },
     async ({ onlyWithErrors }) => {
       const feeds = listSubscriptionsForUser(userId);
-      return textResult(onlyWithErrors ? feeds.filter((feed) => feed.last_error || feed.consecutive_errors > 0) : feeds);
+      return arrayResult("feeds", onlyWithErrors ? feeds.filter((feed) => feed.last_error || feed.consecutive_errors > 0) : feeds);
     },
   );
 
@@ -150,6 +181,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       inputSchema: {
         feedId: z.number().int().positive().describe("The numeric ID of the subscribed feed to inspect"),
       },
+      outputSchema: recordOutputSchema,
     },
     async ({ feedId }) => {
       const feed = listSubscriptionsForUser(userId).find((f) => f.id === feedId);
@@ -162,7 +194,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
     "subscribe_feed",
     {
       title: "Subscribe to a feed",
-      description: "Subscribes the current user to an RSS, Atom, or JSON feed URL or website URL (auto-discovering the feed link if a website URL is provided). Requires write scope. Idempotent: subscribing to an already subscribed feed returns the existing subscription. Returns the subscription record. For API documentation, see https://github.com/visualfusion/feedkeeper.",
+      description: "Subscribes the current user to an RSS, Atom, or JSON feed URL or website URL (auto-discovering the feed link if a website URL is provided). Requires write scope. Idempotent: subscribing to an already subscribed feed returns the existing subscription. Returns the subscription record.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -174,6 +206,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         label: z.string().max(200).optional().describe("Optional custom display name for this feed subscription"),
         folderId: z.number().int().positive().optional().describe("Optional folder/category ID to place the new subscription in"),
       },
+      outputSchema: recordOutputSchema,
     },
     async ({ url, label, folderId }) => {
       if (!hasUserCapability(userId, "sync")) return { ...textResult(capabilityDenial(userId, "sync")), isError: true as const };
@@ -199,11 +232,12 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
     "discover_feeds",
     {
       title: "Discover feeds on a website",
-      description: "Inspects a website URL and discovers available RSS, Atom, and JSON feed links from HTML link tags. Safe read-only operation: does NOT subscribe to any feed. Returns a list of discovered candidate feed URLs and titles. Use subscribe_feed to subscribe to one of the discovered URLs. For API documentation, see https://github.com/visualfusion/feedkeeper.",
+      description: "Inspects a website URL and discovers available RSS, Atom, and JSON feed links from HTML link tags. Safe read-only operation: does NOT subscribe to any feed. Returns a list of discovered candidate feed URLs and titles. Use subscribe_feed to subscribe to one of the discovered URLs.",
       annotations: readOnlyOpenWorldAnnotations,
       inputSchema: {
         url: mcpUrlSchema.describe("The website URL to scan for available RSS, Atom, or JSON feed links"),
       },
+      outputSchema: { feeds: z.array(anyRecord) },
     },
     async ({ url }) => {
       if (!hasUserCapability(userId, "sync")) return { ...textResult(capabilityDenial(userId, "sync")), isError: true as const };
@@ -226,6 +260,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       inputSchema: {
         feedId: z.number().int().positive().describe("The numeric ID of the feed to unsubscribe from"),
       },
+      outputSchema: okOutputSchema,
     },
     async ({ feedId }) => {
       try {
@@ -241,7 +276,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
     "save_to_inbox",
     {
       title: "Save article or clipping to Universal Inbox",
-      description: "Saves a web article URL, raw HTML, plain text/markdown clipping, or personal note directly into the user's Universal Inbox. At least one of url, contentHtml, or textContent must be provided. Returns { success: true, itemId: number, title: string, url: string, hasNote: boolean }. For API documentation, see https://github.com/visualfusion/feedkeeper.",
+      description: "Saves a web article URL, raw HTML, plain text/markdown clipping, or personal note directly into the user's Universal Inbox. At least one of url, contentHtml, or textContent must be provided. Returns { success: true, itemId: number, title: string, url: string, hasNote: boolean }.",
       annotations: writeOpenWorldAnnotations,
       inputSchema: {
         url: mcpUrlSchema.optional().describe("Web page URL to fetch, extract via Readability, and save"),
@@ -249,6 +284,13 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         contentHtml: z.string().optional().describe("Optional pre-rendered HTML content for the clipping"),
         textContent: z.string().optional().describe("Optional plain text or markdown clipping content"),
         note: z.string().max(20000).optional().describe("Optional personal note or editorial summary attached to the saved item"),
+      },
+      outputSchema: {
+        success: z.boolean(),
+        itemId: z.number().int().positive(),
+        title: z.string().nullable(),
+        url: z.string().nullable(),
+        hasNote: z.boolean(),
       },
     },
     async ({ url, title, contentHtml, textContent, note }) => {
@@ -281,8 +323,9 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       description: "Lists all feed categories/folders created by the current user, including feed counts and unread article counts per folder. Safe read-only operation.",
       annotations: readOnlyAnnotations,
       inputSchema: {},
+      outputSchema: { folders: z.array(anyRecord) },
     },
-    async () => textResult(listFoldersForUser(userId)),
+    async () => arrayResult("folders", listFoldersForUser(userId)),
   );
 
   if (scope === "write") server.registerTool(
@@ -294,6 +337,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       inputSchema: {
         name: z.string().trim().min(1).max(100).describe("The unique display name for the new folder (1 to 100 characters)"),
       },
+      outputSchema: recordOutputSchema,
     },
     async ({ name }) => textResult(createFolder(userId, name)),
   );
@@ -308,6 +352,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         feedId: z.number().int().positive().describe("The numeric ID of the subscribed feed to move"),
         folderId: z.number().int().positive().nullable().describe("The target folder ID, or null to move the feed to unfiled (root level)"),
       },
+      outputSchema: okOutputSchema,
     },
     async ({ feedId, folderId }) => {
       if (!isUserSubscribed(userId, feedId)) return errorResult("not_subscribed");
@@ -321,7 +366,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
     "update_feed",
     {
       title: "Update feed settings",
-      description: "Updates subscription settings for a feed: custom display name, poll interval, full-text extraction policy, push notification preference, badge counter inclusion, or updates the feed URL if the publisher relocated. Returns the updated subscription record. For API documentation, see https://github.com/visualfusion/feedkeeper.",
+      description: "Updates subscription settings for a feed: custom display name, poll interval, full-text extraction policy, push notification preference, badge counter inclusion, or updates the feed URL if the publisher relocated. Returns the updated subscription record.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -337,6 +382,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         notify: z.boolean().optional().describe("Whether to send push notifications to user devices when new articles arrive"),
         badge: z.boolean().optional().describe("Whether to count unread articles from this feed in the app icon badge number"),
       },
+      outputSchema: recordOutputSchema,
     },
     async ({ feedId, url, label, pollIntervalMinutes, fullText, notify, badge }) => {
       if (url && !hasUserCapability(userId, "sync")) return { ...textResult(capabilityDenial(userId, "sync")), isError: true as const };
@@ -374,6 +420,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         folderId: z.number().int().positive().describe("The numeric ID of the folder to rename"),
         name: z.string().trim().min(1).max(100).describe("The new unique display name for the folder (1 to 100 characters)"),
       },
+      outputSchema: recordOutputSchema,
     },
     async ({ folderId, name }) => {
       if (!findFolderById(userId, folderId)) return errorResult("folder_not_found");
@@ -394,6 +441,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       inputSchema: {
         folderId: z.number().int().positive().describe("The numeric ID of the folder to delete"),
       },
+      outputSchema: okOutputSchema,
     },
     async ({ folderId }) => {
       if (!findFolderById(userId, folderId)) return errorResult("folder_not_found");
@@ -417,6 +465,13 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         maxItemsPerFeed: z.number().int().positive().max(20).optional().describe("Maximum number of articles to include per feed (default: 5)"),
         snippetChars: z.number().int().positive().max(1000).optional().describe("Maximum character length of each article summary snippet (default: 200)"),
       },
+      outputSchema: {
+        generatedAt: z.string(),
+        since: z.string().nullable(),
+        totalItems: z.number().int().nonnegative(),
+        truncated: z.boolean(),
+        feeds: z.array(anyRecord),
+      },
     },
     async (args) => textResult(buildDigest(userId, args)),
   );
@@ -428,6 +483,15 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       description: "Returns account-wide statistics: total subscribed feeds, total unread articles, saved/bookmarked count, top feeds with the most unread items, folder unread counts, and feeds currently experiencing poll failures. Safe read-only overview.",
       annotations: readOnlyAnnotations,
       inputSchema: {},
+      outputSchema: {
+        feeds: z.number().int().nonnegative(),
+        unread: z.number().int().nonnegative(),
+        savedArticles: z.number().int().nonnegative(),
+        newestItemAddedAt: z.string().nullable(),
+        feedsWithErrors: z.array(anyRecord),
+        topUnreadFeeds: z.array(anyRecord),
+        folders: z.array(anyRecord),
+      },
     },
     async () => textResult(buildOverview(userId)),
   );
@@ -448,9 +512,10 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         includeContent: z.boolean().optional().describe("When false, omits article HTML content to save tokens (default: true)"),
         snippetChars: z.number().int().positive().max(2000).optional().describe("Truncate each item summary to this many characters"),
       },
+      outputSchema: { items: z.array(anyRecord) },
     },
     async ({ feedId, folderId, search, bookmarkedOnly, since, until, limit, includeContent, snippetChars }) =>
-      textResult(listItemsForUser(userId, {
+      arrayResult("items", listItemsForUser(userId, {
         feedId, folderId, search, bookmarkedOnly, limit, unreadOnly: true, publishedSince: since, publishedUntil: until,
       }).map(({ content_html, full_content_html, content_lead: _lead, lead_version: _leadVersion, ...item }) => ({
         ...item,
@@ -475,6 +540,11 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         ...publishedRange,
         limit: z.number().int().positive().max(100).optional().describe("Number of items to fetch per page (1 to 100, default: 20)"),
       },
+      outputSchema: {
+        items: z.array(anyRecord),
+        newestCursor: z.string().nullable(),
+        nextCursor: z.string().nullable(),
+      },
     },
     async (args) => {
       try {
@@ -498,6 +568,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         offset: z.number().int().nonnegative().max(10_000_000).optional().describe("Character offset for reading subsequent chunks of large articles"),
         revision: z.number().int().positive().optional().describe("Revision token returned in previous chunk to ensure pagination consistency"),
       },
+      outputSchema: recordOutputSchema,
     },
     async ({ itemId, maxChars, offset, revision, format }) => {
       try {
@@ -522,6 +593,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         itemId: z.number().int().positive().describe("The numeric ID of the article whose full web content should be extracted"),
         force: z.boolean().optional().describe("When true, forces re-downloading and re-extracting from the web even if already cached"),
       },
+      outputSchema: recordOutputSchema,
     },
     async ({ itemId, force }) => {
       if (!hasUserCapability(userId, "fulltext")) return { ...textResult(capabilityDenial(userId, "fulltext")), isError: true as const };
@@ -551,9 +623,10 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         ...publishedRange,
         limit: z.number().int().positive().max(200).optional().describe("Maximum number of search results to return (1 to 200, default: 50)"),
       },
+      outputSchema: { items: z.array(anyRecord) },
     },
     async ({ query, feedId, folderId, bookmarkedOnly, since, until, limit }) =>
-      textResult(listItemsForUser(userId, {
+      arrayResult("items", listItemsForUser(userId, {
         search: query, feedId, folderId, bookmarkedOnly, limit, publishedSince: since, publishedUntil: until,
       })),
   );
@@ -573,7 +646,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
     }],
   ] as const;
   if (scope === "write") for (const [name, title, description, annotations, change] of itemActions) {
-    server.registerTool(name, { title, description, annotations, inputSchema: itemSelection }, async (args) => {
+    server.registerTool(name, { title, description, annotations, inputSchema: itemSelection, outputSchema: updatedOutputSchema }, async (args) => {
       if (!hasUserCapability(userId, "sync")) return { ...textResult(capabilityDenial(userId, "sync")), isError: true as const };
       const itemIds = selectedItemIds(args);
       if (itemIds.length === 0) return errorResult("Provide itemId or itemIds");
@@ -591,6 +664,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
         feedId: z.number().int().positive().optional().describe("Optional feed ID to limit the mark-all-read operation to one feed"),
         folderId: z.number().int().positive().optional().describe("Optional folder ID to limit the mark-all-read operation to one folder"),
       },
+      outputSchema: { marked: z.number().int().nonnegative() },
     },
     async ({ feedId, folderId }) => hasUserCapability(userId, "sync")
       ? textResult({ marked: markAllRead(userId, { feedId, folderId }) })
@@ -604,8 +678,9 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       description: "Lists all keyword filters configured for the current user. Articles matching any active muted keyword are automatically filtered out from new item views and newspaper editions. Safe read-only.",
       annotations: readOnlyAnnotations,
       inputSchema: {},
+      outputSchema: { keywords: z.array(anyRecord) },
     },
-    async () => textResult(listMutedKeywords(userId)),
+    async () => arrayResult("keywords", listMutedKeywords(userId)),
   );
 
   if (scope === "write") server.registerTool(
@@ -617,6 +692,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       inputSchema: {
         keyword: z.string().trim().min(1).max(100).describe("The keyword phrase to filter out from feeds and editions (1 to 100 characters)"),
       },
+      outputSchema: recordOutputSchema,
     },
     async ({ keyword }) => textResult(addMutedKeyword(userId, keyword)),
   );
@@ -630,6 +706,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       inputSchema: {
         keywordId: z.number().int().positive().describe("The numeric ID of the muted keyword rule to remove"),
       },
+      outputSchema: okOutputSchema,
     },
     async ({ keywordId }) => {
       removeMutedKeyword(userId, keywordId);
@@ -653,9 +730,14 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
     {
       title: "Import feeds from OPML XML",
       description: "Imports feed subscriptions and folders from an OPML 2.0 XML string for the current user. Existing subscriptions are preserved. Requires write scope. Returns { imported: number, failed: number, foldersCreated: number }.",
-      annotations: writeAdditiveAnnotations,
+      annotations: writeOpenWorldAnnotations,
       inputSchema: {
         opml: z.string().min(1).describe("The OPML 2.0 XML document string to parse and import"),
+      },
+      outputSchema: {
+        imported: z.number().int().nonnegative(),
+        failed: z.number().int().nonnegative(),
+        foldersCreated: z.number().int().nonnegative(),
       },
     },
     async ({ opml }) => {
@@ -682,6 +764,14 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       },
       inputSchema: {
         feedId: z.number().int().positive().describe("The numeric ID of the subscribed feed to refresh"),
+      },
+      outputSchema: {
+        success: z.boolean(),
+        newItems: z.number().int().nonnegative(),
+        error: z.string().nullable(),
+        deferred: z.boolean(),
+        retryAt: z.string().nullable(),
+        feed: anyRecord.optional(),
       },
     },
     async ({ feedId }) => {
@@ -725,6 +815,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
     description: "Returns the authoritative edition state, publication metadata, article list, and revision number for the user's curated newspaper edition ('Deine Zeitung'). Returns the current revision (even if empty, expired, or dismissed), which must be passed as expectedRevision when calling publish_edition. Safe read-only.",
     annotations: readOnlyAnnotations,
     inputSchema: {},
+    outputSchema: recordOutputSchema,
   }, async () => textResult(getEditionState(userId)));
 
   server.registerTool("get_edition_candidates", {
@@ -733,6 +824,12 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
     annotations: readOnlyAnnotations,
     inputSchema: {
       limit: z.number().int().min(1).max(200).default(100).describe("Maximum number of candidate articles to evaluate (1 to 200, default: 100)"),
+    },
+    outputSchema: {
+      preferences: anyRecord,
+      readerPreferences: anyRecord,
+      current: anyRecord,
+      candidates: z.array(anyRecord),
     },
   }, async ({ limit }) => capabilityAction("editions", () => ({
     preferences: getNativePreferences(userId),
@@ -750,6 +847,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       expectedRevision: z.number().int().min(0).describe("Current edition revision from get_edition; required to prevent overwriting a newer edition"),
       requestId: z.uuid().describe("Unique idempotency UUID for this publication; reuse when retrying"),
     },
+    outputSchema: recordOutputSchema,
   }, async (input) => capabilityAction("editions", () => publishCuratedEdition(userId, input)));
 
   if (scope === "write") server.registerTool("dismiss_edition", {
@@ -760,6 +858,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
       requestId: z.uuid().describe("Unique idempotency UUID for this dismiss operation"),
       expectedRevision: z.number().int().min(0).describe("The current edition revision number obtained from get_edition"),
     },
+    outputSchema: recordOutputSchema,
   }, async (input) => editionAction(() => dismissEdition(userId, input)));
 
   registerPromptsAndResources(server, userId, scope);

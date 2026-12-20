@@ -44,6 +44,24 @@ export function registerClient(name: string, redirectUris: string[]): OAuthClien
   })();
 }
 
+export function upsertCimdClient(clientId: string, name: string, redirectUris: string[]): OAuthClient | null {
+  return db.transaction(() => {
+    db.prepare(
+      `DELETE FROM oauth_clients WHERE created_at < ? AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE oauth_grants.client_id = oauth_clients.client_id)`,
+    ).run(new Date(Date.now() - UNUSED_CLIENT_TTL_MS).toISOString());
+    const existing = findClient(clientId);
+    if (!existing) {
+      const count = (db.prepare("SELECT COUNT(*) AS n FROM oauth_clients").get() as { n: number }).n;
+      if (count >= MAX_CLIENTS) return null;
+    }
+    db.prepare(
+      `INSERT INTO oauth_clients (client_id, client_name, redirect_uris) VALUES (?, ?, ?)
+       ON CONFLICT(client_id) DO UPDATE SET client_name = excluded.client_name, redirect_uris = excluded.redirect_uris`,
+    ).run(clientId, name, JSON.stringify(redirectUris));
+    return findClient(clientId)!;
+  })();
+}
+
 export function findClient(clientId: string): OAuthClient | null {
   const row = db.prepare<[string], ClientRow>("SELECT * FROM oauth_clients WHERE client_id = ?").get(clientId);
   return row ? { ...row, redirect_uris: JSON.parse(row.redirect_uris) as string[] } : null;
