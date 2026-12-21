@@ -386,4 +386,4 @@ Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for
 
 ---
 
-<p align="center">Built by <a href="https://www.visualfusion.de">visualfusion</a></p>
+<p align="center">Built by <a href="https://www.visualfusion.de/en">visualfusion</a></p>
