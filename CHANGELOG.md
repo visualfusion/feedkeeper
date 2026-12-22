@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.60.0] - 2026-12-22
+
+### Added
+- Extracted item discussion links (`commentsUrl`) from RSS `<comments>`, Atom `rel="replies"`, and JSON Feed `comments_url` fields and exposed them on serialized items in the native API.
+- Added `GET /api/v1/items/:id/discussion` to fetch and cache Hacker News comment threads on demand via the Algolia HN API, returning sanitized HTML and nested comment trees.
+- Resolved `news.ycombinator.com` section URLs (`/`, `/news`, `/newest`, `/best`, `/ask`, `/show`) to their corresponding RSS feeds during feed discovery.
+
+### Changed
+- Stripped boilerplate comment links and `hnrss.org` metadata footers from Hacker News RSS entries in reader HTML while preserving Ask HN and Show HN post bodies.
+
 ## [0.59.0] - 2026-12-20
 
 ### Added
