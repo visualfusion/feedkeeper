@@ -33,7 +33,13 @@ function EditorialImage({ url, featured, mediaKind }: { url: string | null | und
         alt=""
         loading="lazy"
         referrerPolicy="no-referrer"
-        className={`relative w-full transition-transform duration-300 ${status !== "small" && letterboxed ? "scale-[1.35] group-hover:scale-[1.4]" : "group-hover:scale-[1.025]"} ${aspect} ${status === "small" ? "object-contain" : "object-cover"} ${status === "loading" ? "opacity-0" : "opacity-100"}`}
+        className={`relative w-full transition-transform duration-300 ${
+          status !== "small" && letterboxed
+            ? featured
+              ? "scale-[1.22] lg:scale-[1.04] group-hover/card:scale-[1.25] lg:group-hover/card:scale-[1.065]"
+              : "scale-[1.22] group-hover/card:scale-[1.25]"
+            : "group-hover/card:scale-[1.025]"
+        } ${aspect} ${status === "small" ? "object-contain" : "object-cover"} ${status === "loading" ? "opacity-0" : "opacity-100"}`}
         onLoad={(event) => {
           const { naturalWidth, naturalHeight } = event.currentTarget;
           if (naturalWidth >= (featured ? 400 : 160) && naturalHeight >= (featured ? 220 : 100)) setStatus("visible");
@@ -94,50 +100,54 @@ function EditorialCard({ item, featured, besideFeature, focused, onOpen, onBookm
             item={item}
             className={`mt-3 text-sm leading-relaxed text-[var(--c-text-muted)] ${featured ? "line-clamp-3 lg:line-clamp-4" : besideFeature ? "line-clamp-3 lg:line-clamp-12" : "line-clamp-3"}`}
           />
-          <div className="pointer-events-none relative z-20 mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-5 text-xs text-[var(--c-text-muted)]">
-            {formattedDate && (
-              <span className="inline-flex items-center gap-1.5" title={formattedTime ?? undefined}>
-                <svg className="h-3.5 w-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></svg>
-                {formattedDate}
-              </span>
-            )}
-            {formattedTime && (
-              <span className="inline-flex items-center gap-1.5">
-                <svg className="h-3.5 w-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
-                {formattedTime}
-              </span>
-            )}
-            {mediaKind && (!hasImage || Boolean(item.enclosure_duration_seconds)) && (
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                {!hasImage && <MediaInlineIcon kind={mediaKind} />}
-                {item.enclosure_duration_seconds ? formatMediaDuration(item.enclosure_duration_seconds) : null}
-              </span>
-            )}
-            <div
-              className={`pointer-events-auto ml-auto flex items-center gap-1.5 transition-opacity duration-150 ${
-                focused
-                  ? "opacity-100"
-                  : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-focus-within/card:opacity-100"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => onBookmark(item)}
-                title={item.bookmarked ? t("items.unbookmark") : t("items.bookmark")}
-                aria-label={item.bookmarked ? t("items.unbookmark") : t("items.bookmark")}
-                className={`grid h-8 w-8 place-items-center rounded-lg border transition-colors ${item.bookmarked ? "border-amber-500/40 bg-amber-500/15 text-amber-500" : "border-[var(--c-border)] text-[var(--c-text-muted)] hover:text-amber-500"}`}
+          <div className="pointer-events-none relative z-20 mt-auto pt-5 text-xs text-[var(--c-text-muted)]">
+            <div className="relative flex min-h-8 items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden whitespace-nowrap">
+                {formattedDate && (
+                  <span className="inline-flex shrink-0 items-center gap-1.5" title={formattedTime ?? undefined}>
+                    <svg className="h-3.5 w-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></svg>
+                    {formattedDate}
+                  </span>
+                )}
+                {formattedTime && (
+                  <span className="inline-flex shrink-0 items-center gap-1.5">
+                    <svg className="h-3.5 w-3.5 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
+                    {formattedTime}
+                  </span>
+                )}
+                {mediaKind && (!hasImage || Boolean(item.enclosure_duration_seconds)) && (
+                  <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+                    {!hasImage && <MediaInlineIcon kind={mediaKind} />}
+                    {item.enclosure_duration_seconds ? formatMediaDuration(item.enclosure_duration_seconds) : null}
+                  </span>
+                )}
+              </div>
+              <div
+                className={`pointer-events-auto ml-auto flex shrink-0 items-center gap-1.5 transition-opacity duration-150 [@media(hover:hover)]:absolute [@media(hover:hover)]:inset-y-0 [@media(hover:hover)]:right-0 [@media(hover:hover)]:bg-gradient-to-l [@media(hover:hover)]:from-[var(--c-surface-hover)] [@media(hover:hover)]:via-[var(--c-surface-hover)] [@media(hover:hover)]:to-transparent [@media(hover:hover)]:pl-5 ${
+                  focused
+                    ? "opacity-100"
+                    : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-focus-within/card:opacity-100"
+                }`}
               >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill={item.bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
-              </button>
-              <button
-                type="button"
-                onClick={() => onRead(item)}
-                title={item.read ? t("items.markUnread") : t("items.markRead")}
-                aria-label={item.read ? t("items.markUnread") : t("items.markRead")}
-                className={`grid h-8 w-8 place-items-center rounded-lg border border-[var(--c-border)] transition-colors ${item.read ? "text-[var(--c-text-muted)]" : "text-[var(--c-blue3)]"}`}
-              >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill={item.read ? "none" : "currentColor"} stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onBookmark(item)}
+                  title={item.bookmarked ? t("items.unbookmark") : t("items.bookmark")}
+                  aria-label={item.bookmarked ? t("items.unbookmark") : t("items.bookmark")}
+                  className={`grid h-8 w-8 place-items-center rounded-lg border transition-colors ${item.bookmarked ? "border-amber-500/40 bg-amber-500/15 text-amber-500" : "border-[var(--c-border)] text-[var(--c-text-muted)] hover:text-amber-500"}`}
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill={item.bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRead(item)}
+                  title={item.read ? t("items.markUnread") : t("items.markRead")}
+                  aria-label={item.read ? t("items.markUnread") : t("items.markRead")}
+                  className={`grid h-8 w-8 place-items-center rounded-lg border border-[var(--c-border)] transition-colors ${item.read ? "text-[var(--c-text-muted)]" : "text-[var(--c-blue3)]"}`}
+                >
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill={item.read ? "none" : "currentColor"} stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
+                </button>
+              </div>
             </div>
           </div>
         </div>

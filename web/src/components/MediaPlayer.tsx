@@ -34,7 +34,7 @@ export function itemMediaKind(item: Pick<Item, "enclosure_url" | "enclosure_type
 
 export function isYouTubeLetterboxThumbnail(url?: string | null): boolean {
   return Boolean(
-    url && /^https?:\/\/(?:(?:i\d*\.)?ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/[^/]+\/(?:hq|sd|default|\d)\.(?:jpg|webp)(?:\?|$)/i.test(url)
+    url && /^https?:\/\/(?:(?:i\d*\.)?ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/[^/]+\/(?:(?:hq|sd)?default|[0-3])\.(?:jpg|webp)(?:\?|$)/i.test(url)
   );
 }
 
@@ -169,7 +169,7 @@ export function MediaPlayer({ item }: { item: Item }) {
             <img
               src={thumb}
               alt=""
-              className={`w-full h-full object-cover transition-transform duration-200 ${zoomThumb ? "scale-[1.35] group-hover:scale-[1.39]" : "group-hover:scale-[1.02]"}`}
+              className={`w-full h-full object-cover transition-transform duration-200 ${zoomThumb ? "scale-[1.04] group-hover:scale-[1.06]" : "group-hover:scale-[1.02]"}`}
             />
             <span className="absolute inset-0 bg-black/20 group-hover:bg-black/30 transition-colors flex items-center justify-center">
               <span className="w-16 h-16 rounded-full bg-black/60 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">

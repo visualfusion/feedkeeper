@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type Feed, type Item } from "../api/client.ts";
 import { useAudioPlayer } from "../contexts/AudioPlayerContext.tsx";
-import { formatMediaDuration } from "./MediaPlayer.tsx";
+import { formatMediaDuration, isYouTubeLetterboxThumbnail } from "./MediaPlayer.tsx";
 import { formatRelativeTime } from "../utils/relativeTime.ts";
 
 const HTML_ENTITIES: Record<string, string> = {
@@ -221,7 +221,13 @@ export function VideoFeedGrid({
           >
             <div className="relative aspect-video w-full bg-black overflow-hidden">
               {item.image_url ? (
-                <img src={item.image_url} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" loading="lazy" />
+                <img
+                  src={item.image_url}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className={`w-full h-full object-cover ${isYouTubeLetterboxThumbnail(item.image_url) ? "scale-[1.04]" : ""}`}
+                  loading="lazy"
+                />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-white/60">
                   <svg className="w-10 h-10" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3" /></svg>
