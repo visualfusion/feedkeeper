@@ -100,3 +100,42 @@ test("a long Japanese lead ends at a sentence or a clause, not in the middle of 
   // Latin text keeps its behaviour.
   assert.equal(leadText({ html: "<p>Only a short sentence here.</p>" }, 100), "Only a short sentence here.");
 });
+
+test("backfillLeads uses idx_items_lead_version and updates null, older and newer versions without touching current rows", async () => {
+  const { db, runMigrations } = await import("../src/db/index.js");
+  const repo = await import("../src/feeds/repository.js");
+  const { backfillLeads, LEAD_BACKFILL_SELECT_SQL } = await import("../src/feeds/lead.js");
+  const { LEAD_VERSION } = await import("../src/feeds/contentNoise.js");
+  runMigrations();
+
+  const plan = db.prepare<[number, number, number], { detail: string }>(`EXPLAIN QUERY PLAN ${LEAD_BACKFILL_SELECT_SQL}`)
+    .all(LEAD_VERSION, LEAD_VERSION, 15)
+    .map(row => row.detail)
+    .join("\n");
+  assert.match(plan, /idx_items_lead_version/, plan);
+  assert.doesNotMatch(plan, /\bSCAN items\b/, plan);
+
+  const feed = Number(db.prepare("INSERT INTO feeds(url) VALUES ('https://backfill-plan.example.test/feed')").run().lastInsertRowid);
+  const insert = (guid: string) => {
+    repo.upsertItems(feed, [{ guid, title: `Story ${guid}`, contentSnippet: `Summary ${guid}.`, contentHtml: `<p>${SENTENCE}</p>` }]);
+    return Number((db.prepare("SELECT id FROM items WHERE guid = ?").get(guid) as { id: number }).id);
+  };
+  const nullId = insert("bf-null");
+  const olderId = insert("bf-older");
+  const newerId = insert("bf-newer");
+  const currentId = insert("bf-current");
+
+  db.prepare("UPDATE items SET content_lead = NULL, lead_version = NULL WHERE id = ?").run(nullId);
+  db.prepare("UPDATE items SET content_lead = 'old', lead_version = ? WHERE id = ?").run(LEAD_VERSION - 1, olderId);
+  db.prepare("UPDATE items SET content_lead = 'new', lead_version = ? WHERE id = ?").run(LEAD_VERSION + 1, newerId);
+  db.prepare("UPDATE items SET content_lead = 'keep', lead_version = ? WHERE id = ?").run(LEAD_VERSION, currentId);
+
+  assert.equal(backfillLeads(), 3);
+  assert.equal(backfillLeads(), 0);
+  for (const id of [nullId, olderId, newerId]) {
+    const item = repo.findItemById(id)!;
+    assert.equal(item.lead_version, LEAD_VERSION);
+    assert.ok(item.content_lead!.startsWith("The ministry confirmed"), item.content_lead!);
+  }
+  assert.equal(repo.findItemById(currentId)!.content_lead, "keep");
+});

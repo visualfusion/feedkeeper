@@ -48,11 +48,15 @@ export function leadOf(item: StoredLead): string | null {
   return lead || null;
 }
 
+/** SQLite skips `idx_items_lead_version` for `<>`, so split into `<` and `>` to use MULTI-INDEX OR instead of a full scan. */
+export const LEAD_BACKFILL_SELECT_SQL =
+  "SELECT id, title, link, content_snippet, content_html, full_content_html FROM items WHERE lead_version IS NULL OR lead_version < ? OR lead_version > ? LIMIT ?";
+
 /** Derive leads for items that have none or were derived by older rules; returns how many were handled. */
 export function backfillLeads(limit = BACKFILL_BATCH): number {
-  const rows = db.prepare<[number, number], LeadSource & Pick<Item, "link"> & { id: number }>(
-    "SELECT id, title, link, content_snippet, content_html, full_content_html FROM items WHERE lead_version IS NULL OR lead_version <> ? LIMIT ?",
-  ).all(LEAD_VERSION, limit);
+  const rows = db.prepare<[number, number, number], LeadSource & Pick<Item, "link"> & { id: number }>(
+    LEAD_BACKFILL_SELECT_SQL,
+  ).all(LEAD_VERSION, LEAD_VERSION, limit);
   const update = db.prepare("UPDATE items SET content_lead = ?, lead_version = ?, is_empty_gallery = ? WHERE id = ?");
   db.transaction(() => { for (const row of rows) update.run(computeLead(row), LEAD_VERSION, Number(isEmptyGallery(row)), row.id); })();
   return rows.length;
