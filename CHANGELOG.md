@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.60.1] - 2026-12-22
+
+### Fixed
+- Set test environment variables before dynamically importing the discussions module so CI runs without a local `.env` file.
+
 ## [0.60.0] - 2026-12-22
 
 ### Added
