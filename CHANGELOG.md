@@ -2,6 +2,15 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.60.3] - 2026-12-22
+
+### Changed
+- Lowered the minimum poll interval for `hnrss.org` feeds from 30 to 15 minutes while keeping the 3-second request gap.
+- Updated media badges in the web app to match the native app style and cropped black letterbox bars on YouTube thumbnails.
+
+### Fixed
+- Replaced `lead_version <> ?` with indexed `<` and `>` bounds in the background lead backfill query so large databases avoid repeated full table scans and event-loop stalls.
+
 ## [0.60.2] - 2026-12-22
 
 ### Changed
