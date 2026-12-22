@@ -22,6 +22,63 @@ export function isVideoEnclosure(enclosureType?: string | null, enclosureUrl?: s
   return Boolean(enclosureUrl && /\.m3u8(?:$|\?)/i.test(enclosureUrl));
 }
 
+export function itemMediaKind(item: Pick<Item, "enclosure_url" | "enclosure_type" | "link">): "video" | "audio" | null {
+  if (isVideoEnclosure(item.enclosure_type, item.enclosure_url) || (!item.enclosure_url && youtubeVideoId(item.link))) {
+    return "video";
+  }
+  if (item.enclosure_url) {
+    return "audio";
+  }
+  return null;
+}
+
+export function isYouTubeLetterboxThumbnail(url?: string | null): boolean {
+  return Boolean(
+    url && /^https?:\/\/(?:(?:i\d*\.)?ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/[^/]+\/(?:hq|sd|default|\d)\.(?:jpg|webp)(?:\?|$)/i.test(url)
+  );
+}
+
+export function MediaTypeBadge({ kind, size = "md" }: { kind: "video" | "audio"; size?: "sm" | "md" }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute z-10 pointer-events-none flex items-center justify-center rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-white shadow-sm ${
+        size === "sm" ? "bottom-2 left-2 h-6 w-6" : "bottom-2.5 left-2.5 h-7 w-7"
+      }`}
+    >
+      {kind === "video" ? (
+        <svg className={size === "sm" ? "h-3 w-3 translate-x-[0.5px]" : "h-3.5 w-3.5 translate-x-[0.5px]"} viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+      ) : (
+        <svg className={size === "sm" ? "h-3 w-3" : "h-3.5 w-3.5"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+          <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z" />
+          <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+export function MediaInlineIcon({ kind, className = "h-3.5 w-3.5 shrink-0 opacity-70" }: { kind: "video" | "audio"; className?: string }) {
+  if (kind === "video") {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="2" y="5" width="20" height="14" rx="3" />
+        <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+      <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z" />
+      <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z" />
+    </svg>
+  );
+}
+
 export function youtubeVideoId(rawUrl?: string | null): string | null {
   if (!rawUrl) return null;
   try {
@@ -90,6 +147,7 @@ export function MediaPlayer({ item }: { item: Item }) {
     const thumb = item.image_url && !/^https?:\/\/(?:www\.)?youtube\.com\/v\//i.test(item.image_url)
       ? item.image_url
       : `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+    const zoomThumb = isYouTubeLetterboxThumbnail(thumb);
     return (
       <div className="mb-6 rounded-xl border border-[var(--c-border)] bg-black overflow-hidden aspect-video relative">
         {youtubePlaying ? (
@@ -108,7 +166,11 @@ export function MediaPlayer({ item }: { item: Item }) {
             aria-label={t("player.play")}
             className="group relative w-full h-full block cursor-pointer"
           >
-            <img src={thumb} alt="" className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200" />
+            <img
+              src={thumb}
+              alt=""
+              className={`w-full h-full object-cover transition-transform duration-200 ${zoomThumb ? "scale-[1.35] group-hover:scale-[1.39]" : "group-hover:scale-[1.02]"}`}
+            />
             <span className="absolute inset-0 bg-black/20 group-hover:bg-black/30 transition-colors flex items-center justify-center">
               <span className="w-16 h-16 rounded-full bg-black/60 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
                 <svg className="w-7 h-7 translate-x-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

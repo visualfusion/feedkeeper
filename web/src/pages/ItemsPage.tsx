@@ -11,7 +11,7 @@ import { ArticleReaderModal, type ArticleContentUpdate } from "../components/Art
 import { ArticleExcerpt } from "../components/ArticleExcerpt.tsx";
 import { Favicon } from "../components/Favicon.tsx";
 import { JapaneseText } from "../components/JapaneseText.tsx";
-import { formatMediaDuration, isVideoEnclosure, youtubeVideoId } from "../components/MediaPlayer.tsx";
+import { formatMediaDuration, isYouTubeLetterboxThumbnail, itemMediaKind, MediaInlineIcon, MediaTypeBadge, youtubeVideoId } from "../components/MediaPlayer.tsx";
 import { LoadingSpinner } from "../components/LoadingSpinner.tsx";
 import { NewspaperGrid } from "../components/NewspaperGrid.tsx";
 import { MediaShowHeader, PodcastEpisodeList, VideoFeedGrid } from "../components/PodcastFeedViews.tsx";
@@ -1280,6 +1280,8 @@ export function ItemsPage() {
           {items.map((item) => {
             const pubDate = item.published_at ? new Date(item.published_at) : null;
             const isFocused = focusedItemId === item.id;
+            const mediaKind = itemMediaKind(item);
+            const letterboxed = isYouTubeLetterboxThumbnail(item.image_url);
 
             return (
               <li
@@ -1294,19 +1296,20 @@ export function ItemsPage() {
                 <div className="flex flex-col sm:flex-row sm:items-stretch justify-between gap-3 sm:gap-0">
                   {item.image_url && (
                     <div
-                      className="order-first w-[calc(100%+2rem)] -mx-4 -mt-4 sm:m-0 sm:w-52 sm:min-w-52 h-48 sm:h-auto sm:self-stretch overflow-hidden shrink-0 border-b sm:border-b-0 sm:border-r bg-[var(--c-bg)] group transition-opacity hover:opacity-90 block"
+                      className="relative order-first w-[calc(100%+2rem)] -mx-4 -mt-4 sm:m-0 sm:w-52 sm:min-w-52 h-48 sm:h-auto sm:self-stretch overflow-hidden shrink-0 border-b sm:border-b-0 sm:border-r bg-[var(--c-bg)] group transition-opacity hover:opacity-90 block"
                       style={{ borderColor: "var(--c-border)" }}
                     >
                       <img
                         src={item.image_url}
                         alt=""
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        className={`w-full h-full object-cover transition-transform duration-200 ${letterboxed ? "scale-[1.35] group-hover:scale-[1.4]" : "group-hover:scale-105"}`}
                         loading="lazy"
                         onError={(e) => {
                           const parent = (e.currentTarget as HTMLElement).parentElement;
                           if (parent) parent.style.display = "none";
                         }}
                       />
+                      {mediaKind && <MediaTypeBadge kind={mediaKind} size="sm" />}
                     </div>
                   )}
 
@@ -1322,12 +1325,6 @@ export function ItemsPage() {
                           className="w-3.5 h-3.5 rounded-xs shrink-0 object-contain"
                         />
                         <span className="truncate">{item.feed_title}</span>
-                        {(item.enclosure_url || youtubeVideoId(item.link)) && (
-                          <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-[var(--c-border)] px-2 py-0.5 text-[11px] font-medium tracking-normal normal-case text-[var(--c-text-muted)] shrink-0">
-                            <span aria-hidden="true">{isVideoEnclosure(item.enclosure_type, item.enclosure_url) || (!item.enclosure_url && youtubeVideoId(item.link)) ? "▶" : "🎧"}</span>
-                            {item.enclosure_duration_seconds ? formatMediaDuration(item.enclosure_duration_seconds) : (isVideoEnclosure(item.enclosure_type, item.enclosure_url) || (!item.enclosure_url && youtubeVideoId(item.link)) ? "Video" : "Audio")}
-                          </span>
-                        )}
                       </div>
 
                       <h2
@@ -1378,6 +1375,12 @@ export function ItemsPage() {
                               <span>{timeFormatter.format(pubDate)}</span>
                             </span>
                           </>
+                        )}
+                        {mediaKind && (!item.image_url || Boolean(item.enclosure_duration_seconds)) && (
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            {!item.image_url && <MediaInlineIcon kind={mediaKind} />}
+                            {item.enclosure_duration_seconds ? formatMediaDuration(item.enclosure_duration_seconds) : null}
+                          </span>
                         )}
                       </div>
 
