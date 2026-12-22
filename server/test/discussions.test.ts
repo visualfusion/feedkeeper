@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cleanReaderHtml } from "../src/feeds/contentNoise.js";
-import { hackerNewsItemId, parseAlgoliaHackerNewsDiscussion } from "../src/feeds/discussions.js";
 import { parseFeedBody } from "../src/feeds/feedParser.js";
 import { platformFeedCandidates } from "../src/feeds/platformFeeds.js";
+
+process.env.DATABASE_PATH ??= ":memory:";
+process.env.SESSION_SECRET ??= "test-session-secret-at-least-32-characters";
 
 test("parseFeedBody extracts commentsUrl from RSS <comments>, Atom rel=replies, and JSON Feed comments_url", async () => {
   const rss = `<?xml version="1.0" encoding="UTF-8"?>
@@ -72,14 +74,16 @@ test("cleanReaderHtml strips HN RSS boilerplate but keeps Ask HN body text", () 
   assert.doesNotMatch(cleaned, /Comments URL:/);
 });
 
-test("hackerNewsItemId accepts only valid HN item URLs", () => {
+test("hackerNewsItemId accepts only valid HN item URLs", async () => {
+  const { hackerNewsItemId } = await import("../src/feeds/discussions.js");
   assert.equal(hackerNewsItemId("https://news.ycombinator.com/item?id=43210987"), "43210987");
   assert.equal(hackerNewsItemId("https://news.ycombinator.com/item?id=abc"), null);
   assert.equal(hackerNewsItemId("https://example.com/item?id=43210987"), null);
   assert.equal(hackerNewsItemId(null), null);
 });
 
-test("parseAlgoliaHackerNewsDiscussion parses nested tree, skips deleted leaves, and sanitizes HTML", () => {
+test("parseAlgoliaHackerNewsDiscussion parses nested tree, skips deleted leaves, and sanitizes HTML", async () => {
+  const { parseAlgoliaHackerNewsDiscussion } = await import("../src/feeds/discussions.js");
   const payload = JSON.stringify({
     id: 100,
     title: "Ask HN: Favorite editor?",
