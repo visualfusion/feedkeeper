@@ -10,6 +10,7 @@ import { ImageCacheBusyError } from "../../feeds/imageCache.js";
 import { discoverFeeds } from "../../feeds/discovery.js";
 import { loadFullText } from "../../feeds/fullText.js";
 import { loadItemChapters } from "../../feeds/chapters.js";
+import { loadItemDiscussion } from "../../feeds/discussions.js";
 import { generateOpml, importOpmlFeeds } from "../../feeds/opml.js";
 import { pickFeedListLanguage, resolveFeedLists } from "../../feeds/feedLists.js";
 import { pollFeed, pollFeeds } from "../../feeds/poller.js";
@@ -559,6 +560,16 @@ resourcesRouter.get("/items/:id/chapters", async (req, res) => {
   if (result.status === "not_found") return void res.status(404).json({ error: "item_not_found" });
   if (result.status === "unavailable") return void res.status(502).json({ error: "chapters_unavailable" });
   res.json({ chapters: result.chapters });
+});
+
+resourcesRouter.get("/items/:id/discussion", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return invalid(res);
+  const result = await loadItemDiscussion(req.user!.id, id);
+  if (result.status === "not_found") return void res.status(404).json({ error: "item_not_found" });
+  if (result.status === "unsupported") return void res.status(404).json({ error: "discussion_not_supported" });
+  if (result.status === "unavailable") return void res.status(502).json({ error: "discussion_unavailable" });
+  res.json({ discussion: result.discussion });
 });
 
 const mediaPositionSchema = z.object({

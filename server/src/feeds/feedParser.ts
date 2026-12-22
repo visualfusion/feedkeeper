@@ -19,6 +19,7 @@ export interface ParsedFeedItem {
   enclosureType: string | null;
   enclosureDurationSeconds: number | null;
   chaptersUrl: string | null;
+  commentsUrl: string | null;
 }
 
 export type FeedKind = "article" | "audio" | "video";
@@ -46,6 +47,7 @@ type CustomItem = Parser.Item & {
   itunesDuration?: unknown;
   itunesImage?: unknown;
   podcastChapters?: unknown;
+  comments?: unknown;
   "media:content"?: unknown;
   "media:thumbnail"?: unknown;
   "media:group"?: unknown;
@@ -79,6 +81,7 @@ const xmlParser = new Parser<CustomFeed, CustomItem>({
       ["itunes:duration", "itunesDuration", { keepArray: false }],
       ["itunes:image", "itunesImage", { keepArray: false }],
       ["podcast:chapters", "podcastChapters", { keepArray: false }],
+      ["comments", "comments", { keepArray: false }],
     ],
   },
 });
@@ -566,6 +569,7 @@ function parseJsonFeed(body: string): ParsedFeed {
       imageUrl: extractJsonFeedImageUrl(entry, contentHtml),
       authors: extractJsonFeedAuthors(entry),
       ...media,
+      commentsUrl: asHttpUrl(entry.comments_url),
     });
   }
 
@@ -640,6 +644,24 @@ function extractXmlMediaDescription(item: CustomItem): string | undefined {
   return undefined;
 }
 
+function extractXmlCommentsUrl(item: CustomItem): string | null {
+  const direct = asHttpUrl(item.comments);
+  if (direct) return direct;
+  const rawLinks = asMediaEntries(item.rawLinks);
+  for (const entry of rawLinks) {
+    if (!isRecord(entry)) continue;
+    const relRaw = isRecord(entry.$) ? entry.$.rel : entry.rel;
+    const hrefRaw = isRecord(entry.$) ? entry.$.href : entry.href;
+    if (typeof relRaw !== "string") continue;
+    const rels = relRaw.toLowerCase().trim().split(/\s+/);
+    if (rels.includes("replies")) {
+      const href = asHttpUrl(hrefRaw);
+      if (href) return href;
+    }
+  }
+  return null;
+}
+
 function escapePlainDescriptionHtml(text: string): string {
   const escaped = text
     .replace(/&/g, "&amp;")
@@ -712,6 +734,7 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
         imageUrl: extractXmlImageUrl(item),
         authors: [item.creator, item.author],
         ...extractXmlMedia(item),
+        commentsUrl: extractXmlCommentsUrl(item),
       };
     }),
   };

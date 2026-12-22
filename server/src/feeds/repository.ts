@@ -62,6 +62,7 @@ export interface Item {
   enclosure_type: string | null;
   enclosure_duration_seconds: number | null;
   chapters_url: string | null;
+  comments_url: string | null;
   published_at: string | null;
   created_at: string;
 }
@@ -351,18 +352,19 @@ export interface UpsertItemInput {
   enclosureType?: string | null;
   enclosureDurationSeconds?: number | null;
   chaptersUrl?: string | null;
+  commentsUrl?: string | null;
   precomputedLead?: PreparedLead;
 }
 
 function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => number {
   const insert = db.prepare(
-    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, extraction_status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, comments_url, extraction_status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (feed_id, guid) DO NOTHING`,
   );
   const insertWithLead = db.prepare(
-    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, extraction_status, content_lead, lead_version, is_empty_gallery)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, comments_url, extraction_status, content_lead, lead_version, is_empty_gallery)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (feed_id, guid) DO NOTHING`,
   );
   const update = db.prepare(
@@ -377,7 +379,8 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
        enclosure_url = COALESCE(?, enclosure_url),
        enclosure_type = COALESCE(?, enclosure_type),
        enclosure_duration_seconds = COALESCE(?, enclosure_duration_seconds),
-       chapters_url = COALESCE(?, chapters_url)
+       chapters_url = COALESCE(?, chapters_url),
+       comments_url = COALESCE(?, comments_url)
      WHERE id = ?`,
   );
   type PreviousItemRow = {
@@ -394,9 +397,10 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
     enclosure_type: string | null;
     enclosure_duration_seconds: number | null;
     chapters_url: string | null;
+    comments_url: string | null;
     lead_version: number | null;
   };
-  const previousColumns = "id, title, link, image_url, content_snippet, content_html, full_content_html, published_at, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, lead_version";
+  const previousColumns = "id, title, link, image_url, content_snippet, content_html, full_content_html, published_at, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, comments_url, lead_version";
   const findByGuid = db.prepare<[number, string], PreviousItemRow>(`SELECT ${previousColumns} FROM items WHERE feed_id = ? AND guid = ?`);
   // Some publishers rename a URL slug (and therefore the guid) after publishing while keeping title and timestamp intact.
   const findByTitleAndPublishedAt = db.prepare<[number, string, string], PreviousItemRow>(
@@ -431,6 +435,7 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
           row.enclosureType ?? null,
           row.enclosureDurationSeconds ?? null,
           row.chaptersUrl ?? null,
+          row.commentsUrl ?? null,
           isFeedOnlyItem({ link: row.link, enclosure_url: row.enclosureUrl }) ? "feed_only" : "pending",
         ] as const;
         const result = row.precomputedLead
@@ -471,11 +476,13 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
           (row.enclosureUrl !== undefined && row.enclosureUrl !== null && row.enclosureUrl !== previous.enclosure_url) ||
           (row.enclosureType !== undefined && row.enclosureType !== null && row.enclosureType !== previous.enclosure_type) ||
           (row.enclosureDurationSeconds !== undefined && row.enclosureDurationSeconds !== null && row.enclosureDurationSeconds !== previous.enclosure_duration_seconds) ||
-          (row.chaptersUrl !== undefined && row.chaptersUrl !== null && row.chaptersUrl !== previous.chapters_url);
+          (row.chaptersUrl !== undefined && row.chaptersUrl !== null && row.chaptersUrl !== previous.chapters_url) ||
+          (row.commentsUrl !== undefined && row.commentsUrl !== null && row.commentsUrl !== previous.comments_url);
         if (changed) {
           update.run(
             row.title ?? null, row.link ?? null, nextSnippet, retained, row.publishedAt ?? null, nextImage, row.author ?? null,
             row.enclosureUrl ?? null, row.enclosureType ?? null, row.enclosureDurationSeconds ?? null, row.chaptersUrl ?? null,
+            row.commentsUrl ?? null,
             previous.id,
           );
           const leadChanged = (retained !== null && retained !== previous.content_html) ||

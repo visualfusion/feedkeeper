@@ -61,6 +61,7 @@ test("parseFeedBody parses JSON Feed v1.1 and v1 fields", async () => {
     enclosureType: null,
     enclosureDurationSeconds: null,
     chaptersUrl: null,
+    commentsUrl: null,
   });
   assert.deepEqual(parsed.items[1], {
     guid: "42",
@@ -75,6 +76,7 @@ test("parseFeedBody parses JSON Feed v1.1 and v1 fields", async () => {
     enclosureType: "audio/mpeg",
     enclosureDurationSeconds: null,
     chaptersUrl: null,
+    commentsUrl: null,
   });
 });
 

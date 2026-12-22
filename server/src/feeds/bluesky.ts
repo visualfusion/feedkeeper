@@ -466,6 +466,7 @@ export function parseBlueskyFeedPayload(meta: BskyFeedMeta, feedEntries: BskyFee
       enclosureType: mediaOut.enclosureType,
       enclosureDurationSeconds: null,
       chaptersUrl: null,
+      commentsUrl: null,
     };
   });
 

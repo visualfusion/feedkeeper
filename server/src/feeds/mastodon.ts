@@ -466,6 +466,7 @@ export function parseMastodonFeedPayload(
       enclosureType: mediaOut.enclosureType,
       enclosureDurationSeconds: mediaOut.enclosureDurationSeconds,
       chaptersUrl: null,
+      commentsUrl: null,
     };
   });
 

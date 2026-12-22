@@ -295,6 +295,7 @@ websubPublicRouter.post(
         enclosureType: item.enclosureType,
         enclosureDurationSeconds: item.enclosureDurationSeconds,
         chaptersUrl: item.chaptersUrl,
+        commentsUrl: item.commentsUrl,
       }));
       const feedKind = detectFeedKind(current.url, items);
       const nowIso = new Date().toISOString();

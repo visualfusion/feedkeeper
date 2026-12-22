@@ -89,6 +89,16 @@ export function platformFeedCandidates(url: URL): string[] {
     return [];
   }
 
+  if (host === "news.ycombinator.com") {
+    const first = segments[0]?.toLowerCase();
+    if (!first || first === "news") return ["https://news.ycombinator.com/rss"];
+    if (first === "newest") return ["https://hnrss.org/newest"];
+    if (first === "best") return ["https://hnrss.org/best"];
+    if (first === "ask") return ["https://hnrss.org/ask"];
+    if (first === "show") return ["https://hnrss.org/show"];
+    return [];
+  }
+
   return [];
 }
 

@@ -686,6 +686,39 @@ paths:
                         img: { type: string }
         "404": { description: item_not_found }
         "502": { description: chapters_unavailable }
+  /items/{id}/discussion:
+    get:
+      tags: [Items]
+      summary: Discussion thread for an item
+      description: Fetches and caches the comment tree on demand for supported discussion providers (currently Hacker News via Algolia API).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Normalized discussion thread with nested comments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [discussion]
+                properties:
+                  discussion:
+                    type: object
+                    required: [provider, url, commentCount, comments]
+                    properties:
+                      provider: { type: string, enum: [hackernews] }
+                      url: { type: string, format: uri }
+                      title: { type: [string, "null"] }
+                      author: { type: [string, "null"] }
+                      points: { type: [integer, "null"] }
+                      commentCount: { type: integer, minimum: 0 }
+                      createdAt: { type: [string, "null"], format: date-time }
+                      textHtml: { type: [string, "null"] }
+                      comments:
+                        type: array
+                        items: { type: object }
+        "404": { description: item_not_found or discussion_not_supported }
+        "502": { description: discussion_unavailable }
   /items/{id}/media-position:
     put:
       tags: [Items]

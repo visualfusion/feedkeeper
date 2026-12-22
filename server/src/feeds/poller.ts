@@ -187,6 +187,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
     enclosureType: item.enclosureType,
     enclosureDurationSeconds: item.enclosureDurationSeconds,
     chaptersUrl: item.chaptersUrl,
+    commentsUrl: item.commentsUrl,
   }));
   const permanentRedirect = fetched?.permanentRedirectUrl && !isUrlBlocked(fetched.permanentRedirectUrl)
     ? fetched.permanentRedirectUrl

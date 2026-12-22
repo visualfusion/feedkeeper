@@ -1,4 +1,5 @@
 import { cleanVideoPage } from "./content/noise/videoPages.js";
+import { cleanHackerNewsPost } from "./content/noise/hackerNewsPosts.js";
 import { cleanRedditPost } from "./content/noise/redditPosts.js";
 import { lazyImages } from "./content/noise/lazyImages.js";
 import { JSDOM } from "jsdom";
@@ -630,6 +631,7 @@ export function cleanReaderHtml(html: string, title?: string | null, stats: Nois
   const root = JSDOM.fragment(html);
   const videoPage = cleanVideoPage(root, url, title, stats);
   const redditPost = cleanRedditPost(root, stats);
+  const hackerNewsPost = cleanHackerNewsPost(root, stats);
   const lazy = lazyImages.apply(root, stats);
   const images = resolveCustomImages(root, stats);
   const duplicates = collapseAdjacentImages(root, stats);
@@ -637,7 +639,7 @@ export function cleanReaderHtml(html: string, title?: string | null, stats: Nois
   const embeds = resolveEmbeds(root, stats);
   const noise = removeReaderNoise(root, title, stats, author);
   const typography = removeTypography(root, stats);
-  return videoPage || redditPost || lazy || images || duplicates || variants || embeds || noise || typography ? serialize(root) : html;
+  return videoPage || redditPost || hackerNewsPost || lazy || images || duplicates || variants || embeds || noise || typography ? serialize(root) : html;
 }
 
 /**
