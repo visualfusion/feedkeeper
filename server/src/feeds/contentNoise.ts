@@ -952,12 +952,17 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
   }).join("\n");
   const lines = text.split("\n").map(line => line.trim()).filter((line, index) =>
     line && !SNIPPET_LINE_PATTERNS.some(pattern => pattern.test(line)) && !isSocialList(line) &&
+    !/^(?:\[?comments\]?|(?:article url|comments url|points|#\s*comments):.*)$/i.test(line) &&
     !(index === 0 && headline && normalized(line) === headline));
-  return lines.join("\n").trim();
+  return lines.join("\n")
+    .replace(/^\s*\d+\s+points?\s+by\s+\S+.*?(?:\|\s*(?:hide|past|favorite|flag|discuss|\d+\s+comments?)\s*)+\s*/is, "")
+    .replace(/(?:^|\s)(?:(?:Article URL|Comments URL):\s*https?:\/\/\S+|Points:\s*\d+(?:\s+#\s*Comments:\s*\d+)?|#\s*Comments:\s*\d+)/gi, "")
+    .replace(/\s*(?:Consider applying for YC['’]s\b|Guidelines\s*\|\s*FAQ\s*\|\s*Lists\b).*$/is, "")
+    .trim();
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 5;
+export const LEAD_VERSION = 6;
 const LEAD_LENGTH = 600;
 
 function shorten(text: string, max: number): string {

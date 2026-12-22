@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanReaderHtml } from "../src/feeds/contentNoise.js";
+import { cleanReaderHtml, cleanSnippet } from "../src/feeds/contentNoise.js";
 import { parseFeedBody } from "../src/feeds/feedParser.js";
 import { platformFeedCandidates } from "../src/feeds/platformFeeds.js";
 
@@ -145,4 +145,29 @@ test("parseAlgoliaHackerNewsDiscussion parses nested tree, skips deleted leaves,
   assert.equal(result.comments[0]?.children.length, 1);
   assert.equal(result.comments[0]?.children[0]?.id, "103");
   assert.equal(result.comments[1]?.id, "105");
+});
+
+test("cleanSnippet removes HN Comments boilerplate and hnrss metadata lines", () => {
+  assert.equal(cleanSnippet("Comments", "Some HN Story"), "");
+  assert.equal(cleanSnippet("[comments]", "Some Post"), "");
+  assert.equal(
+    cleanSnippet("Ask HN body text.\nArticle URL: https://news.ycombinator.com/item?id=1\nComments URL: https://news.ycombinator.com/item?id=1\nPoints: 50\n# Comments: 12", "Ask HN"),
+    "Ask HN body text.",
+  );
+  assert.equal(
+    cleanSnippet("10 points by 8lamaster8 1 hour ago | past | favorite | 1 comment This is my fourth month developing MARK.", "Astra"),
+    "This is my fourth month developing MARK.",
+  );
+  assert.equal(
+    cleanSnippet("4 points by user20260504 14 minutes ago | past | favorite | discuss0rxjWu Consider applying for YC's Spring 2027 batch!", "Use this string"),
+    "0rxjWu",
+  );
+  assert.equal(
+    cleanSnippet("In light of recent changes. Comments URL: https://news.ycombinator.com/item?id=51002983 Points: 389 # Comments: 83", "Canceling Max"),
+    "In light of recent changes.",
+  );
+  assert.equal(
+    cleanSnippet("Article URL: https://www.comentr.com/post Comments URL: https://news.ycombinator.com/item?id=51002442 Points: 675 # Comments: 83", "XSS Audit"),
+    "",
+  );
 });

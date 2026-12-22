@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.60.2] - 2026-12-22
+
+### Changed
+- Added host pacing for `hnrss.org` (30-minute minimum interval, 3-second request gap) and `news.ycombinator.com` (15-minute minimum interval, 2-second request gap) to prevent rate-limit lockouts when polling multiple Hacker News feeds.
+- Stripped standalone `Comments` labels, inline `hnrss.org` metadata, Hacker News subtext headers, and Y Combinator footers from article snippets and leads, and bumped `LEAD_VERSION` so stored leads refresh automatically.
+
 ## [0.60.1] - 2026-12-22
 
 ### Fixed
