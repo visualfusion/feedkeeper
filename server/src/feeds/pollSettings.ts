@@ -10,7 +10,7 @@ export const PLAIN_POLL_USER_AGENT = `FeedKeeper/${APP_VERSION} (+https://github
 export interface HostPolicy { concurrency: number; minIntervalMinutes: number; requestGapMs: number }
 const HOST_POLICIES: Record<string, HostPolicy> = {
   "news.google.com": { concurrency: 1, minIntervalMinutes: 30, requestGapMs: 2_000 },
-  "hnrss.org": { concurrency: 1, minIntervalMinutes: 30, requestGapMs: 3_000 },
+  "hnrss.org": { concurrency: 1, minIntervalMinutes: 15, requestGapMs: 3_000 },
   "news.ycombinator.com": { concurrency: 1, minIntervalMinutes: 15, requestGapMs: 2_000 },
 };
 export function hostPolicy(host: string): HostPolicy | undefined { return HOST_POLICIES[host]; }
