@@ -777,7 +777,7 @@ export function findItemForUser(userId: number, itemId: number): ReturnType<type
 export function findItemsForUser(userId: number, itemIds: number[]): ReturnType<typeof listItemsForUser>[number][] {
   if (!itemIds.length) return [];
   const unique = [...new Set(itemIds)];
-  return db.prepare<[number, number, number, number, string, number], ReturnType<typeof listItemsForUser>[number]>(
+  return db.prepare<[number, number, number, number, string, number, number], ReturnType<typeof listItemsForUser>[number]>(
     `SELECT i.*, COALESCE(NULLIF(TRIM(s.label), ''), NULLIF(TRIM(f.title), ''), f.url) AS feed_title,
             f.site_url AS feed_site_url, f.url AS feed_url, s.full_text_mode AS feed_full_text_mode, f.icon_url AS feed_icon_url,
             (r.item_id IS NOT NULL) AS read, (b.item_id IS NOT NULL) AS bookmarked, b.created_at AS bookmarked_at
@@ -790,8 +790,10 @@ export function findItemsForUser(userId: number, itemIds: number[]): ReturnType<
      WHERE i.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
        AND (s.id IS NOT NULL OR b.item_id IS NOT NULL OR n.item_id IS NOT NULL OR
          EXISTS (SELECT 1 FROM editions e, json_each(e.item_ids) selected WHERE e.user_id = ?
-           AND selected.value = i.id AND e.source = 'curated' AND e.status <> 'dismissed'))`,
-  ).all(userId, userId, userId, userId, JSON.stringify(unique), userId);
+           AND selected.value = i.id AND e.source = 'curated' AND e.status <> 'dismissed') OR
+         EXISTS (SELECT 1 FROM edition_history eh, json_each(eh.item_ids) selected WHERE eh.user_id = ?
+           AND selected.value = i.id AND eh.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days')))`,
+  ).all(userId, userId, userId, userId, JSON.stringify(unique), userId, userId);
 }
 
 export function findSubscriptionForUser(userId: number, feedId: number): SubscribedFeed | null {

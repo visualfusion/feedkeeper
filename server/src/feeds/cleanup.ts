@@ -200,6 +200,8 @@ function buildRetentionQueries(settings: RetentionSettings): RetentionQueries {
          AND i.feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
          AND i.id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
            WHERE e.source = 'curated' AND e.status <> 'dismissed')
+         AND i.id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM edition_history eh, json_each(eh.item_ids) selected
+           WHERE eh.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days'))
          AND i.id IN (SELECT item_id FROM item_reads)
          AND NOT EXISTS (
            SELECT 1 FROM subscriptions s
@@ -215,6 +217,8 @@ function buildRetentionQueries(settings: RetentionSettings): RetentionQueries {
        AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
        AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
          WHERE e.source = 'curated' AND e.status <> 'dismissed')
+       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM edition_history eh, json_each(eh.item_ids) selected
+         WHERE eh.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days'))
        AND COALESCE(julianday(published_at), julianday(created_at)) <= julianday('now', '-' || ? || ' days')
        ${minKeepClause("id")}`,
     maxAgeParams: [settings.retentionMaxDays, ...minKeepParams],
@@ -223,6 +227,8 @@ function buildRetentionQueries(settings: RetentionSettings): RetentionQueries {
        AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
        AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
          WHERE e.source = 'curated' AND e.status <> 'dismissed')
+       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM edition_history eh, json_each(eh.item_ids) selected
+         WHERE eh.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days'))
        AND id IN (
          SELECT id FROM (
            SELECT id, ROW_NUMBER() OVER (

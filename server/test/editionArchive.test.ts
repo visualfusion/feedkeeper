@@ -126,6 +126,39 @@ test("7-day edition archive persists metadata, excludes active issue, and saniti
   assert.equal(editions.getArchivedEdition(owner, allGone.id), null);
   assert.equal(editions.listEditionArchive(owner, 7, now).some((e) => e.id === allGone.id), false);
 
+  // Lead without image keeps its headline while leadImageUrl falls back to an illustrated article in the same edition
+  const unsubFeed = makeFeed(owner);
+  const noImageLead = makeArticle(unsubFeed, "Headline without photo", null);
+  const illustratedSecond = makeArticle(unsubFeed, "Illustrated follow-up", "https://cdn.archive.test/fallback.jpg");
+  const fallbackEdition = editions.publishCuratedEdition(
+    owner,
+    {
+      itemIds: [noImageLead, illustratedSecond],
+      title: "Fallback issue",
+      layout: {
+        version: 1,
+        character: "calm",
+        blocks: [
+          { type: "lead", itemId: noImageLead },
+          { type: "feature", itemId: illustratedSecond },
+        ],
+      },
+    },
+    daysAgo(1, 2),
+  );
+  // Rotate active edition away so fallbackEdition is in archive, then unsubscribe from unsubFeed
+  editions.publishCuratedEdition(owner, { itemIds: [a5], title: "Current issue 2" }, now);
+  db.prepare("DELETE FROM subscriptions WHERE user_id = ? AND feed_id = ?").run(owner, unsubFeed);
+
+  // Archived edition stays accessible after unsubscribing (8-day window)
+  const afterUnsub = editions.getArchivedEdition(owner, fallbackEdition.id);
+  assert.ok(afterUnsub);
+  assert.deepEqual(afterUnsub.itemIds, [noImageLead, illustratedSecond]);
+  const fallbackEntry = editions.listEditionArchive(owner, 7, now).find((e) => e.id === fallbackEdition.id);
+  assert.ok(fallbackEntry);
+  assert.equal(fallbackEntry!.leadTitle, "Headline without photo");
+  assert.equal(fallbackEntry!.leadItemId, illustratedSecond);
+
   // HTTP contract tests via v1Router
   const app = express();
   app.use(express.json());

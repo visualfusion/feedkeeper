@@ -140,7 +140,7 @@ function writeEdition(userId: number, itemIds: number[], source: ServerEdition["
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(userId, id, JSON.stringify(itemIds), revision, created, periodKey, title, summary, overviewJson, layoutJson);
   db.prepare(`DELETE FROM edition_history WHERE user_id = ? AND edition_id NOT IN
-    (SELECT edition_id FROM edition_history WHERE user_id = ? ORDER BY revision DESC LIMIT 32)`)
+    (SELECT edition_id FROM edition_history WHERE user_id = ? ORDER BY revision DESC LIMIT 64)`)
     .run(userId, userId);
   return serialize(storedEdition(userId)!);
 }
@@ -198,9 +198,10 @@ export function listEditionArchive(userId: number, days = 7, now = new Date()): 
         leadItem = accessible.find((item) => item.id === firstBlock.itemId);
       }
     }
-    if (!leadItem) {
-      leadItem = accessible.find((item) => Boolean(item.image_url || itemImageUrls(item)[0])) ?? accessible[0];
-    }
+    const leadTitle = decodeEntities(leadItem?.title ?? accessible[0]?.title)?.trim() || null;
+    const imageItem = (leadItem && (leadItem.image_url || itemImageUrls(leadItem)[0]))
+      ? leadItem
+      : (accessible.find((item) => Boolean(item.image_url || itemImageUrls(item)[0])) ?? leadItem ?? accessible[0]);
 
     entries.push({
       id: row.edition_id,
@@ -212,8 +213,8 @@ export function listEditionArchive(userId: number, days = 7, now = new Date()): 
       itemCount: accessible.length,
       readCount: accessible.filter((item) => Boolean(item.read)).length,
       topics,
-      leadItemId: leadItem?.id ?? null,
-      leadTitle: decodeEntities(leadItem?.title)?.trim() || null,
+      leadItemId: imageItem?.id ?? null,
+      leadTitle,
     });
   }
   return entries;
