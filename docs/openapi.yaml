@@ -875,6 +875,51 @@ paths:
       summary: Current issue or retained revision after expiry and dismissal
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EditionState" } } } }
+  /edition/archive:
+    get:
+      tags: [Edition]
+      summary: List past curated editions within a day window
+      description: Returns previous curated editions (excluding the currently active issue) with story counts, read counts, and topic previews.
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 30, default: 7 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, editions]
+                properties:
+                  days: { type: integer }
+                  editions:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, revision, createdAt, period, itemCount, readCount, topics]
+                      properties:
+                        id: { type: string }
+                        revision: { type: integer }
+                        createdAt: { type: string, format: date-time }
+                        period: { type: string, enum: [morning, midday, evening, late] }
+                        title: { type: string, nullable: true }
+                        summary: { type: string, nullable: true }
+                        itemCount: { type: integer }
+                        readCount: { type: integer }
+                        topics: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Invalid" }
+  /edition/archive/{editionId}:
+    get:
+      tags: [Edition]
+      summary: Retrieve an archived curated edition with its available items
+      description: Filters out removed articles and cleans stale overview or layout references.
+      parameters:
+        - { name: editionId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+        - { name: images, in: query, schema: { type: string, enum: [original, proxy] } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Edition" } } } }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { description: edition_not_found }
   /edition/candidates:
     get:
       tags: [Edition]
