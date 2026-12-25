@@ -2,6 +2,14 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.61.0] - 2026-12-25
+
+### Added
+- Stored `period`, `title`, `summary`, `overview`, and `layout` in `edition_history` and backfilled the active edition on upgrade.
+- Added `GET /api/v1/edition/archive?days=7` to list past curated editions from the last 1 to 30 days (excluding the active issue) with story counts, read counts, and topic previews.
+- Added `GET /api/v1/edition/archive/:editionId` to fetch a full archived edition with its items while filtering out deleted articles and stale overview or layout references.
+- Advertised `edition.archive` in `GET /api/v1/meta`.
+
 ## [0.60.4] - 2026-12-23
 
 ### Fixed
