@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "../db/index.js";
-import { canAccessItem } from "../feeds/repository.js";
+import { canAccessItem, findItemsForUser } from "../feeds/repository.js";
 import { decodeEntities } from "../feeds/text.js";
 import { editionPeriod, selectEdition, type EditionCandidate } from "./editionSelection.js";
 import { getNativePreferences } from "./preferences.js";
@@ -55,6 +55,29 @@ interface EditionRow {
   preferences_revision: number;
   item_ids: string;
 }
+interface EditionHistoryRow {
+  user_id: number;
+  edition_id: string;
+  item_ids: string;
+  revision: number;
+  created_at: string;
+  period: string | null;
+  title: string | null;
+  summary: string | null;
+  overview: string | null;
+  layout: string | null;
+}
+export interface EditionArchiveEntry {
+  id: string;
+  revision: number;
+  createdAt: string;
+  period: ServerEdition["period"];
+  title: string | null;
+  summary: string | null;
+  itemCount: number;
+  readCount: number;
+  topics: string[];
+}
 export interface EditionState {
   revision: number;
   status: "none" | "active" | "expired" | "dismissed";
@@ -64,12 +87,15 @@ export interface EditionState {
 function storedEdition(userId: number): EditionRow | undefined {
   return db.prepare<[number], EditionRow>("SELECT * FROM editions WHERE user_id = ?").get(userId);
 }
+function resolveHistoryPeriod(periodCol: string | null, createdAt: string, timeZone: string): ServerEdition["period"] {
+  return (periodCol?.split(":").pop() as ServerEdition["period"] | undefined) ?? editionPeriod(new Date(createdAt), timeZone).period;
+}
 function serialize(row: EditionRow): ServerEdition {
   const prefs = getNativePreferences(row.user_id);
   return {
     id: row.edition_id, revision: row.revision, source: "curated",
     createdAt: row.created_at, updatedAt: row.updated_at, expiresAt: row.expires_at,
-    period: (row.period?.split(":").pop() as ServerEdition["period"] | undefined) ?? editionPeriod(new Date(row.created_at), prefs.timeZone).period,
+    period: resolveHistoryPeriod(row.period, row.created_at, prefs.timeZone),
     title: row.title, summary: row.summary, overview: row.overview ? JSON.parse(row.overview) : null, layout: row.layout ? JSON.parse(row.layout) : null,
     preferencesRevision: row.preferences_revision,
     itemIds: JSON.parse(row.item_ids),
@@ -96,6 +122,9 @@ function writeEdition(userId: number, itemIds: number[], source: ServerEdition["
   const id = randomUUID();
   const revision = (storedEdition(userId)?.revision ?? 0) + 1;
   const created = now.toISOString();
+  const periodKey = editionPeriod(now, prefs.timeZone).key;
+  const overviewJson = overview ? JSON.stringify(overview.map((block, index) => ({ id: `topic-${index + 1}`, ...block }))) : null;
+  const layoutJson = layout ? JSON.stringify(layout) : null;
   db.prepare(`INSERT INTO editions (user_id, edition_id, item_ids, revision, source, status, created_at, updated_at, expires_at, period, title, summary, preferences_revision, overview, layout)
     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET edition_id = excluded.edition_id, item_ids = excluded.item_ids,
@@ -103,13 +132,133 @@ function writeEdition(userId: number, itemIds: number[], source: ServerEdition["
       updated_at = excluded.updated_at, expires_at = excluded.expires_at, period = excluded.period,
       title = excluded.title, summary = excluded.summary, preferences_revision = excluded.preferences_revision, overview = excluded.overview,
       layout = excluded.layout`)
-    .run(userId, id, JSON.stringify(itemIds), revision, source, created, created, expiry.toISOString(), editionPeriod(now, prefs.timeZone).key, title, summary, prefs.revision, overview ? JSON.stringify(overview.map((block, index) => ({ id: `topic-${index + 1}`, ...block }))) : null, layout ? JSON.stringify(layout) : null);
-  db.prepare("INSERT INTO edition_history (user_id, edition_id, item_ids, revision, created_at) VALUES (?, ?, ?, ?, ?)")
-    .run(userId, id, JSON.stringify(itemIds), revision, created);
+    .run(userId, id, JSON.stringify(itemIds), revision, source, created, created, expiry.toISOString(), periodKey, title, summary, prefs.revision, overviewJson, layoutJson);
+  db.prepare(`INSERT INTO edition_history (user_id, edition_id, item_ids, revision, created_at, period, title, summary, overview, layout)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(userId, id, JSON.stringify(itemIds), revision, created, periodKey, title, summary, overviewJson, layoutJson);
   db.prepare(`DELETE FROM edition_history WHERE user_id = ? AND edition_id NOT IN
     (SELECT edition_id FROM edition_history WHERE user_id = ? ORDER BY revision DESC LIMIT 32)`)
     .run(userId, userId);
   return serialize(storedEdition(userId)!);
+}
+
+/** List past curated editions within the requested day window, excluding the currently active edition. */
+export function listEditionArchive(userId: number, days = 7, now = new Date()): EditionArchiveEntry[] {
+  const prefs = getNativePreferences(userId);
+  const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const activeEditionId = getEdition(userId)?.id ?? null;
+  const rows = activeEditionId
+    ? db.prepare<[number, string, string], EditionHistoryRow>(
+      `SELECT * FROM edition_history WHERE user_id = ? AND created_at >= ? AND edition_id <> ?
+       ORDER BY created_at DESC, revision DESC`,
+    ).all(userId, cutoff, activeEditionId)
+    : db.prepare<[number, string], EditionHistoryRow>(
+      `SELECT * FROM edition_history WHERE user_id = ? AND created_at >= ?
+       ORDER BY created_at DESC, revision DESC`,
+    ).all(userId, cutoff);
+  if (!rows.length) return [];
+
+  const allItemIds: number[] = [];
+  const parsedByEdition = new Map<string, number[]>();
+  for (const row of rows) {
+    const ids = JSON.parse(row.item_ids) as number[];
+    parsedByEdition.set(row.edition_id, ids);
+    allItemIds.push(...ids);
+  }
+  const itemsById = new Map(findItemsForUser(userId, allItemIds).map((item) => [item.id, item]));
+
+  const entries: EditionArchiveEntry[] = [];
+  for (const row of rows) {
+    const itemIds = parsedByEdition.get(row.edition_id) ?? [];
+    const accessible = itemIds
+      .map((id) => itemsById.get(id))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    if (!accessible.length) continue;
+
+    let topics: string[] = [];
+    if (row.overview) {
+      const overview = JSON.parse(row.overview) as EditionOverview;
+      topics = overview.map((block) => block.heading).filter(Boolean).slice(0, 5);
+    }
+    if (!topics.length) {
+      topics = accessible
+        .map((item) => decodeEntities(item.title)?.trim() ?? "")
+        .filter(Boolean)
+        .slice(0, 3);
+    }
+
+    entries.push({
+      id: row.edition_id,
+      revision: row.revision,
+      createdAt: row.created_at,
+      period: resolveHistoryPeriod(row.period, row.created_at, prefs.timeZone),
+      title: row.title,
+      summary: row.summary,
+      itemCount: accessible.length,
+      readCount: accessible.filter((item) => Boolean(item.read)).length,
+      topics,
+    });
+  }
+  return entries;
+}
+
+/** Retrieve a single archived edition, filtering out removed items and dangling overview/layout references. */
+export function getArchivedEdition(userId: number, editionId: string): ServerEdition | null {
+  const row = db.prepare<[number, string], EditionHistoryRow>(
+    "SELECT * FROM edition_history WHERE user_id = ? AND edition_id = ?",
+  ).get(userId, editionId);
+  if (!row) return null;
+
+  const parsedIds = JSON.parse(row.item_ids) as number[];
+  const itemsById = new Map(findItemsForUser(userId, parsedIds).map((item) => [item.id, item]));
+  const existingIds = parsedIds.filter((id) => itemsById.has(id));
+  if (!existingIds.length) return null;
+
+  const allowed = new Set(existingIds);
+  let overview: EditionOverview | null = null;
+  if (row.overview) {
+    const rawOverview = JSON.parse(row.overview) as EditionOverview;
+    const sanitized = rawOverview
+      .map((block) => {
+        const segments = block.segments.map((segment) => {
+          if (segment.itemId !== undefined && !allowed.has(segment.itemId)) {
+            return { text: segment.text };
+          }
+          return segment;
+        });
+        return { ...block, segments };
+      })
+      .filter((block) => block.segments.some((segment) => segment.itemId !== undefined));
+    overview = sanitized.length > 0 ? sanitized : null;
+  }
+
+  let layout: EditionLayout | null = null;
+  if (row.layout) {
+    const rawLayout = JSON.parse(row.layout) as EditionLayout;
+    try {
+      checkEditionLayout(rawLayout, existingIds, overview?.length ?? 0);
+      layout = rawLayout;
+    } catch {
+      layout = null;
+    }
+  }
+
+  const prefs = getNativePreferences(userId);
+  return {
+    id: row.edition_id,
+    revision: row.revision,
+    source: "curated",
+    createdAt: row.created_at,
+    updatedAt: row.created_at,
+    expiresAt: row.created_at,
+    period: resolveHistoryPeriod(row.period, row.created_at, prefs.timeZone),
+    title: row.title,
+    summary: row.summary,
+    overview,
+    layout,
+    preferencesRevision: prefs.revision,
+    itemIds: existingIds,
+  };
 }
 
 export const publishEditionFields = {

@@ -53,7 +53,7 @@ import { imageFocus, type ImageFocus } from "../../feeds/imageFocus.js";
 import { readingMinutesOf } from "../../feeds/readingTime.js";
 import { readingPositions, serializeItem, serializeSubscriptionDetail } from "./serialize.js";
 import { mediaPositions, upsertMediaPosition } from "../../feeds/mediaPosition.js";
-import { dismissEdition, editionCandidates, ensureEditionSchema, getEdition, getEditionState, type ServerEdition } from "../../native/editions.js";
+import { dismissEdition, editionCandidates, ensureEditionSchema, getArchivedEdition, getEdition, getEditionState, listEditionArchive, type ServerEdition } from "../../native/editions.js";
 import { getEditionFeedback, resetEditionFeedback, setEditionFeedback } from "../../native/editionFeedback.js";
 import { getNativePreferences, patchNativePreferences } from "../../native/preferences.js";
 import { NativeError } from "../../native/requests.js";
@@ -753,6 +753,23 @@ resourcesRouter.get("/edition", (req, res) => {
 resourcesRouter.get("/edition/state", (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.json(getEditionState(req.user!.id));
+});
+
+resourcesRouter.get("/edition/archive", (req, res) => {
+  const parsed = z.object({ days: z.coerce.number().int().min(1).max(30).default(7) }).safeParse(req.query);
+  if (!parsed.success) return invalid(res);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ days: parsed.data.days, editions: listEditionArchive(req.user!.id, parsed.data.days) });
+});
+
+resourcesRouter.get("/edition/archive/:editionId", (req, res) => {
+  const parsed = z.string().trim().min(1).max(100).safeParse(req.params.editionId);
+  if (!parsed.success) return invalid(res);
+  nativeAction(res, () => {
+    const edition = getArchivedEdition(req.user!.id, parsed.data);
+    if (!edition) return void res.status(404).json({ error: "edition_not_found" });
+    res.json(editionResponse(req, edition));
+  });
 });
 
 resourcesRouter.get("/edition/candidates", requireCapability("editions"), (req, res) => {

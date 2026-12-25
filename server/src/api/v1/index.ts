@@ -52,6 +52,7 @@ const FEATURES = [
   "edition.layout-image",
   "edition.layout-image-focus",
   "edition.feedback",
+  "edition.archive",
   "search.fts",
   "account-capabilities",
   "account-profile",
