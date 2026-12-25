@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "../db/index.js";
 import { canAccessItem, findItemsForUser } from "../feeds/repository.js";
+import { itemImageUrls } from "../feeds/archive.js";
 import { decodeEntities } from "../feeds/text.js";
 import { editionPeriod, selectEdition, type EditionCandidate } from "./editionSelection.js";
 import { getNativePreferences } from "./preferences.js";
@@ -77,6 +78,8 @@ export interface EditionArchiveEntry {
   itemCount: number;
   readCount: number;
   topics: string[];
+  leadItemId: number | null;
+  leadTitle: string | null;
 }
 export interface EditionState {
   revision: number;
@@ -187,6 +190,18 @@ export function listEditionArchive(userId: number, days = 7, now = new Date()): 
         .slice(0, 3);
     }
 
+    let leadItem: (typeof accessible)[number] | undefined;
+    if (row.layout) {
+      const layout = JSON.parse(row.layout) as EditionLayout;
+      const firstBlock = layout.blocks?.[0];
+      if (firstBlock?.type === "lead") {
+        leadItem = accessible.find((item) => item.id === firstBlock.itemId);
+      }
+    }
+    if (!leadItem) {
+      leadItem = accessible.find((item) => Boolean(item.image_url || itemImageUrls(item)[0])) ?? accessible[0];
+    }
+
     entries.push({
       id: row.edition_id,
       revision: row.revision,
@@ -197,6 +212,8 @@ export function listEditionArchive(userId: number, days = 7, now = new Date()): 
       itemCount: accessible.length,
       readCount: accessible.filter((item) => Boolean(item.read)).length,
       topics,
+      leadItemId: leadItem?.id ?? null,
+      leadTitle: decodeEntities(leadItem?.title)?.trim() || null,
     });
   }
   return entries;

@@ -32,14 +32,14 @@ test("7-day edition archive persists metadata, excludes active issue, and saniti
     repo.subscribe(userId, id, null, null);
     return id;
   }
-  function makeArticle(feedId: number, title: string) {
+  function makeArticle(feedId: number, title: string, imageUrl: string | null = null) {
     const id = ++seq;
     const published = now.toISOString();
     return Number(
       db.prepare(
-        `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, created_at)
-         VALUES (?, ?, ?, ?, 'Short report', '<p>Body text</p>', ?, ?)`,
-      ).run(feedId, `guid-${id}`, title, `https://archive.test/a/${id}`, published, published).lastInsertRowid,
+        `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, image_url, published_at, created_at)
+         VALUES (?, ?, ?, ?, 'Short report', '<p>Body text</p>', ?, ?, ?)`,
+      ).run(feedId, `guid-${id}`, title, `https://archive.test/a/${id}`, imageUrl, published, published).lastInsertRowid,
     );
   }
 
@@ -47,7 +47,7 @@ test("7-day edition archive persists metadata, excludes active issue, and saniti
   const other = makeUser();
   const feedId = makeFeed(owner);
   const a1 = makeArticle(feedId, "First story");
-  const a2 = makeArticle(feedId, "Second story");
+  const a2 = makeArticle(feedId, "Second story", "https://cdn.archive.test/lead.jpg");
   const a3 = makeArticle(feedId, "Third story");
   const a4 = makeArticle(feedId, "Fourth story");
   const a5 = makeArticle(feedId, "Fifth story");
@@ -145,11 +145,18 @@ test("7-day edition archive persists metadata, excludes active issue, and saniti
     const invalidDaysRes = await fetch(`${base}/edition/archive?days=0`, { headers });
     assert.equal(invalidDaysRes.status, 400);
 
-    const listRes = await fetch(`${base}/edition/archive?days=7`, { headers });
+    const listRes = await fetch(`${base}/edition/archive?days=7&images=proxy`, { headers });
     assert.equal(listRes.status, 200);
-    const listBody = (await listRes.json()) as { days: number; editions: Array<{ id: string }> };
+    const listBody = (await listRes.json()) as {
+      days: number;
+      editions: Array<{ id: string; leadTitle: string | null; leadImageUrl: string | null; leadItemId?: unknown }>;
+    };
     assert.equal(listBody.days, 7);
-    assert.ok(listBody.editions.some((e) => e.id === rich.id));
+    const richEntry = listBody.editions.find((e) => e.id === rich.id);
+    assert.ok(richEntry);
+    assert.equal(richEntry!.leadTitle, "Second story");
+    assert.ok(richEntry!.leadImageUrl && richEntry!.leadImageUrl.includes("/api/v1/items/"));
+    assert.equal(richEntry!.leadItemId, undefined);
     assert.ok(listBody.editions.some((e) => e.id === legacy.id));
 
     const detailRes = await fetch(`${base}/edition/archive/${encodeURIComponent(rich.id)}?images=proxy`, { headers });

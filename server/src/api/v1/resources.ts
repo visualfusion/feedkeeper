@@ -759,7 +759,16 @@ resourcesRouter.get("/edition/archive", (req, res) => {
   const parsed = z.object({ days: z.coerce.number().int().min(1).max(30).default(7) }).safeParse(req.query);
   if (!parsed.success) return invalid(res);
   res.setHeader("Cache-Control", "private, no-store");
-  res.json({ days: parsed.data.days, editions: listEditionArchive(req.user!.id, parsed.data.days) });
+  const rawEntries = listEditionArchive(req.user!.id, parsed.data.days);
+  const leadIds = [...new Set(rawEntries.map((entry) => entry.leadItemId).filter((id): id is number => id !== null))];
+  const leadRows = leadIds.length ? findItemsForUser(req.user!.id, leadIds) : [];
+  const leadMedia = leadRows.length ? layoutImages(leadRows, req) : new Map<number, { url: string | null; focus: ImageFocus | null }>();
+  const editions = rawEntries.map(({ leadItemId, ...entry }) => ({
+    ...entry,
+    leadImageUrl: leadItemId !== null ? (leadMedia.get(leadItemId)?.url ?? null) : null,
+    leadImageFocus: leadItemId !== null ? (leadMedia.get(leadItemId)?.focus ?? null) : null,
+  }));
+  res.json({ days: parsed.data.days, editions });
 });
 
 resourcesRouter.get("/edition/archive/:editionId", (req, res) => {
