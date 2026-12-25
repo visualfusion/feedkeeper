@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.62.0] - 2026-12-25
+
+### Added
+- Added `leadTitle`, `leadImageUrl`, and `leadImageFocus` to `GET /api/v1/edition/archive` (supporting `images=proxy` and falling back to the first illustrated article when the lead story has no image).
+- Documented `GET /api/v1/edition/archive` and `GET /api/v1/edition/archive/:editionId` in the OpenAPI specification.
+
+### Changed
+- Raised `edition_history` retention from 32 to 64 editions per account.
+- Protected articles referenced by the last 8 days of `edition_history` during retention cleanup and after feed unsubscribes so archived editions keep their original layout.
+
 ## [0.61.0] - 2026-12-25
 
 ### Added
