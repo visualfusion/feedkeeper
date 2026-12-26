@@ -98,7 +98,7 @@ self.addEventListener("fetch", (event) => {
     // Lists for the offline copy are stored by the app itself.
     if (url.searchParams.has("offline")) return;
     if (FEED_ICON.test(url.pathname)) {
-      event.respondWith(staleWhileRevalidate(API_CACHE, request));
+      event.respondWith(staleWhileRevalidate(API_CACHE, request, event));
     } else if (MUTABLE_IMAGE.test(url.pathname)) {
       event.respondWith(mutableImage(request));
     } else if (IMMUTABLE_API.some((pattern) => pattern.test(url.pathname))) {
@@ -107,7 +107,7 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(networkFirst(API_CACHE, request, url.pathname === "/api/items" ? MAX_CACHED_ITEM_LISTS : 0));
     }
   } else if (!url.pathname.startsWith("/mcp") && STATIC_FILE.test(url.pathname)) {
-    event.respondWith(staleWhileRevalidate(STATIC_CACHE, request));
+    event.respondWith(staleWhileRevalidate(STATIC_CACHE, request, event));
   }
 });
 
@@ -133,7 +133,14 @@ async function cacheUrls(urls) {
 }
 
 function withTimeout(promise, ms) {
-  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
+  let timerId;
+  const timeout = new Promise((_, reject) => {
+    timerId = setTimeout(() => reject(new Error("timeout")), ms);
+  });
+  return Promise.race([
+    promise.finally(() => clearTimeout(timerId)),
+    timeout,
+  ]);
 }
 
 async function isAppShellHtml(request, response) {
@@ -253,7 +260,7 @@ async function networkFirst(cacheName, request, limit, retries = 0) {
   }
 }
 
-async function staleWhileRevalidate(cacheName, request) {
+async function staleWhileRevalidate(cacheName, request, event) {
   const generation = privateGeneration;
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request, MATCH);
@@ -263,6 +270,7 @@ async function staleWhileRevalidate(cacheName, request) {
       return response;
     })
     .catch(() => undefined);
+  event?.waitUntil?.(refresh);
   return (cacheName !== API_CACHE || generation === privateGeneration ? cached : null) ?? (await refresh) ?? Response.error();
 }
 

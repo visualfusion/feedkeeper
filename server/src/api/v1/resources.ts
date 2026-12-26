@@ -200,7 +200,7 @@ resourcesRouter.delete("/subscriptions/:id", (req, res) => {
 
 async function refresh(userId: number, id: number) {
   const feed = findFeedById(id);
-  if (!feed || !isUserSubscribed(userId, id)) return null;
+  if (!feed || feed.is_system_inbox || !isUserSubscribed(userId, id)) return null;
   const result = await pollFeed(feed);
   return { subscription: subscriptionOf(userId, id), ...result };
 }

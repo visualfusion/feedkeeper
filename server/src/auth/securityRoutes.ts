@@ -29,6 +29,7 @@ export function createSecurityRouter(options: SecurityRouteOptions): Router {
   const managementBinding = (req: Request) => securityBinding(req, `${channel}-management`);
   const invalid = (res: Response) => { res.status(400).json({ error: "invalid_or_expired_code" }); };
   const limiter = rateLimit({ windowMs: 5 * 60_000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: "too_many_requests" } });
+  const strictAuthLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: "too_many_requests" } });
   router.use((_req, res, next) => { res.setHeader("Cache-Control", "private, no-store"); next(); });
   router.use((req, res, next) => {
     if (req.method !== "GET" && (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && req.headers.origin !== origin))) {
@@ -49,7 +50,7 @@ export function createSecurityRouter(options: SecurityRouteOptions): Router {
   const list = (userId: number) => db.prepare<[number], Omit<PasskeyRow, "public_key" | "counter" | "transports" | "user_id">>("SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at").all(userId);
   router.get("/config", (_req, res) => res.json({ passkeys: passkeysEnabled, totp: true }));
   router.get("/pending", (req, res) => res.json({ challengeId: req.session?.pendingMfa ?? null }));
-  router.post("/mfa", (req, res) => {
+  router.post("/mfa", strictAuthLimiter, (req, res) => {
     const row = readSecurityChallenge(req.body?.challengeId, "mfa", binding(req));
     if (!row?.user_id || !verifySecondFactor(row.user_id, req.body?.code)) { invalid(res); return; }
     discardSecurityChallenge(req.body.challengeId);
@@ -90,7 +91,7 @@ export function createSecurityRouter(options: SecurityRouteOptions): Router {
     options.completeLogin(req, res, result.userId, result.payload.context);
   });
   router.get("/", ...management, (req, res) => res.json({ totpEnabled: hasTotp(req.user!.id), passkeysEnabled, emailReauthEnabled: options.emailReauthEnabled?.(req.user!.id) === true, passkeys: list(req.user!.id), recoveryCodesRemaining: (db.prepare("SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ?").get(req.user!.id) as { n: number }).n }));
-  router.post("/reauth", ...management, (req, res) => {
+  router.post("/reauth", strictAuthLimiter, ...management, (req, res) => {
     const user = findUserById(req.user!.id)!;
     if (typeof req.body?.password !== "string" || req.body.password.length > 1024 || !verifyPassword(req.body.password, user.password_hash) || (hasTotp(user.id) && !verifySecondFactor(user.id, req.body.code))) {
       res.status(401).json({ error: "invalid_credentials" }); return;

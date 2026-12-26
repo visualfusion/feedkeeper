@@ -125,4 +125,19 @@ test("account security protects login, passkey enrollment and factor recovery", 
   assert.equal(security.sessionIsSecure({ session: { ...freshSession, exp: Date.now() - 1000 } } as any, user.id), false);
   assert.equal(security.sessionIsSecure({ session: { ...freshSession, exp: Number.NaN } } as any, user.id), false);
   assert.equal(security.sessionIsSecure({ session: { userId: user.id, securityVersion: freshSession.securityVersion } } as any, user.id), true);
+
+  // Oversized passwords are rejected by schema validation before hashing.
+  const hugePasswordRes = await call("/login", { email: user.email, password: "a".repeat(1025) });
+  assert.equal(hugePasswordRes.status, 400);
+
+  // Strict auth rate limiter caps repeated /security/reauth attempts.
+  let rateLimited = false;
+  for (let i = 0; i < 12; i++) {
+    const attempt = await call("/security/reauth", { password: "wrong-password" });
+    if (attempt.status === 429) {
+      rateLimited = true;
+      break;
+    }
+  }
+  assert.equal(rateLimited, true, "/security/reauth must enforce strict rate limiting");
 });

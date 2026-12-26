@@ -39,3 +39,18 @@ test("searches titles and full text, ignoring case", () => {
 test("pages with limit and offset", () => {
   assert.deepEqual(ids(filterOffline(all, snapshot.feedFolders, { limit: 2, offset: 1 })), [3, 2]);
 });
+
+test("filters by publishedSince and has:audio / has:video / has:notes operators", () => {
+  assert.deepEqual(ids(filterOffline(all, snapshot.feedFolders, { publishedSince: "2026-10-03T00:00:00Z" })), [4, 3]);
+  const mediaItems = [
+    item(10, 1, "Podcast Episode", { enclosure_url: "https://example.org/ep.mp3", enclosure_type: "audio/mpeg" }),
+    item(11, 1, "Video Clip", { enclosure_url: "https://example.org/clip.mp4", enclosure_type: "video/mp4" }),
+    item(12, 1, "Noted Article", { has_note: true }),
+    item(13, 1, "Plain Article"),
+  ];
+  assert.deepEqual(ids(filterOffline(mediaItems, snapshot.feedFolders, { search: "has:audio" })), [10]);
+  assert.deepEqual(ids(filterOffline(mediaItems, snapshot.feedFolders, { search: "has:video" })), [11]);
+  assert.deepEqual(ids(filterOffline(mediaItems, snapshot.feedFolders, { search: "has:notes" })), [12]);
+  assert.deepEqual(ids(filterOffline(mediaItems, snapshot.feedFolders, { search: "has:audio podcast" })), [10]);
+  assert.deepEqual(ids(filterOffline(mediaItems, snapshot.feedFolders, { search: "has:audio video" })), []);
+});

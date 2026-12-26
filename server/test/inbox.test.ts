@@ -146,10 +146,12 @@ test("Universal Inbox: save web clippings, sync, retention protection, and unsub
     assert.equal(v1SubsRes.status, 200);
     assert.equal((v1SubsRes.body as any[]).some((s) => s.id === inboxFeedId), true);
 
-    // 4. Attempting to delete or modify the inbox subscription must be rejected
+    // 4. Attempting to delete, modify or refresh the inbox subscription must be rejected
     const unsubRes = await call(`/subscriptions/${inboxFeedId}`, { method: "DELETE" });
     assert.equal(unsubRes.status, 404);
     assert.equal((unsubRes.body as any).error, "cannot_unsubscribe_inbox");
+    const refreshInboxRes = await call(`/subscriptions/${inboxFeedId}/refresh`, { method: "POST" });
+    assert.equal(refreshInboxRes.status, 404);
     assert.throws(() => updateFeedSettings(userId, inboxFeedId, { label: "Renamed" }), { message: "cannot_modify_inbox" });
 
     // 5. Save a pure text clipping

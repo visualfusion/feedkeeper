@@ -52,6 +52,20 @@ function EditorialImage({ url, featured, mediaKind }: { url: string | null | und
   );
 }
 
+const dateFormatCache = new Map<string, { date: Intl.DateTimeFormat; time: Intl.DateTimeFormat }>();
+function formattersFor(lang: string | undefined) {
+  const key = lang ?? "";
+  let cached = dateFormatCache.get(key);
+  if (!cached) {
+    cached = {
+      date: new Intl.DateTimeFormat(lang, { dateStyle: "medium" }),
+      time: new Intl.DateTimeFormat(lang, { timeStyle: "short" }),
+    };
+    dateFormatCache.set(key, cached);
+  }
+  return cached;
+}
+
 /** A feature spans two of the three columns only from `lg` up; below that it is a card like any other, so its look follows the viewport. */
 function EditorialCard({ item, featured, besideFeature, focused, onOpen, onBookmark, onRead }: {
   item: Item;
@@ -65,8 +79,9 @@ function EditorialCard({ item, featured, besideFeature, focused, onOpen, onBookm
   const { t, i18n } = useTranslation();
   const pubDate = item.published_at ? new Date(item.published_at) : null;
   const date = pubDate && !Number.isNaN(pubDate.getTime()) ? pubDate : null;
-  const formattedDate = date ? new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "medium" }).format(date) : null;
-  const formattedTime = date ? new Intl.DateTimeFormat(i18n.resolvedLanguage, { timeStyle: "short" }).format(date) : null;
+  const formatters = formattersFor(i18n.resolvedLanguage);
+  const formattedDate = date ? formatters.date.format(date) : null;
+  const formattedTime = date ? formatters.time.format(date) : null;
   const mediaKind = itemMediaKind(item);
   const hasImage = Boolean(item.image_url && /^https?:\/\//i.test(item.image_url));
 

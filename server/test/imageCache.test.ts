@@ -31,6 +31,7 @@ test("shared image cache", async (t) => {
     await cache.get(1, "https://example.test/image?token=different", load);
     assert.equal(downloads, 3);
     assert.equal(cache.metrics().shared, 99);
+    await cache.close();
     assert.doesNotMatch(await readFile(join(path, "index.json"), "utf8"), /secret|example\.test|token/);
   });
 

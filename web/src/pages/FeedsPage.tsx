@@ -62,16 +62,23 @@ export function FeedsPage() {
   const [importing, setImporting] = useState(false);
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const loadVersionRef = useRef(0);
 
   async function load() {
+    const version = ++loadVersionRef.current;
     try {
       const [feedsData, foldersData] = await Promise.all([api.listFeeds(), api.listFolders().catch(() => ({ folders: [] }))]);
+      if (version !== loadVersionRef.current) return;
       setFeeds(feedsData);
       setFolders(foldersData.folders);
     } catch (err) {
-      console.error("Failed to load feeds:", err);
+      if (version === loadVersionRef.current) {
+        console.error("Failed to load feeds:", err);
+      }
     } finally {
-      setLoading(false);
+      if (version === loadVersionRef.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -404,8 +411,11 @@ export function FeedsPage() {
                               event.preventDefault();
                               if (drag.over !== index) setDrag({ ...drag, over: index });
                             },
-                            onDragEnd: () => void onDrop(),
-                            onDrop: (event) => event.preventDefault(),
+                            onDragEnd: () => setDrag(null),
+                            onDrop: (event) => {
+                              event.preventDefault();
+                              if (drag?.group === group.key) void onDrop();
+                            },
                           } : undefined}
                         />
                       ))}

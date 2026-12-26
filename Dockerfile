@@ -47,19 +47,19 @@ ENV NODE_ENV=production \
     PORT=3000 \
     DATABASE_PATH=/app/data/feedkeeper.sqlite
 
-# Create directory for persistent SQLite database and set permissions
-RUN mkdir -p /app/data && chown -R node:node /app
+# Create directory for persistent SQLite database; keep application code root-owned and read-only for `node`
+RUN mkdir -p /app/data && chown node:node /app/data
 
 # Copy production dependencies and package manifests
-COPY --chown=node:node package.json package-lock.json ./
-COPY --chown=node:node server/package.json ./server/
-COPY --chown=node:node web/package.json ./web/
-COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
+COPY package.json package-lock.json ./
+COPY server/package.json ./server/
+COPY web/package.json ./web/
+COPY --from=dependencies /app/node_modules ./node_modules
 
 # Copy built applications and license notices
-COPY --from=builder --chown=node:node /app/server/dist ./server/dist
-COPY --from=builder --chown=node:node /app/web/dist ./web/dist
-COPY --chown=node:node LICENSE THIRD-PARTY-LICENSES.md ./
+COPY --from=builder /app/server/dist ./server/dist
+COPY --from=builder /app/web/dist ./web/dist
+COPY LICENSE THIRD-PARTY-LICENSES.md ./
 
 # Short command for `docker compose exec -it feedkeeper feedkeeper setup`
 RUN printf '#!/bin/sh\nexec node /app/server/dist/feedkeeper.js "$@"\n' > /usr/local/bin/feedkeeper && chmod 755 /usr/local/bin/feedkeeper

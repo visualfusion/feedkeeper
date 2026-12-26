@@ -10,5 +10,11 @@ test("an item is identified by its guid, and an empty guid element falls back to
   assert.equal(itemGuid({ guid: { $: { isPermaLink: "false" } }, link: "https://example.org/a", title: "A" }), "https://example.org/a");
   assert.equal(itemGuid({ guid: "", title: "Only a title" }), "Only a title");
   assert.equal(itemGuid({ link: "https://example.org/b" }), "https://example.org/b");
+  const anonA = itemGuid({ contentSnippet: "Same anonymous post", isoDate: "2026-10-01T10:00:00Z" });
+  const anonB = itemGuid({ contentSnippet: "Same anonymous post", isoDate: "2026-10-01T10:00:00Z" });
+  const anonC = itemGuid({ contentSnippet: "Different anonymous post", isoDate: "2026-10-01T10:00:00Z" });
+  assert.match(anonA, /^anon:[0-9a-f]{32}$/);
+  assert.equal(anonA, anonB, "identical anonymous items produce a deterministic guid");
+  assert.notEqual(anonA, anonC);
   assert.match(itemGuid({}), /^[0-9a-f-]{36}$/);
 });

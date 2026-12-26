@@ -370,7 +370,7 @@ oauthAuthorizeRouter.get("/oauth/authorize", authorizeLimiter, async (req, res) 
   );
 });
 
-const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1), return_to: z.string().max(4000) });
+const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(1024), return_to: z.string().max(4000) });
 
 oauthAuthorizeRouter.post("/oauth/authorize/login", sameOriginOnly, loginLimiter, formOnly, async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);

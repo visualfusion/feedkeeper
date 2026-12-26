@@ -119,6 +119,7 @@ export function MediaPlayer({ item }: { item: Item }) {
   const lastSavedAtRef = useRef<number>(0);
 
   const isVideo = isVideoEnclosure(item.enclosure_type, item.enclosure_url);
+  const isCurrentAudio = !isVideo && audioPlayer.currentItem?.id === item.id;
   const ytId = !item.enclosure_url ? youtubeVideoId(item.link) : null;
 
   useEffect(() => {
@@ -130,7 +131,7 @@ export function MediaPlayer({ item }: { item: Item }) {
     setChapters([]);
     restoredForItemRef.current = null;
     lastSavedAtRef.current = 0;
-    if (!item.chapters_url || !isVideo) return;
+    if (!item.chapters_url || isCurrentAudio) return;
     api.itemChapters(item.id)
       .then((res) => {
         if (active) setChapters(res.chapters);
@@ -141,7 +142,7 @@ export function MediaPlayer({ item }: { item: Item }) {
     return () => {
       active = false;
     };
-  }, [item.id, item.chapters_url, isVideo]);
+  }, [item.id, item.chapters_url, isCurrentAudio]);
 
   if (ytId) {
     const thumb = item.image_url && !/^https?:\/\/(?:www\.)?youtube\.com\/v\//i.test(item.image_url)
@@ -219,8 +220,9 @@ export function MediaPlayer({ item }: { item: Item }) {
                   max={dur}
                   value={Math.min(current, dur)}
                   onChange={(e) => {
-                    if (!isCurrent) audioPlayer.playItem(item);
-                    audioPlayer.seek(Number(e.target.value));
+                    const target = Number(e.target.value);
+                    if (!isCurrent) audioPlayer.playItem(item, target);
+                    else audioPlayer.seek(target);
                   }}
                   className="w-full accent-[var(--c-blue3)] cursor-pointer"
                 />
@@ -255,8 +257,8 @@ export function MediaPlayer({ item }: { item: Item }) {
                   <button
                     type="button"
                     onClick={() => {
-                      if (!isCurrent) audioPlayer.playItem(item);
-                      audioPlayer.seek(chapter.startTime);
+                      if (!isCurrent) audioPlayer.playItem(item, chapter.startTime);
+                      else audioPlayer.seek(chapter.startTime);
                     }}
                     className="w-full text-left px-2 py-1.5 rounded-lg text-sm hover:bg-[var(--c-surface-hover)] flex items-center gap-3 transition-colors cursor-pointer"
                   >
@@ -310,6 +312,7 @@ export function MediaPlayer({ item }: { item: Item }) {
   return (
     <div className="mb-6 rounded-xl border border-[var(--c-border)] bg-[var(--c-surface)] p-4">
       <video
+        key={item.id}
         ref={videoRef}
         controls
         preload="metadata"

@@ -27,6 +27,8 @@ export class ImageCache {
   private readonly waiting: { run: () => void }[] = [];
   private active = 0;
   private writes: Promise<unknown> = Promise.resolve();
+  private indexTimer: NodeJS.Timeout | undefined;
+  private indexDirty = false;
   private stopping = false;
   private diskAvailable = true;
   private diskCooldownUntil = 0;
@@ -109,17 +111,30 @@ export class ImageCache {
 
   async close(): Promise<void> {
     this.stopping = true;
+    if (this.indexTimer) { clearTimeout(this.indexTimer); this.indexTimer = undefined; }
     const jobs = [...this.running.values()];
     for (const { controller } of jobs) controller.abort();
     await this.ready;
     await Promise.allSettled(jobs.map(({ finished }) => finished));
     await this.writes;
-    await this.serialize(() => this.saveIndex()).catch(() => undefined);
+    if (this.indexDirty) await this.serialize(() => this.saveIndex()).catch(() => undefined);
   }
 
   async prune(): Promise<void> {
     await this.ready;
+    if (this.indexTimer) { clearTimeout(this.indexTimer); this.indexTimer = undefined; }
     await this.serialize(async () => { await this.trim(); await this.saveIndex(); });
+  }
+
+  private scheduleSaveIndex(): void {
+    this.indexDirty = true;
+    if (this.indexTimer || this.stopping) return;
+    this.indexTimer = setTimeout(() => {
+      this.indexTimer = undefined;
+      if (!this.indexDirty || this.stopping) return;
+      void this.serialize(() => this.saveIndex()).catch(() => undefined);
+    }, 2_000);
+    this.indexTimer.unref();
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
@@ -208,7 +223,7 @@ export class ImageCache {
             await rename(temporary, this.file(key));
             this.entries.set(key, { key, size: image.buffer.length, expires: this.now() + ttl, used: this.now() });
             this.bytes += image.buffer.length;
-            await this.saveIndex();
+            this.scheduleSaveIndex();
             result.path = this.file(key);
           });
         } catch {
@@ -252,6 +267,7 @@ export class ImageCache {
 
   private async saveIndex(): Promise<void> {
     if (!this.diskAvailable) return;
+    this.indexDirty = false;
     await writeFile(join(this.directory, "index.tmp"), JSON.stringify([...this.entries.values()]), { mode: 0o600 });
     await rename(join(this.directory, "index.tmp"), join(this.directory, "index.json"));
   }

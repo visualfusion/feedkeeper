@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAudioPlayer } from "../contexts/AudioPlayerContext.tsx";
+import { useModalDialog } from "../utils/useModalDialog.ts";
 import { formatMediaDuration } from "./MediaPlayer.tsx";
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
@@ -10,6 +11,7 @@ export function GlobalMiniPlayer() {
   const { t } = useTranslation();
   const player = useAudioPlayer();
   const [expanded, setExpanded] = useState(false);
+  const dialogRef = useModalDialog({ isOpen: expanded && Boolean(player.currentItem), onClose: () => setExpanded(false) });
 
   const item = player.currentItem;
   if (!item) return null;
@@ -84,13 +86,13 @@ export function GlobalMiniPlayer() {
       </div>
 
       {expanded && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
-          onClick={() => setExpanded(false)}
+        <dialog
+          ref={dialogRef}
+          aria-label={t("player.nowPlaying")}
+          className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-black/60 backdrop:backdrop-blur-xs open:flex items-end sm:items-center justify-center sm:p-4"
         >
           <div
             className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-[var(--c-border)] bg-[var(--c-surface)] p-5 shadow-2xl max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--c-text-muted)]">{t("player.nowPlaying")}</span>
@@ -210,7 +212,7 @@ export function GlobalMiniPlayer() {
               </div>
             )}
           </div>
-        </div>
+        </dialog>
       )}
     </>
   );

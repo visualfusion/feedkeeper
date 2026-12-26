@@ -200,7 +200,7 @@ feedsRouter.delete("/:feedId", (req, res) => {
     res.status(204).end();
   } catch (error) {
     if (error instanceof FeedError) {
-      res.status(error.message === "cannot_modify_inbox" ? 400 : 404).json({ error: error.message });
+      res.status(error.message === "cannot_unsubscribe_inbox" ? 400 : 404).json({ error: error.message });
       return;
     }
     throw error;
