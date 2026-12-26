@@ -149,12 +149,13 @@ function writeEdition(userId: number, itemIds: number[], source: ServerEdition["
 export function listEditionArchive(userId: number, days = 7, now = new Date()): EditionArchiveEntry[] {
   const prefs = getNativePreferences(userId);
   const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
-  const activeEditionId = getEdition(userId)?.id ?? null;
-  const rows = activeEditionId
+  // Exclude the current issue from the archive even when the user dismissed it.
+  const currentEditionId = storedEdition(userId)?.edition_id ?? null;
+  const rows = currentEditionId
     ? db.prepare<[number, string, string], EditionHistoryRow>(
       `SELECT * FROM edition_history WHERE user_id = ? AND created_at >= ? AND edition_id <> ?
        ORDER BY created_at DESC, revision DESC`,
-    ).all(userId, cutoff, activeEditionId)
+    ).all(userId, cutoff, currentEditionId)
     : db.prepare<[number, string], EditionHistoryRow>(
       `SELECT * FROM edition_history WHERE user_id = ? AND created_at >= ?
        ORDER BY created_at DESC, revision DESC`,
@@ -234,6 +235,7 @@ export function getArchivedEdition(userId: number, editionId: string): ServerEdi
 
   const allowed = new Set(existingIds);
   let overview: EditionOverview | null = null;
+  let overviewShrunk = false;
   if (row.overview) {
     const rawOverview = JSON.parse(row.overview) as EditionOverview;
     const sanitized = rawOverview
@@ -247,11 +249,12 @@ export function getArchivedEdition(userId: number, editionId: string): ServerEdi
         return { ...block, segments };
       })
       .filter((block) => block.segments.some((segment) => segment.itemId !== undefined));
+    overviewShrunk = sanitized.length !== rawOverview.length;
     overview = sanitized.length > 0 ? sanitized : null;
   }
 
   let layout: EditionLayout | null = null;
-  if (row.layout) {
+  if (row.layout && !overviewShrunk) {
     const rawLayout = JSON.parse(row.layout) as EditionLayout;
     try {
       checkEditionLayout(rawLayout, existingIds, overview?.length ?? 0);

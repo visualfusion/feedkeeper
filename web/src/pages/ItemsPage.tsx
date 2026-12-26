@@ -659,6 +659,7 @@ export function ItemsPage() {
 
   function openArticle(item: Item, fromKeyboard = false) {
     if (!fromKeyboard) setFocusedItemId(null);
+    linkMarkedRead.current = item.id;
     setSelectedArticle(item);
     if (!item.read) {
       api.markRead(item.id).then(announceItemsChanged).catch(() => {});

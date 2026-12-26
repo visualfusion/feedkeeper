@@ -71,7 +71,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   if (unreachable) return <OfflineScreen />;
   if (needsOnboarding) return <OnboardingPage />;
   if (!user) return <LoginPage />;
-  return <>{children}</>;
+  return <AudioPlayerProvider key={user.id}>{children}</AudioPlayerProvider>;
 }
 
 export default function App() {
@@ -85,20 +85,18 @@ export default function App() {
     <BrowserRouter>
       <MetaSync />
       <AuthProvider>
-        <AudioPlayerProvider>
-          <Gate>
-            <Routes>
-              <Route element={<Layout />}>
-                <Route index element={<Navigate to="/items" replace />} />
-                <Route path="/items" element={<ItemsPage />} />
-                <Route path="/feeds" element={<FeedsPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="/extensions/:pageId" element={<ExtensionPage />} />
-                <Route path="*" element={<Navigate to="/items" replace />} />
-              </Route>
-            </Routes>
-          </Gate>
-        </AudioPlayerProvider>
+        <Gate>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<Navigate to="/items" replace />} />
+              <Route path="/items" element={<ItemsPage />} />
+              <Route path="/feeds" element={<FeedsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/extensions/:pageId" element={<ExtensionPage />} />
+              <Route path="*" element={<Navigate to="/items" replace />} />
+            </Route>
+          </Routes>
+        </Gate>
       </AuthProvider>
     </BrowserRouter>
   );

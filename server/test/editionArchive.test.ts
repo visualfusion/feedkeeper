@@ -148,16 +148,58 @@ test("7-day edition archive persists metadata, excludes active issue, and saniti
   );
   // Rotate active edition away so fallbackEdition is in archive, then unsubscribe from unsubFeed
   editions.publishCuratedEdition(owner, { itemIds: [a5], title: "Current issue 2" }, now);
-  db.prepare("DELETE FROM subscriptions WHERE user_id = ? AND feed_id = ?").run(owner, unsubFeed);
+  const { unsubscribe, removeUnusedFeeds, canAccessItem, findItemForUser } = await import("../src/feeds/repository.js");
+  const { canAccessFeed } = await import("../src/feeds/feedIcon.js");
+  unsubscribe(owner, unsubFeed);
+  removeUnusedFeeds();
 
-  // Archived edition stays accessible after unsubscribing (8-day window)
+  // Archived edition, its items, and its source feed stay intact and accessible after unsubscribe + cleanup (8-day window)
   const afterUnsub = editions.getArchivedEdition(owner, fallbackEdition.id);
   assert.ok(afterUnsub);
   assert.deepEqual(afterUnsub.itemIds, [noImageLead, illustratedSecond]);
+  assert.equal(canAccessItem(owner, noImageLead), true);
+  assert.ok(findItemForUser(owner, noImageLead));
+  assert.equal(canAccessFeed(owner, unsubFeed), true);
   const fallbackEntry = editions.listEditionArchive(owner, 7, now).find((e) => e.id === fallbackEdition.id);
   assert.ok(fallbackEntry);
   assert.equal(fallbackEntry!.leadTitle, "Headline without photo");
   assert.equal(fallbackEntry!.leadItemId, illustratedSecond);
+
+  // Dismissing the current edition must not expose it in the archive immediately
+  const dismissedCurrent = editions.publishCuratedEdition(owner, { itemIds: [a5], title: "Dismissed issue" }, now);
+  editions.dismissEdition(owner, {}, now);
+  assert.equal(editions.listEditionArchive(owner, 7, now).some((e) => e.id === dismissedCurrent.id), false);
+
+  // If an earlier overview block drops because its items were removed, layout is cleared so dossier.topic indices never shift
+  const shiftA = makeArticle(feedId, "Shift A");
+  const shiftB = makeArticle(feedId, "Shift B");
+  const shiftC = makeArticle(feedId, "Shift C");
+  const shiftedIssue = editions.publishCuratedEdition(
+    owner,
+    {
+      itemIds: [shiftA, shiftB, shiftC],
+      title: "Shifted overview issue",
+      overview: [
+        { heading: "Topic 1", segments: [{ text: "Story A", itemId: shiftA }] },
+        { heading: "Topic 2", segments: [{ text: "Story B", itemId: shiftB }, { text: "Story C", itemId: shiftC }] },
+      ],
+      layout: {
+        version: 1,
+        character: "calm",
+        blocks: [
+          { type: "lead", itemId: shiftA },
+          { type: "dossier", topic: 2, itemIds: [shiftB, shiftC] },
+        ],
+      },
+    },
+    now,
+  );
+  editions.publishCuratedEdition(owner, { itemIds: [a5], title: "Current issue 3" }, now);
+  db.prepare("DELETE FROM items WHERE id = ?").run(shiftA);
+  const shiftedArchive = editions.getArchivedEdition(owner, shiftedIssue.id);
+  assert.ok(shiftedArchive);
+  assert.equal(shiftedArchive!.overview?.length, 1);
+  assert.equal(shiftedArchive!.layout, null, "layout is dropped when overview shrinks so dossier.topic cannot misalign");
 
   // HTTP contract tests via v1Router
   const app = express();

@@ -6,6 +6,7 @@ import { db } from "../db/index.js";
 import { fetchImage } from "./fetcher.js";
 import { discoverIconUrls } from "./icon.js";
 import { readPollSettings } from "./pollSettings.js";
+import { EDITION_ARCHIVE_WINDOW_SQL, EDITION_HISTORY_NOT_DISMISSED_SQL } from "./repository.js";
 import { detectImageType } from "./archive.js";
 
 const MAX_ICON_BYTES = 1024 * 1024;
@@ -43,8 +44,10 @@ export function canAccessFeed(userId: number, feedId: number): boolean {
            OR EXISTS (SELECT 1 FROM items i JOIN item_bookmarks b ON b.item_id = i.id WHERE i.feed_id = f.id AND b.user_id = ?)
            OR EXISTS (SELECT 1 FROM items i JOIN item_notes n ON n.item_id = i.id WHERE i.feed_id = f.id AND n.user_id = ?)
            OR EXISTS (SELECT 1 FROM items i, editions e, json_each(e.item_ids) selected WHERE i.feed_id = f.id AND e.user_id = ?
-             AND selected.value = i.id AND e.source = 'curated' AND e.status <> 'dismissed'))`,
-    ).get(feedId, userId, userId, userId, userId),
+             AND selected.value = i.id AND e.source = 'curated' AND e.status <> 'dismissed')
+           OR EXISTS (SELECT 1 FROM items i, edition_history eh, json_each(eh.item_ids) selected WHERE i.feed_id = f.id AND eh.user_id = ?
+             AND selected.value = i.id AND eh.created_at >= ${EDITION_ARCHIVE_WINDOW_SQL} AND ${EDITION_HISTORY_NOT_DISMISSED_SQL}))`,
+    ).get(feedId, userId, userId, userId, userId, userId),
   );
 }
 

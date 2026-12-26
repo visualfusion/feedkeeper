@@ -24,7 +24,20 @@ interface CacheEntry {
 }
 
 const cache = new Map<string, CacheEntry>();
-type CimdFetcher = (url: string) => Promise<{ ok: boolean; status: number; text: () => Promise<string> }>;
+interface CimdReadableBody {
+  getReader(): {
+    read(): Promise<{ done: boolean; value?: Uint8Array }>;
+    cancel(): Promise<unknown>;
+    releaseLock(): void;
+  };
+}
+type CimdResponse = {
+  ok: boolean;
+  status: number;
+  body?: CimdReadableBody | null;
+  text: () => Promise<string>;
+};
+type CimdFetcher = (url: string) => Promise<CimdResponse>;
 let customFetcher: CimdFetcher | null = null;
 
 export function setCimdFetcher(fetcher: CimdFetcher | null): void {
@@ -63,7 +76,28 @@ export function isCimdClientId(value: string): boolean {
   return true;
 }
 
-async function readBodyCapped(response: { text: () => Promise<string> }): Promise<string | null> {
+async function readBodyCapped(response: Pick<CimdResponse, "body" | "text">): Promise<string | null> {
+  if (response.body) {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > CIMD_MAX_BODY_BYTES) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return Buffer.concat(chunks, total).toString("utf8");
+  }
   const text = await response.text();
   if (Buffer.byteLength(text, "utf8") > CIMD_MAX_BODY_BYTES) return null;
   return text;
@@ -135,8 +169,12 @@ export async function resolveCimdClient(
   const clientName = doc.client_name ?? fallbackName;
   const uniqueRedirects = [...new Set(doc.redirect_uris)];
 
-  const client = upsertCimdClient(clientId, clientName, uniqueRedirects);
-  if (!client) return null;
+  const client: OAuthClient = {
+    client_id: clientId,
+    client_name: clientName,
+    redirect_uris: uniqueRedirects,
+    created_at: new Date(now).toISOString(),
+  };
 
   if (cache.size >= CIMD_CACHE_MAX_ENTRIES) {
     const oldestKey = cache.keys().next().value;
@@ -144,4 +182,9 @@ export async function resolveCimdClient(
   }
   cache.set(clientId, { client, expiresAt: now + CIMD_CACHE_TTL_MS });
   return client;
+}
+
+/** Persists a validated CIMD client once the user explicitly grants authorization. */
+export function persistCimdClient(client: OAuthClient): OAuthClient | null {
+  return upsertCimdClient(client.client_id, client.client_name, client.redirect_uris);
 }

@@ -70,4 +70,24 @@ test("articles removed by retention do not come back on the next poll", async ()
   assert.ok(sparseIdOf("v1"), "newest 2 entries stay despite being read and older than 90 days");
   assert.ok(sparseIdOf("v2"), "second newest stays");
   assert.equal(sparseIdOf("v3"), undefined, "entries beyond the minimum per feed are still retired by age");
+
+  // Async cleanup re-checks protection predicates inside each batch transaction (TOCTOU guard).
+  const { runCleanupAsync } = await import("../src/feeds/cleanup.js");
+  const bulkFeedId = Number(db.prepare("INSERT INTO feeds (url) VALUES (?)").run("https://example.com/bulk.xml").lastInsertRowid);
+  subscribe(userId, bulkFeedId);
+  const bulkItems = Array.from({ length: 260 }, (_, idx) => ({
+    guid: `bulk-${idx}`,
+    title: `Bulk ${idx}`,
+    publishedAt: "2020-01-01T00:00:00.000Z",
+  }));
+  assert.equal(upsertItems(bulkFeedId, bulkItems), 260);
+  const cleanupPromise = runCleanupAsync({ retentionReadDays: 0, retentionMaxDays: 30, retentionMaxItemsPerFeed: 1000, retentionMinItemsPerFeed: 0 });
+  // Batch 1 (250 items) already ran synchronously before yieldEventLoop(); bookmark one of the remaining 10 items queued for Batch 2.
+  const survivorRow = db.prepare<[number], { id: number }>("SELECT id FROM items WHERE feed_id = ? LIMIT 1").get(bulkFeedId);
+  assert.ok(survivorRow, "second batch still has pending items");
+  const survivorId = survivorRow.id;
+  bookmarkItem(userId, survivorId);
+  await cleanupPromise;
+  assert.ok(db.prepare("SELECT 1 FROM items WHERE id = ?").get(survivorId), "item bookmarked during async cleanup survives");
+  assert.ok(db.prepare("SELECT 1 FROM item_bookmarks WHERE user_id = ? AND item_id = ?").get(userId, survivorId));
 });

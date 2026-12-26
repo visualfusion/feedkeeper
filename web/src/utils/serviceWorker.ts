@@ -24,12 +24,41 @@ export function registerServiceWorker(): void {
   });
 }
 
+const ACCOUNT_STORAGE_PREFIXES = ["fk_offline_queue-", "fk_saved_synced_at-", "feedkeeper_filter_"];
+const ACCOUNT_STORAGE_KEYS = ["fk_offline_queue", "fk_saved_synced_at", "feedkeeper_expanded_folders"];
+
+function clearAccountStorage(): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key) keys.push(key);
+    }
+    for (const key of keys) {
+      if (ACCOUNT_STORAGE_KEYS.includes(key) || ACCOUNT_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage access errors in restricted browsing contexts.
+  }
+}
+
 /** Forget cached articles, account data and unsent changes, e.g. on logout from a shared device. */
 export async function clearOfflineData(): Promise<void> {
   cancelSync();
   clearQueue();
   updateBadge(0);
   setOfflineAccount(null);
+  clearAccountStorage();
+  if ("serviceWorker" in navigator) {
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      registration?.active?.postMessage({ type: "clear-private-cache" });
+    } catch {
+      // Ignore if no service worker is registered.
+    }
+  }
   if (!("caches" in window)) return;
   const names = await caches.keys();
   await Promise.all(names.filter(name => name === API_CACHE || name === OFFLINE_CACHE || name.startsWith(`${OFFLINE_CACHE}-`)).map(name => caches.delete(name)));

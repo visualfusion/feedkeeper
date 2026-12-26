@@ -177,23 +177,46 @@ export function unsubscribe(userId: number, feedId: number): void {
   })();
 }
 
+/** SQL window during which archived curated editions keep their articles and source feeds protected. */
+export const EDITION_ARCHIVE_WINDOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days')";
+
+/** Excludes a dismissed current edition from edition_history protection and access. */
+export const EDITION_HISTORY_NOT_DISMISSED_SQL =
+  "NOT EXISTS (SELECT 1 FROM editions ed WHERE ed.user_id = eh.user_id AND ed.edition_id = eh.edition_id AND ed.status = 'dismissed')";
+
+/** Item IDs protected by an active curated edition or a recent archived edition (any user). */
+export const PROTECTED_CURATED_ITEM_IDS_SQL = `SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
+  WHERE e.source = 'curated' AND e.status <> 'dismissed'
+  UNION
+  SELECT CAST(selected.value AS INTEGER) FROM edition_history eh, json_each(eh.item_ids) selected
+  WHERE eh.created_at >= ${EDITION_ARCHIVE_WINDOW_SQL} AND ${EDITION_HISTORY_NOT_DISMISSED_SQL}`;
+
+/** Matches items referenced by a user's active curated edition or recent archived edition (binds userId twice). */
+export function userCuratedItemExistsSql(itemIdExpr: string): string {
+  return `(EXISTS (SELECT 1 FROM editions e, json_each(e.item_ids) selected
+      WHERE e.user_id = ? AND selected.value = ${itemIdExpr} AND e.source = 'curated' AND e.status <> 'dismissed')
+    OR EXISTS (SELECT 1 FROM edition_history eh, json_each(eh.item_ids) selected
+      WHERE eh.user_id = ? AND selected.value = ${itemIdExpr} AND eh.created_at >= ${EDITION_ARCHIVE_WINDOW_SQL} AND ${EDITION_HISTORY_NOT_DISMISSED_SQL}))`;
+}
+
 /**
- * Once nobody subscribes to a feed, drop it with its items — except saved articles:
+ * Once nobody subscribes to a feed, drop it with its items — except saved, annotated, or curated archive articles:
  * their feed stays (unpolled) so the archive keeps its source and title.
  */
 export function removeFeedIfUnused(feedId: number): void {
   if (countFeedSubscribers(feedId) > 0) return;
   db.prepare(
-    `DELETE FROM items WHERE feed_id = ? AND id NOT IN (SELECT item_id FROM item_bookmarks) AND id NOT IN (SELECT item_id FROM item_notes)
-      AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-        WHERE e.source = 'curated' AND e.status <> 'dismissed')`,
+    `DELETE FROM items WHERE feed_id = ?
+      AND id NOT IN (SELECT item_id FROM item_bookmarks)
+      AND id NOT IN (SELECT item_id FROM item_notes)
+      AND id NOT IN (${PROTECTED_CURATED_ITEM_IDS_SQL})`,
   ).run(feedId);
   // A later subscriber starts with everything the feed lists, as with a feed nobody had before.
   db.prepare("DELETE FROM item_tombstones WHERE feed_id = ?").run(feedId);
   db.prepare("DELETE FROM feeds WHERE id = ? AND is_system_inbox = 0 AND NOT EXISTS (SELECT 1 FROM items WHERE feed_id = ?)").run(feedId, feedId);
 }
 
-/** Feeds kept only for saved articles or annotated articles whose last bookmark and note are gone. */
+/** Feeds kept only for saved, annotated, or curated archive articles whose last protection is gone. */
 export function removeUnusedFeeds(): number {
   return db.prepare(
     `DELETE FROM feeds
@@ -201,14 +224,11 @@ export function removeUnusedFeeds(): number {
        AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = feeds.id)
        AND NOT EXISTS (SELECT 1 FROM items i JOIN item_bookmarks b ON b.item_id = i.id WHERE i.feed_id = feeds.id)
        AND NOT EXISTS (SELECT 1 FROM items i JOIN item_notes n ON n.item_id = i.id WHERE i.feed_id = feeds.id)
-       AND NOT EXISTS (SELECT 1 FROM items i WHERE i.feed_id = feeds.id AND i.id IN (
-         SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-         WHERE e.source = 'curated' AND e.status <> 'dismissed'
-       ))`,
+       AND NOT EXISTS (SELECT 1 FROM items i WHERE i.feed_id = feeds.id AND i.id IN (${PROTECTED_CURATED_ITEM_IDS_SQL}))`,
   ).run().changes;
 }
 
-/** Subscribers can open every item of their feeds; anyone can open what they saved or added a note to. */
+/** Subscribers can open every item of their feeds; anyone can open what they saved, annotated, or received in a curated edition. */
 export function canAccessItem(userId: number, itemId: number): boolean {
   return Boolean(
     db.prepare(
@@ -217,9 +237,8 @@ export function canAccessItem(userId: number, itemId: number): boolean {
          AND (EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = i.feed_id AND s.user_id = ?)
            OR EXISTS (SELECT 1 FROM item_bookmarks b WHERE b.item_id = i.id AND b.user_id = ?)
            OR EXISTS (SELECT 1 FROM item_notes n WHERE n.item_id = i.id AND n.user_id = ?)
-           OR EXISTS (SELECT 1 FROM editions e, json_each(e.item_ids) selected WHERE e.user_id = ?
-             AND selected.value = i.id AND e.source = 'curated' AND e.status <> 'dismissed'))`,
-    ).get(itemId, userId, userId, userId, userId),
+           OR ${userCuratedItemExistsSql("i.id")})`,
+    ).get(itemId, userId, userId, userId, userId, userId),
   );
 }
 
@@ -758,7 +777,7 @@ export function listItemsForUser(
 }
 
 export function findItemForUser(userId: number, itemId: number): ReturnType<typeof listItemsForUser>[number] | undefined {
-  return db.prepare<[number, number, number, number, number, number], ReturnType<typeof listItemsForUser>[number]>(
+  return db.prepare<[number, number, number, number, number, number, number], ReturnType<typeof listItemsForUser>[number]>(
     `SELECT i.*, COALESCE(NULLIF(TRIM(s.label), ''), NULLIF(TRIM(f.title), ''), f.url) AS feed_title,
             f.site_url AS feed_site_url, f.url AS feed_url, s.full_text_mode AS feed_full_text_mode, f.icon_url AS feed_icon_url,
             (r.item_id IS NOT NULL) AS read, (b.item_id IS NOT NULL) AS bookmarked, b.created_at AS bookmarked_at
@@ -769,9 +788,8 @@ export function findItemForUser(userId: number, itemId: number): ReturnType<type
      LEFT JOIN item_bookmarks b ON b.item_id = i.id AND b.user_id = ?
      LEFT JOIN item_notes n ON n.item_id = i.id AND n.user_id = ?
      WHERE i.id = ? AND (s.id IS NOT NULL OR b.item_id IS NOT NULL OR n.item_id IS NOT NULL OR
-       EXISTS (SELECT 1 FROM editions e, json_each(e.item_ids) selected WHERE e.user_id = ?
-         AND selected.value = i.id AND e.source = 'curated' AND e.status <> 'dismissed'))`,
-  ).get(userId, userId, userId, userId, itemId, userId);
+       ${userCuratedItemExistsSql("i.id")})`,
+  ).get(userId, userId, userId, userId, itemId, userId, userId);
 }
 
 export function findItemsForUser(userId: number, itemIds: number[]): ReturnType<typeof listItemsForUser>[number][] {
@@ -789,10 +807,7 @@ export function findItemsForUser(userId: number, itemIds: number[]): ReturnType<
      LEFT JOIN item_notes n ON n.item_id = i.id AND n.user_id = ?
      WHERE i.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
        AND (s.id IS NOT NULL OR b.item_id IS NOT NULL OR n.item_id IS NOT NULL OR
-         EXISTS (SELECT 1 FROM editions e, json_each(e.item_ids) selected WHERE e.user_id = ?
-           AND selected.value = i.id AND e.source = 'curated' AND e.status <> 'dismissed') OR
-         EXISTS (SELECT 1 FROM edition_history eh, json_each(eh.item_ids) selected WHERE eh.user_id = ?
-           AND selected.value = i.id AND eh.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days')))`,
+         ${userCuratedItemExistsSql("i.id")})`,
   ).all(userId, userId, userId, userId, JSON.stringify(unique), userId, userId);
 }
 

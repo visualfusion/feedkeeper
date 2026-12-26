@@ -39,6 +39,8 @@ const IMMUTABLE_API = [/^\/api\/archive\/images\/\d+$/, /^\/api\/auth\/me\/avata
 // Files next to index.html (theme script, manifest, icons) are the only other thing served from the cache. Any other
 // path answers per request and per signed-in user, so a stored copy could show one account another's data.
 const STATIC_FILE = /^\/[^/]+\.(?:js|css|svg|png|ico|webmanifest|txt|woff2?)$/;
+const GET_AUTH_SESSION = /^\/(?:api\/auth\/handoff|auth\/)/;
+const SPA_NAV_PATH = /^\/(?:index\.html|items|feeds|settings|extensions(?:\/.*)?|login|onboarding)?\/?$/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(precache().catch(() => undefined).then(() => self.skipWaiting()));
@@ -58,6 +60,10 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "clear-private-cache") {
+    event.waitUntil(invalidatePrivateCache());
+    return;
+  }
   if (event.data?.type !== "cache-urls" || !Array.isArray(event.data.urls)) return;
   event.waitUntil(cacheUrls(event.data.urls));
 });
@@ -72,13 +78,20 @@ self.addEventListener("fetch", (event) => {
     }
     return;
   }
+  // GET-based session transitions (handoff links, OAuth/Apple sign-in callbacks) must drop private caches immediately.
+  if (GET_AUTH_SESSION.test(url.pathname)) {
+    event.respondWith(authenticate(request));
+    return;
+  }
   // While a login changes the cookie, personal requests must bypass all offline responses.
   if (authenticationChanges && url.pathname.startsWith("/api/")) return;
   // Server-rendered OAuth pages and discovery documents must never be answered with the app shell.
   if (url.pathname.startsWith("/oauth/") || url.pathname.startsWith("/.well-known/")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(navigate(request));
+    if (SPA_NAV_PATH.test(url.pathname)) {
+      event.respondWith(navigate(request));
+    }
   } else if (url.pathname.startsWith("/assets/")) {
     event.respondWith(cacheFirst(STATIC_CACHE, request));
   } else if (url.pathname.startsWith("/api/")) {
@@ -123,11 +136,25 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
 }
 
+async function isAppShellHtml(request, response) {
+  if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return false;
+  const finalUrl = new URL(response.url || request.url, self.location.origin);
+  if (finalUrl.origin !== self.location.origin || !SPA_NAV_PATH.test(finalUrl.pathname)) return false;
+  try {
+    const html = await response.clone().text();
+    return html.includes('id="root"');
+  } catch {
+    return false;
+  }
+}
+
 async function navigate(request) {
   const cache = await caches.open(STATIC_CACHE);
   try {
     const response = await withTimeout(fetch(request), NETWORK_TIMEOUT_MS);
-    if (response.ok && response.headers.get("content-type")?.includes("text/html")) cache.put(SHELL, response.clone());
+    if (await isAppShellHtml(request, response)) {
+      await cache.put(SHELL, response.clone());
+    }
     return response;
   } catch {
     return (await cache.match(SHELL, MATCH)) ?? Response.error();
@@ -191,17 +218,27 @@ async function networkFirst(cacheName, request, limit, retries = 0) {
     }
     if (new URL(request.url).pathname === "/api/auth/me" && generation === privateGeneration) {
       if (response.ok) {
-        const user = await response.clone().json();
+        if (!response.headers.get("content-type")?.includes("application/json")) return response;
+        let user;
+        try {
+          user = await response.clone().json();
+        } catch {
+          return response;
+        }
         const previous = await cache.match(request, MATCH);
-        const previousUser = previous ? await previous.json() : null;
-        if (!Number.isSafeInteger(user.id) || user.id <= 0) return Response.error();
+        let previousUser = null;
+        if (previous) {
+          try { previousUser = await previous.json(); } catch { previousUser = null; }
+        }
+        if (!Number.isSafeInteger(user?.id) || user.id <= 0) return Response.error();
         if (previousUser?.id !== user.id) {
           await invalidatePrivateCache();
           generation = privateGeneration;
           cache = await caches.open(cacheName);
         }
-      } else if (response.status === 401) {
+      } else if (response.status === 401 || response.status === 403) {
         await invalidatePrivateCache();
+        return response;
       }
     }
     if (response.ok && generation === privateGeneration && !authenticationChanges) {

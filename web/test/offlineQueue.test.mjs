@@ -67,3 +67,32 @@ test("a change the server rejects is dropped instead of blocking the queue", asy
   assert.equal(handled, 2);
   assert.equal(queue.pendingCount(), 0);
 });
+
+test("concurrent flushQueue calls share one run and keep newer state changes made while in-flight", async () => {
+  storage.clear();
+  setOfflineAccount(1);
+  queue.enqueue("read", 42, true);
+
+  let calls = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const send = async (action, itemId, value) => {
+    calls++;
+    assert.equal(action, "read");
+    assert.equal(itemId, 42);
+    assert.equal(value, true);
+    await gate;
+  };
+
+  const first = queue.flushQueue(send, () => false);
+  const second = queue.flushQueue(send, () => false);
+  // While `read:42 = true` is still in flight, user toggles article 42 back to unread.
+  queue.enqueue("read", 42, false);
+  release();
+
+  const [r1, r2] = await Promise.all([first, second]);
+  assert.equal(calls, 1, "in-flight lock prevents duplicate requests");
+  assert.equal(r1, 1);
+  assert.equal(r2, 1);
+  assert.deepEqual(queue.pendingActions(), [{ action: "read", itemId: 42, value: false }]);
+});
