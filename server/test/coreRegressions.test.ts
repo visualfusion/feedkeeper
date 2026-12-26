@@ -64,7 +64,11 @@ test("feed metadata, retained articles, folder retries and account permissions",
     for (const [path, email] of [["/api/onboarding", "admin@example.test"], ["/api/auth/signup", "signup@example.test"]]) {
       const result = await call(path, 0, "POST", { email, password: "test-password-long-enough", displayName: "Reader" });
       assert.equal(result.status, 201);
-      assert.deepEqual(sessions.at(-1), { userId: result.body.id, securityVersion: securityVersion(result.body.id) });
+      const session = sessions.at(-1) as Record<string, unknown>;
+      assert.deepEqual(Object.keys(session).sort(), ["exp", "securityVersion", "userId"]);
+      assert.equal(session.userId, result.body.id);
+      assert.equal(session.securityVersion, securityVersion(result.body.id));
+      assert.ok(typeof session.exp === "number" && session.exp > Date.now());
     }
   });
 

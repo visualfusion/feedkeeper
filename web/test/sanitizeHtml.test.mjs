@@ -96,3 +96,26 @@ test("removes responsive picture hero variants with width/focal-point suffixes a
   assert.equal(mediaCard.includes('data-source="example.com"'), true);
   assert.equal(mediaCard.includes("data-tracking"), false);
 });
+
+test("strips style, class, id, srcset, crossorigin and preserves target=_blank on links", () => {
+  const html = `<div id="clobber" class="fake-ui" style="position:fixed;inset:0;background:url(https://evil.test/t)" popover="auto">
+    <img src="https://example.com/photo.jpg" srcset="https://evil.test/track.jpg 2x" crossorigin="use-credentials">
+    <a href="https://example.com/story" class="btn" style="color:red" download="x">Read</a>
+  </div>`;
+  const clean = sanitizeHtml(html);
+
+  assert.doesNotMatch(clean, /\b(style|class|id|srcset|crossorigin|popover|download)=/i);
+  assert.match(clean, /<a[^>]*href="https:\/\/example\.com\/story"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+});
+
+test("japanese phrase segmentation runs inside DOM and cannot break out of attributes", () => {
+  const payload = '<p><a href="https://example.com" title="x>「あ」<form action=https://evil.test><input></form>">新機能「あなたの新聞」が登場しました。</a></p>';
+  const clean = sanitizeHtml(payload);
+
+  assert.doesNotMatch(clean, /<form|<input/i);
+  assert.match(clean, /<span class="nb">「あなたの新聞」<\/span>/);
+  assert.match(clean, /<wbr>/);
+  const parsed = new DOMParser().parseFromString(clean, "text/html");
+  assert.equal(parsed.querySelector("form"), null);
+  assert.equal(parsed.querySelector("a")?.getAttribute("title"), "x>「あ」<form action=https://evil.test><input></form>");
+});

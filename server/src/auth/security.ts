@@ -27,8 +27,19 @@ export function securityAccount(userId: number): SecurityAccount {
 export function securityVersion(userId: number): number {
   return db.prepare<[number], { version: number }>("SELECT version FROM account_security WHERE user_id = ?").get(userId)?.version ?? 0;
 }
+export const BROWSER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function createBrowserSession(userId: number, ttlMs = BROWSER_SESSION_TTL_MS): { userId: number; securityVersion: number; exp: number } {
+  return { userId, securityVersion: securityVersion(userId), exp: Date.now() + ttlMs };
+}
+
 export function sessionIsSecure(req: Request, userId: number): boolean {
-  return (req.session?.securityVersion ?? 0) === securityVersion(userId);
+  if ((req.session?.securityVersion ?? 0) !== securityVersion(userId)) return false;
+  const exp = req.session?.exp;
+  if (exp !== undefined && (typeof exp !== "number" || !Number.isFinite(exp) || exp <= Date.now())) {
+    return false;
+  }
+  return true;
 }
 export function hasTotp(userId: number): boolean { return Boolean(securityAccount(userId).totp_secret); }
 export function securityBinding(req: Request, channel: string): string {

@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import { applyJapaneseBreaksToElement } from "./japanese.ts";
 
 export interface SanitizeOptions {
   heroImageUrl?: string | null;
@@ -67,13 +68,34 @@ function imageFilename(url: string | null): string {
   }
 }
 
-const sanitizeConfig = {
-  USE_PROFILES: { html: true },
-  // `data-media` and `data-source` are set by the server for videos, social posts and audio players, which show as a card.
-  ALLOWED_ATTR: ["href", "src", "alt", "title", "width", "height", "data-media", "data-source"],
-  // Every picture gets `referrerpolicy="no-referrer"` before sanitizing; DOMPurify would drop it otherwise.
-  ADD_ATTR: ["referrerpolicy"],
-  FORBID_TAGS: ["form", "input", "button", "textarea", "select", "style", "video", "audio", "source"],
+const ALLOWED_TAGS = [
+  "a", "abbr", "article", "aside", "b", "bdi", "bdo", "blockquote", "br",
+  "caption", "cite", "code", "col", "colgroup", "data", "dd", "del", "details", "dfn", "div", "dl", "dt",
+  "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
+  "i", "img", "ins", "kbd", "li", "main", "mark", "nav", "ol", "p", "picture", "pre", "q",
+  "rp", "rt", "ruby", "s", "samp", "section", "small", "span", "strong", "sub", "summary", "sup",
+  "table", "tbody", "td", "tfoot", "th", "thead", "time", "tr", "u", "ul", "var", "wbr",
+];
+
+// `data-media` and `data-source` are set by the server for videos, social posts and audio players, which show as a card.
+const INPUT_ALLOWED_ATTR = [
+  "href", "src", "alt", "title", "width", "height",
+  "colspan", "rowspan", "datetime", "lang", "dir", "open", "start", "reversed",
+  "data-media", "data-source",
+];
+
+const inputSanitizeConfig = {
+  ALLOWED_TAGS,
+  ALLOWED_ATTR: INPUT_ALLOWED_ATTR,
+  ALLOW_DATA_ATTR: false,
+};
+
+// Output pass allows attributes added by our own DOM transforms: `target`/`rel` on links,
+// `referrerpolicy` on images, and `class="nb"` on Japanese phrase wrappers.
+const outputSanitizeConfig = {
+  ALLOWED_TAGS,
+  ALLOWED_ATTR: [...INPUT_ALLOWED_ATTR, "target", "rel", "referrerpolicy", "class"],
+  ALLOW_DATA_ATTR: false,
 };
 
 function isPixel(img: Element, src: string | null): boolean {
@@ -90,7 +112,7 @@ function isSmallImage(img: Element): boolean {
 /** Finds a usable image before the article's main text for the reader hero. */
 export function leadingArticleImage(rawHtml: string, baseUrl?: string | null): string | null {
   if (!rawHtml) return null;
-  const cleanHtml = DOMPurify.sanitize(rawHtml, sanitizeConfig);
+  const cleanHtml = DOMPurify.sanitize(rawHtml, inputSanitizeConfig);
   const doc = new DOMParser().parseFromString(cleanHtml, "text/html");
   doc.querySelectorAll("*").forEach((element) => {
     for (const attr of Array.from(element.attributes)) {
@@ -116,7 +138,7 @@ export function leadingArticleImage(rawHtml: string, baseUrl?: string | null): s
 export function sanitizeHtml(rawHtml: string, options: SanitizeOptions = {}): string {
   if (!rawHtml) return "";
 
-  const cleanHtml = DOMPurify.sanitize(rawHtml, sanitizeConfig);
+  const cleanHtml = DOMPurify.sanitize(rawHtml, inputSanitizeConfig);
   const doc = new DOMParser().parseFromString(cleanHtml, "text/html");
   doc.querySelectorAll("*").forEach((element) => {
     for (const attr of Array.from(element.attributes)) {
@@ -203,7 +225,9 @@ export function sanitizeHtml(rawHtml: string, options: SanitizeOptions = {}): st
     doc.body.appendChild(paragraph);
   }
 
-  return DOMPurify.sanitize(doc.body.innerHTML, sanitizeConfig);
+  applyJapaneseBreaksToElement(doc.body, doc);
+
+  return DOMPurify.sanitize(doc.body.innerHTML, outputSanitizeConfig);
 }
 
 export function estimateReadingTime(text: string): number {

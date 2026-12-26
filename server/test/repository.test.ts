@@ -180,5 +180,40 @@ test("item state changes require a feed subscription", async () => {
   updateItemFullContent(noImgId, "<p>Full article body</p>", undefined, "https://example.test/og-hero.jpg");
   assert.equal((db.prepare("SELECT image_url FROM items WHERE id = ?").get(noImgId) as { image_url: string }).image_url, "https://example.test/og-hero.jpg");
 
+  // Invalid folderId / feedId in markAllRead must never fall back to marking all items read.
+  const { markAllRead } = await import("../src/feeds/repository.js");
+  const unreadBefore = (db.prepare("SELECT COUNT(*) AS n FROM items WHERE id NOT IN (SELECT item_id FROM item_reads WHERE user_id = ?)").get(userId) as { n: number }).n;
+  assert.ok(unreadBefore > 0);
+  assert.equal(markAllRead(userId, { folderId: Number("invalid") }), 0);
+  assert.equal(markAllRead(userId, { folderId: 0 }), 0);
+  assert.equal(markAllRead(userId, { feedId: Number.NaN }), 0);
+  const unreadAfter = (db.prepare("SELECT COUNT(*) AS n FROM items WHERE id NOT IN (SELECT item_id FROM item_reads WHERE user_id = ?)").get(userId) as { n: number }).n;
+  assert.equal(unreadAfter, unreadBefore);
+
+  // HTTP route rejects non-numeric and nonexistent folder IDs instead of marking all items read.
+  const express = (await import("express")).default;
+  const { createServer } = await import("node:http");
+  const { foldersRouter } = await import("../src/api/folders.js");
+  const { createBrowserSession } = await import("../src/auth/security.js");
+  const folderApp = express();
+  folderApp.use((req, _res, next) => { req.session = createBrowserSession(userId); next(); });
+  folderApp.use("/api/folders", foldersRouter);
+  const folderServer = createServer(folderApp);
+  await new Promise<void>((resolve) => folderServer.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = folderServer.address();
+    assert.ok(addr && typeof addr !== "string");
+    const badRes = await fetch(`http://127.0.0.1:${addr.port}/api/folders/invalid/read`, { method: "POST" });
+    assert.equal(badRes.status, 400);
+    const zeroRes = await fetch(`http://127.0.0.1:${addr.port}/api/folders/0/read`, { method: "POST" });
+    assert.equal(zeroRes.status, 400);
+    const missingRes = await fetch(`http://127.0.0.1:${addr.port}/api/folders/999999/read`, { method: "POST" });
+    assert.equal(missingRes.status, 404);
+    const unreadStill = (db.prepare("SELECT COUNT(*) AS n FROM items WHERE id NOT IN (SELECT item_id FROM item_reads WHERE user_id = ?)").get(userId) as { n: number }).n;
+    assert.equal(unreadStill, unreadBefore);
+  } finally {
+    await new Promise<void>((resolve) => folderServer.close(() => resolve()));
+  }
+
   db.close();
 });

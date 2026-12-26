@@ -57,6 +57,7 @@ test("parseFeedBody extracts WebSub hubUrl and selfUrl from Atom, RSS, and JSON 
 
 test("WebSub end-to-end: subscribe, verify challenge, validate HMAC signature, and ingest pushed items", async () => {
   const receivedHubForm: Record<string, string>[] = [];
+  let redirectTargetHit = false;
   const hubServer = createServer((req, res) => {
     if (req.method === "POST" && req.url === "/hub") {
       const chunks: Buffer[] = [];
@@ -66,6 +67,15 @@ test("WebSub end-to-end: subscribe, verify challenge, validate HMAC signature, a
         receivedHubForm.push(Object.fromEntries(params.entries()));
         res.writeHead(202).end();
       });
+      return;
+    }
+    if (req.method === "POST" && req.url === "/redirect-hub") {
+      res.writeHead(307, { location: `${hubBase}/secret-target` }).end();
+      return;
+    }
+    if (req.url === "/secret-target") {
+      redirectTargetHit = true;
+      res.writeHead(200).end();
       return;
     }
     res.writeHead(404).end();
@@ -171,6 +181,14 @@ test("WebSub end-to-end: subscribe, verify challenge, validate HMAC signature, a
     assert.match(unsubRes.headers.get("content-type") ?? "", /^text\/plain;\s*charset=utf-8/i);
     assert.equal(unsubRes.headers.get("x-content-type-options"), "nosniff");
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM websub_subscriptions WHERE feed_id = ?").get(feed.id)?.n, 0);
+
+    // 7. Hub redirects are rejected instead of followed (prevents SSRF / secret leakage)
+    const redirectFeed = createFeed(`${hubBase}/redirect-feed.xml`, 15);
+    subscribe(userId, redirectFeed.id);
+    await syncWebSubSubscription(findFeedById(redirectFeed.id)!, `${hubBase}/redirect-hub`, `${hubBase}/redirect-feed.xml`);
+    assert.equal(redirectTargetHit, false, "WebSub hub redirects must never be followed");
+    const redirectRow = db.prepare("SELECT status FROM websub_subscriptions WHERE feed_id = ?").get(redirectFeed.id) as { status: string };
+    assert.equal(redirectRow.status, "failed");
   } finally {
     delete process.env.WEBSUB_ENABLED;
     callbackServer.close();

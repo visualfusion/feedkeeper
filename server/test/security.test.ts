@@ -117,4 +117,12 @@ test("account security protects login, passkey enrollment and factor recovery", 
   db.prepare("UPDATE account_security SET totp_secret = ? WHERE user_id = ?").run("unreadable-after-secret-rotation", user.id);
   assert.equal(security.verifySecondFactor(user.id, "123456"), false);
   assert.equal(security.verifySecondFactor(user.id, codes[3]), true, "recovery still works when the encryption secret was rotated");
+
+  // Browser session expiry: enforced when `exp` is present, backward-compatible when omitted.
+  const freshSession = security.createBrowserSession(user.id);
+  assert.ok(freshSession.exp > Date.now());
+  assert.equal(security.sessionIsSecure({ session: freshSession } as any, user.id), true);
+  assert.equal(security.sessionIsSecure({ session: { ...freshSession, exp: Date.now() - 1000 } } as any, user.id), false);
+  assert.equal(security.sessionIsSecure({ session: { ...freshSession, exp: Number.NaN } } as any, user.id), false);
+  assert.equal(security.sessionIsSecure({ session: { userId: user.id, securityVersion: freshSession.securityVersion } } as any, user.id), true);
 });

@@ -151,6 +151,28 @@ test("feed icons are served through this server to people who may see the feed",
     assert.equal((await loadSiteIcon(`${base}/another/path`))?.hash, siteIcon?.hash);
     assert.equal(await loadSiteIcon("not-a-url"), null);
     assert.equal(await loadSiteIcon("ftp://example.test/file"), null);
+
+    // Oversized PNG dimensions and PNG decompression bombs are rejected without allocating unbounded memory.
+    const { storeFeedIcon } = await import("../src/feeds/feedIcon.js");
+    const { deflateSync } = await import("node:zlib");
+    const makePng = (width: number, height: number, idat: Buffer): Buffer => {
+      const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const ihdrData = Buffer.alloc(13);
+      ihdrData.writeUInt32BE(width, 0);
+      ihdrData.writeUInt32BE(height, 4);
+      ihdrData[8] = 8; // bit depth
+      ihdrData[9] = 6; // RGBA
+      const chunk = (type: string, data: Buffer) => {
+        const len = Buffer.alloc(4);
+        len.writeUInt32BE(data.length, 0);
+        return Buffer.concat([len, Buffer.from(type, "ascii"), data, Buffer.alloc(4)]);
+      };
+      return Buffer.concat([sig, chunk("IHDR", ihdrData), chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0))]);
+    };
+    const oversizedPng = makePng(5000, 5000, deflateSync(Buffer.from([0, 255, 255, 255, 255])));
+    assert.throws(() => storeFeedIcon(feed.id, oversizedPng, "image/png"), /Blank transparent icon/);
+    const bombPng = makePng(16, 16, deflateSync(Buffer.alloc(100_000, 0xff)));
+    assert.throws(() => storeFeedIcon(feed.id, bombPng, "image/png"), /Blank transparent icon/);
   } finally {
     await (await import("../src/feeds/poller.js")).stopPollingScheduler();
     server.close();

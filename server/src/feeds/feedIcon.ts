@@ -70,7 +70,11 @@ function candidates(feed: { icon_url: string | null; site_url: string | null; ur
   return [...urls];
 }
 
-/** Rejects 8-bit grayscale+alpha or RGBA PNGs whose alpha channel is 0 across every pixel. */
+const MAX_PNG_DIMENSION = 4096;
+const MAX_PNG_PIXELS = 4_194_304;
+const MAX_PNG_INFLATE_BYTES = 16 * 1024 * 1024;
+
+/** Rejects oversized PNGs, decompression bombs, and 8-bit grayscale+alpha or RGBA PNGs whose alpha channel is 0 across every pixel. */
 function hasVisiblePngPixels(buffer: Buffer): boolean {
   if (buffer.length < 33) return false;
   const width = buffer.readUInt32BE(16);
@@ -78,9 +82,16 @@ function hasVisiblePngPixels(buffer: Buffer): boolean {
   const bitDepth = buffer[24];
   const colorType = buffer[25];
   const interlace = buffer[28];
-  if (width < 1 || height < 1) return false;
+  if (width < 1 || height < 1 || width > MAX_PNG_DIMENSION || height > MAX_PNG_DIMENSION || width * height > MAX_PNG_PIXELS) {
+    return false;
+  }
   if (colorType === 0 || colorType === 2) return true;
   if (interlace !== 0 || bitDepth !== 8 || (colorType !== 4 && colorType !== 6)) return true;
+
+  const bpp = colorType === 6 ? 4 : 2;
+  const stride = width * bpp + 1;
+  const expectedBytes = height * stride;
+  if (expectedBytes > MAX_PNG_INFLATE_BYTES) return false;
 
   const chunks: Buffer[] = [];
   let pos = 8;
@@ -94,9 +105,10 @@ function hasVisiblePngPixels(buffer: Buffer): boolean {
   if (chunks.length === 0) return true;
 
   try {
-    const raw = zlib.inflateSync(Buffer.concat(chunks), { finishFlush: zlib.constants.Z_SYNC_FLUSH });
-    const bpp = colorType === 6 ? 4 : 2;
-    const stride = width * bpp + 1;
+    const raw = zlib.inflateSync(Buffer.concat(chunks), {
+      finishFlush: zlib.constants.Z_SYNC_FLUSH,
+      maxOutputLength: expectedBytes,
+    });
     const prev = new Uint8Array(width * bpp);
     const curr = new Uint8Array(width * bpp);
     for (let y = 0; y < height; y++) {
@@ -128,7 +140,8 @@ function hasVisiblePngPixels(buffer: Buffer): boolean {
       prev.set(curr);
     }
     return false;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ERR_BUFFER_TOO_LARGE") return false;
     return true;
   }
 }

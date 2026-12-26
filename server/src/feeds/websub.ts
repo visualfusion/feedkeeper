@@ -112,6 +112,7 @@ async function sendHubSubscription(hubUrl: string, topicUrl: string, token: stri
         "user-agent": readPollSettings().userAgent,
       },
       body: body.toString(),
+      redirect: "error",
       dispatcher,
       signal: AbortSignal.timeout(SUBSCRIBE_TIMEOUT_MS),
     });

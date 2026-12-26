@@ -14,11 +14,19 @@ test("SSRF guard rejects private, special and IPv4-mapped addresses", async () =
   await assert.rejects(assertPublicHttpUrl("http://[::ffff:127.0.0.1]/"), SsrfBlockedError);
 });
 
-test("connection lookup rejects private DNS answers", async () => {
+test("connection lookup rejects private DNS answers and private IP literals", async () => {
   const dispatcher = createPublicDispatcher();
   try {
     await assert.rejects(
       undiciFetch("http://localhost:12345/", { dispatcher }),
+      (error: unknown) => error instanceof Error && error.cause instanceof SsrfBlockedError,
+    );
+    await assert.rejects(
+      undiciFetch("http://127.0.0.1:12345/", { dispatcher }),
+      (error: unknown) => error instanceof Error && error.cause instanceof SsrfBlockedError,
+    );
+    await assert.rejects(
+      undiciFetch("http://[::1]:12345/", { dispatcher }),
       (error: unknown) => error instanceof Error && error.cause instanceof SsrfBlockedError,
     );
   } finally {
