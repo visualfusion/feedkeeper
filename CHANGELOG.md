@@ -2,6 +2,33 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.63.0] - 2026-12-26
+
+### Security
+- Moved Japanese phrase segmentation inside DOM sanitization and removed the DOMPurify `USE_PROFILES` override so the explicit tag and attribute allowlist is enforced and reader links keep `target="_blank"`.
+- Added strict dimension and decompressed output limits before inflating PNG favicons and site icons.
+- Blocked WebSub hub redirects and rejected private IP literals directly inside the public HTTP dispatcher.
+- Added signed 30-day expiry timestamps to browser session cookies, strict rate limits on `/api/auth/security/reauth` and `/api/auth/security/mfa`, and a 1,024-character limit on password inputs.
+- Streamed OAuth Client ID Metadata Documents with a 32 KB cap and stopped persisting unapproved clients during `POST /oauth/token`.
+- Kept application files read-only for the `node` runtime user in the container image, dropped Linux capabilities with `no-new-privileges` in Docker Compose, and switched the Coolify template default to `ALLOW_SIGNUP=false`.
+
+### Changed
+- Optimized `GET /api/v1/edition/candidates` to filter hidden folders in SQL and use precomputed article leads without DOM parsing on the main thread.
+- Replaced backtracking regular expressions in feed discovery and image source scanning with bounded linear scans.
+- Bounded the article extractor worker queue, decoupled fetch and parse timeouts, and stopped killing healthy workers when HTTP clients abort short reader requests.
+- Made server shutdown stop cron jobs and HTTP listeners first, drain active queues and archives, and close SQLite last.
+- Consolidated web extension event listeners, cached date formatters per language, and debounced disk image cache index writes.
+
+### Fixed
+- Protected articles referenced by the last 8 days of archived editions consistently across article access, icon loading, feed unsubscribes, blocked-source purges, and cleanup.
+- Re-checked bookmark, note, edition, and unread guards inside each asynchronous cleanup batch transaction before deleting items.
+- Deduplicated existing change-log sequence numbers on upgrade and enforced uniqueness per user so paginated sync does not skip entries.
+- Validated folder IDs strictly on `POST /api/folders/:folderId/read` so invalid IDs never mark all feeds as read.
+- Prevented transient database or disk errors from permanently stopping the push outbox, poll queue, or image cache, and removed the 250 ms polling spin-loop in the full-text queue.
+- Returned JSON error responses across `/api/*`, rejected refreshes on the system inbox, clamped future media-position timestamps to 5 minutes of clock skew, and guarded Mastodon and Bluesky self-thread grouping against reply cycles.
+- Isolated the web audio player, offline snapshot, local storage, and service worker caches per account on logout and login, and stopped the service worker from overwriting the SPA shell with non-app pages.
+- Fixed offline queue races, unreading an open article in the reader, chapter jumps and episode switches in the audio player, drag-reorder cancellation on `Escape`, and offline filters for `publishedSince` and `has:audio`, `has:video`, and `has:notes`.
+
 ## [0.62.0] - 2026-12-25
 
 ### Added
