@@ -374,17 +374,18 @@ function groupSelfThreads(feed: BskyFeedViewPost[]): ThreadGroup[] {
   }
 
   const rootForUri = new Map<string, string>();
-  const resolveSelfRoot = (entry: BskyFeedViewPost): string => {
+  const resolveSelfRoot = (entry: BskyFeedViewPost, visiting = new Set<string>()): string => {
     const cached = rootForUri.get(entry.post.uri);
     if (cached) return cached;
-    if (entry.reason) {
+    if (entry.reason || visiting.has(entry.post.uri)) {
       rootForUri.set(entry.post.uri, entry.post.uri);
       return entry.post.uri;
     }
+    visiting.add(entry.post.uri);
     const parentUri = entry.reply?.parent?.uri ?? entry.post.record?.reply?.parent?.uri;
     const parent = parentUri ? byUri.get(parentUri) : undefined;
-    if (parent && parent.post.author.did === entry.post.author.did && parent.post.uri !== entry.post.uri) {
-      const root = resolveSelfRoot(parent);
+    if (parent && parent.post.author.did === entry.post.author.did && parent.post.uri !== entry.post.uri && !visiting.has(parent.post.uri)) {
+      const root = resolveSelfRoot(parent, visiting);
       rootForUri.set(entry.post.uri, root);
       return root;
     }

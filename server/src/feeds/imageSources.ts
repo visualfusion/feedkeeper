@@ -39,8 +39,61 @@ export function imageSource(attribute: (name: string) => string | null): string 
   return null;
 }
 
-/** The body of a tag up to its closing `>`: a `>` inside a quoted value, as in `media="(resolution >= 3x)"`, does not end it. */
-const TAG_BODY = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+const MAX_TAG_LENGTH = 8192;
+
+/** Linear tag-end scanner: ignores `>` inside quotes without quadratic backtracking on unclosed quotes. */
+function findTagEnd(html: string, start: number): number {
+  const limit = Math.min(html.length, start + MAX_TAG_LENGTH);
+  let quote: string | null = null;
+  for (let i = start + 1; i < limit; i++) {
+    const ch = html[i]!;
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function replaceStartTags(html: string, tagName: string, replacer: (tag: string) => string): string {
+  const needle = new RegExp(`<${tagName}(?=[\\s/>])`, "gi");
+  let out = "";
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = needle.exec(html)) !== null) {
+    const start = match.index;
+    const end = findTagEnd(html, start);
+    if (end === -1) break;
+    out += html.slice(cursor, start) + replacer(html.slice(start, end + 1));
+    cursor = end + 1;
+    needle.lastIndex = cursor;
+  }
+  return cursor === 0 ? html : out + html.slice(cursor);
+}
+
+function replacePictureBlocks(html: string, replacer: (block: string) => string): string {
+  const openRe = /<picture(?=[\s/>])/gi;
+  const closeRe = /<\/picture\s*>/gi;
+  let out = "";
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = openRe.exec(html)) !== null) {
+    const start = match.index;
+    const openEnd = findTagEnd(html, start);
+    if (openEnd === -1) break;
+    closeRe.lastIndex = openEnd + 1;
+    const closeMatch = closeRe.exec(html);
+    if (!closeMatch) break;
+    const blockEnd = closeMatch.index + closeMatch[0].length;
+    out += html.slice(cursor, start) + replacer(html.slice(start, blockEnd));
+    cursor = blockEnd;
+    openRe.lastIndex = cursor;
+  }
+  return cursor === 0 ? html : out + html.slice(cursor);
+}
 
 function attribute(tag: string, name: string): string | null {
   const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
@@ -56,13 +109,13 @@ export function normalizeImageSources(html: string): string {
     const withoutSources = tag.replace(/\s+(?:(?:data-(?:lazy-)?)?src(?:set)?|sizes|data-sizes|data-original|data-actualsrc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi, "");
     return withoutSources.replace(/\s*\/?>$/, (end) => ` src="${escaped}"${end}`);
   };
-  const pictures = html.replace(new RegExp(`<picture\\b${TAG_BODY}>[\\s\\S]*?<\\/picture\\s*>`, "gi"), (picture) => {
+  const pictures = replacePictureBlocks(html, (picture) => {
     let fallback: string | null = null;
-    const withoutSources = picture.replace(new RegExp(`<source\\b${TAG_BODY}>`, "gi"), (tag) => {
+    const withoutSources = replaceStartTags(picture, "source", (tag) => {
       fallback ??= firstSrcsetSource(attribute(tag, "data-lazy-srcset") ?? attribute(tag, "data-srcset") ?? attribute(tag, "srcset"));
       return "";
     });
-    return withoutSources.replace(new RegExp(`<img\\b${TAG_BODY}>`, "gi"), (tag) => normalize(tag, fallback));
+    return replaceStartTags(withoutSources, "img", (tag) => normalize(tag, fallback));
   });
-  return pictures.replace(new RegExp(`<img\\b${TAG_BODY}>`, "gi"), (tag) => normalize(tag));
+  return replaceStartTags(pictures, "img", (tag) => normalize(tag));
 }

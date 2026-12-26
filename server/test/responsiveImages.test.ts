@@ -63,3 +63,11 @@ test("a greater-than sign inside a media query does not end the source tag and l
   const cleaned = JSDOM.fragment(cleanReaderHtml(normalized));
   assert.equal(cleaned.textContent?.trim(), "");
 });
+
+test("unclosed quotes in img tags do not trigger quadratic backtracking", () => {
+  const input = '<img "'.repeat(10_000);
+  const started = Date.now();
+  const output = normalizeImageSources(input);
+  assert.equal(output, input);
+  assert.ok(Date.now() - started < 500, "normalizeImageSources stayed linear on unclosed quotes");
+});

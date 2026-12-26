@@ -85,7 +85,12 @@ function stampField(userId: number, itemId: number, field: Field, at: string): v
   ).run(userId, itemId, userId, at);
 }
 
-function apply(userId: number, mutation: Mutation, at: string): void {
+interface SideEffects {
+  archiveIds: number[];
+  pruneArchive: boolean;
+}
+
+function apply(userId: number, mutation: Mutation, at: string, effects: SideEffects): void {
   switch (mutation.type) {
     case "item.read":
       if (mutation.value) markItemRead(userId, mutation.itemId);
@@ -93,9 +98,9 @@ function apply(userId: number, mutation: Mutation, at: string): void {
       break;
     case "item.save":
       if (mutation.value) {
-        if (bookmarkItem(userId, mutation.itemId) > 0) scheduleArchive(mutation.itemId);
+        if (bookmarkItem(userId, mutation.itemId) > 0) effects.archiveIds.push(mutation.itemId);
       } else if (unbookmarkItem(userId, mutation.itemId) > 0) {
-        pruneArchive();
+        effects.pruneArchive = true;
       }
       break;
     case "item.progress":
@@ -119,7 +124,8 @@ function apply(userId: number, mutation: Mutation, at: string): void {
  * nothing; an older change never overrides a newer one of the same field, whatever device it came from.
  */
 export function applyMutations(userId: number, raw: unknown[]): MutationResult[] {
-  return raw.map((entry): MutationResult => {
+  const effects: SideEffects = { archiveIds: [], pruneArchive: false };
+  const results = raw.map((entry): MutationResult => {
     const parsed = mutationSchema.safeParse(entry);
     const id = typeof (entry as { id?: unknown })?.id === "string" ? (entry as { id: string }).id : "";
     if (!parsed.success) return { id, outcome: "rejected", error: "invalid_mutation" };
@@ -169,9 +175,13 @@ export function applyMutations(userId: number, raw: unknown[]): MutationResult[]
       const last = lastChange(userId, mutation.itemId, field);
       if (last && last > at) return finish("stale");
 
-      apply(userId, mutation, at);
+      apply(userId, mutation, at, effects);
       stampField(userId, mutation.itemId, field, at);
       return finish("applied");
     })();
   });
+  // Run filesystem side effects outside the SQLite write transaction.
+  for (const itemId of new Set(effects.archiveIds)) scheduleArchive(itemId);
+  if (effects.pruneArchive) pruneArchive();
+  return results;
 }

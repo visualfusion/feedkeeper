@@ -65,6 +65,17 @@ test("discovery ignores self-referencing feed links and finds feeds on overview 
 
     const subscribed = await subscribeToFeed(userId, `${base}/`);
     assert.equal(subscribed.url, `${base}/news.rss`);
+
+    // Aborted signal stops discovery immediately without making network requests.
+    const aborted = new AbortController();
+    aborted.abort();
+    assert.deepEqual(await discoverFeeds(`${base}/`, { signal: aborted.signal }), []);
+
+    // Pathological HTML inputs must not cause quadratic regex backtracking.
+    const { extractFeedsFromHtml } = await import("../src/feeds/discovery.js");
+    const t0 = Date.now();
+    assert.deepEqual(extractFeedsFromHtml("https://".repeat(50_000) + "<a ".repeat(40_000), "https://example.test/"), []);
+    assert.ok(Date.now() - t0 < 1000, "extractFeedsFromHtml stayed linear on pathological input");
   } finally {
     await (await import("../src/feeds/poller.js")).stopPollingScheduler();
     server.close();

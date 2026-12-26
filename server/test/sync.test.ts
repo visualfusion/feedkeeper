@@ -165,6 +165,11 @@ test("the change log and offline mutations keep devices in step", async () => {
     db.exec(migrationSql);
     const repaired = db.prepare<[number], { entity_id: number; seq: number }>("SELECT entity_id, seq FROM changes WHERE user_id = ? ORDER BY seq").all(dupUser);
     assert.deepEqual(repaired.map((row) => row.seq), [40, 51, 52]);
+
+    // Fresh note delete tombstones survive pruneChangeLog even after the parent item is retired.
+    db.prepare("INSERT INTO changes (user_id, entity, entity_id, op, seq, changed_at) VALUES (?, 'note', 999999, 'delete', 60, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))").run(dupUser);
+    pruneChangeLog();
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM changes WHERE user_id = ? AND entity = 'note' AND entity_id = 999999 AND op = 'delete'").get(dupUser)?.n, 1);
   } finally {
     server.close();
   }

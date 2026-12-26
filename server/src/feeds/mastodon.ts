@@ -379,16 +379,17 @@ function groupSelfThreads(statuses: MastodonStatus[], profileAccountId?: string)
   }
 
   const rootForId = new Map<string, string>();
-  const resolveRoot = (status: MastodonStatus): string => {
+  const resolveRoot = (status: MastodonStatus, visiting = new Set<string>()): string => {
     const cached = rootForId.get(status.id);
     if (cached) return cached;
-    if (status.reblog || !status.in_reply_to_id) {
+    if (status.reblog || !status.in_reply_to_id || visiting.has(status.id)) {
       rootForId.set(status.id, status.id);
       return status.id;
     }
+    visiting.add(status.id);
     const parent = byId.get(status.in_reply_to_id);
-    if (parent && parent.account.id === status.account.id && parent.id !== status.id) {
-      const root = resolveRoot(parent);
+    if (parent && parent.account.id === status.account.id && parent.id !== status.id && !visiting.has(parent.id)) {
+      const root = resolveRoot(parent, visiting);
       rootForId.set(status.id, root);
       return root;
     }

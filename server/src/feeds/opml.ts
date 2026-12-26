@@ -1,6 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
 import { config } from "../config.js";
+import { db } from "../db/index.js";
 import {
   listSubscriptionsForUser,
   findFeedByUrl,
@@ -251,6 +252,8 @@ function isUrlFallbackLabel(label: string | undefined, rawUrl: string, normalize
   }
 }
 
+const OPML_CHECK_CONCURRENCY = 8;
+
 /**
  * Imports feeds from an OPML document string for the given user.
  */
@@ -264,78 +267,104 @@ export async function importOpmlFeeds(userId: number, xmlContent: string): Promi
     errors: [],
   };
 
+  type ValidatedItem = { item: OpmlFeedItem; normalizedUrl: string };
+  type CheckOutcome = { ok: true; entry: ValidatedItem } | { ok: false; url: string; reason: string };
+
+  const candidates = feedItems.filter((item) => Boolean(item.url));
+  const outcomes: (CheckOutcome | undefined)[] = new Array(candidates.length);
+  const hostChecks = new Map<string, Promise<void>>();
+  let cursor = 0;
+
+  const validateOne = async (item: OpmlFeedItem): Promise<CheckOutcome> => {
+    const candidateUrl = normalizeOpmlUrl(item.url);
+    const urlCheck = urlSchema.safeParse(candidateUrl);
+    if (!urlCheck.success) return { ok: false, url: item.url, reason: "invalid_url_format" };
+
+    const parsedUrl = new URL(candidateUrl);
+    const unsupported = unsupportedPlatformReason(parsedUrl);
+    if (unsupported === "x" || unsupported === "reddit") {
+      return { ok: false, url: item.url, reason: unsupported === "x" ? "x_feeds_unsupported" : "reddit_feeds_unsupported" };
+    }
+
+    try {
+      const hostKey = `${parsedUrl.protocol}//${parsedUrl.host}`;
+      let pendingHost = hostChecks.get(hostKey);
+      if (!pendingHost) {
+        pendingHost = assertPublicFeedUrl(candidateUrl).then(() => undefined);
+        hostChecks.set(hostKey, pendingHost);
+      }
+      await pendingHost;
+      return { ok: true, entry: { item, normalizedUrl: parsedUrl.toString() } };
+    } catch (error) {
+      const reason = error instanceof SsrfBlockedError ? error.message : "url_validation_failed";
+      return { ok: false, url: item.url, reason };
+    }
+  };
+
+  const workers = Array.from({ length: Math.min(OPML_CHECK_CONCURRENCY, candidates.length) }, async () => {
+    while (cursor < candidates.length) {
+      const idx = cursor++;
+      outcomes[idx] = await validateOne(candidates[idx]!);
+    }
+  });
+  await Promise.all(workers);
+
+  const validEntries: ValidatedItem[] = [];
+  for (const outcome of outcomes) {
+    if (!outcome) continue;
+    if (outcome.ok) validEntries.push(outcome.entry);
+    else {
+      result.failed++;
+      result.errors.push({ url: outcome.url, reason: outcome.reason });
+    }
+  }
+
   const feedsToPoll: Feed[] = [];
   const folderCache = new Map<string, number>();
 
-  for (const item of feedItems) {
-    if (!item.url) continue;
-
-    const candidateUrl = normalizeOpmlUrl(item.url);
-    const urlCheck = urlSchema.safeParse(candidateUrl);
-    if (!urlCheck.success) {
-      result.failed++;
-      result.errors.push({ url: item.url, reason: "invalid_url_format" });
-      continue;
-    }
-
-    const unsupported = unsupportedPlatformReason(new URL(candidateUrl));
-    if (unsupported === "x" || unsupported === "reddit") {
-      result.failed++;
-      result.errors.push({ url: item.url, reason: unsupported === "x" ? "x_feeds_unsupported" : "reddit_feeds_unsupported" });
-      continue;
-    }
-
-    let normalizedUrl: string;
-    try {
-      const validated = await assertPublicFeedUrl(candidateUrl);
-      normalizedUrl = validated.toString();
-    } catch (error) {
-      result.failed++;
-      const reason = error instanceof SsrfBlockedError ? error.message : "url_validation_failed";
-      result.errors.push({ url: item.url, reason });
-      continue;
-    }
-
-    try {
-      let feed = findFeedByUrl(normalizedUrl);
-      if (!feed) {
-        feed = createFeed(normalizedUrl, Math.max(config.minPollIntervalMinutes, 15));
-      }
-
-      const rawTitle = item.title ?? item.label;
-      const seedTitle = isUrlFallbackLabel(rawTitle, item.url, normalizedUrl) ? null : (rawTitle ?? null);
-      const seedSiteUrl = sanitizeHttpUrl(item.siteUrl);
-      seedFeedMetadata(feed.id, { title: seedTitle, siteUrl: seedSiteUrl });
-
-      if (isUserSubscribed(userId, feed.id)) {
-        result.skipped++;
-        continue;
-      }
-
-      let folderId: number | null = null;
-      const folderName = item.folder?.trim().slice(0, MAX_FOLDER_NAME_LENGTH);
-      if (folderName) {
-        if (folderCache.has(folderName)) {
-          folderId = folderCache.get(folderName)!;
-        } else {
-          const folder = createFolder(userId, folderName);
-          folderId = folder.id;
-          folderCache.set(folderName, folder.id);
+  db.transaction(() => {
+    for (const { item, normalizedUrl } of validEntries) {
+      try {
+        let feed = findFeedByUrl(normalizedUrl);
+        if (!feed) {
+          feed = createFeed(normalizedUrl, Math.max(config.minPollIntervalMinutes, 15));
         }
-      }
 
-      const customLabel = isUrlFallbackLabel(item.label, item.url, normalizedUrl) ? null : (item.label ?? null);
-      subscribe(userId, feed.id, customLabel, folderId);
-      result.imported++;
-      feedsToPoll.push(feed);
-    } catch (error) {
-      result.failed++;
-      result.errors.push({
-        url: item.url,
-        reason: error instanceof Error ? error.message : String(error),
-      });
+        const rawTitle = item.title ?? item.label;
+        const seedTitle = isUrlFallbackLabel(rawTitle, item.url, normalizedUrl) ? null : (rawTitle ?? null);
+        const seedSiteUrl = sanitizeHttpUrl(item.siteUrl);
+        seedFeedMetadata(feed.id, { title: seedTitle, siteUrl: seedSiteUrl });
+
+        if (isUserSubscribed(userId, feed.id)) {
+          result.skipped++;
+          continue;
+        }
+
+        let folderId: number | null = null;
+        const folderName = item.folder?.trim().slice(0, MAX_FOLDER_NAME_LENGTH);
+        if (folderName) {
+          if (folderCache.has(folderName)) {
+            folderId = folderCache.get(folderName)!;
+          } else {
+            const folder = createFolder(userId, folderName);
+            folderId = folder.id;
+            folderCache.set(folderName, folder.id);
+          }
+        }
+
+        const customLabel = isUrlFallbackLabel(item.label, item.url, normalizedUrl) ? null : (item.label ?? null);
+        subscribe(userId, feed.id, customLabel, folderId);
+        result.imported++;
+        feedsToPoll.push(feed);
+      } catch (error) {
+        result.failed++;
+        result.errors.push({
+          url: item.url,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
-  }
+  })();
 
   // Durable admission only: no detached serial loop or Promise per imported feed.
   for (const feed of feedsToPoll) requestFeedPoll(feed);

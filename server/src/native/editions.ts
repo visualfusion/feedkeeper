@@ -433,12 +433,20 @@ export function editionCandidates(userId: number, now = new Date(), limit = 200)
     "SELECT item_ids FROM edition_history WHERE user_id = ? AND created_at >= ?",
   ).all(userId, new Date(now.getTime() - 72 * 3_600_000).toISOString()).flatMap((row) => JSON.parse(row.item_ids) as number[]);
   const previous = new Set(previousItemIds);
+  // Filter hidden/unfiled folders in SQL and only slice fallback HTML when no derived lead is available.
+  const hiddenFolders = prefs.hiddenFolderIds.filter((id) => Number.isInteger(id) && id > 0);
+  const folderPredicate = prefs.showUnfiled
+    ? (hiddenFolders.length ? `AND (s.folder_id IS NULL OR s.folder_id NOT IN (${hiddenFolders.map(() => "?").join(", ")}))` : "")
+    : (hiddenFolders.length ? `AND s.folder_id IS NOT NULL AND s.folder_id NOT IN (${hiddenFolders.map(() => "?").join(", ")})` : "AND s.folder_id IS NOT NULL");
+
   // Fetch bounded candidates per source, so a busy feed cannot hide the others.
-  const rows = db.prepare<[number, number, number, string, string], EditionContent & {
+  const rows = db.prepare<unknown[], EditionContent & {
     id: number; feed_id: number; folder_id: number | null; title: string | null; link: string | null;
     content_snippet: string | null; image_url: string | null; published: string; content_chars: number; source_name: string | null; folder_name: string | null;
   }>(`SELECT r.id, r.feed_id, r.folder_id, r.title, r.link, r.content_snippet, r.image_url,
-        r.source_name, r.folder_name, r.published, r.source_rank, full_item.content_html, full_item.full_content_html,
+        r.source_name, r.folder_name, r.published, r.source_rank, full_item.content_lead,
+        CASE WHEN full_item.content_lead IS NULL OR full_item.content_lead = '' THEN substr(full_item.content_html, 1, 16000) END AS content_html,
+        CASE WHEN full_item.content_lead IS NULL OR full_item.content_lead = '' THEN substr(full_item.full_content_html, 1, 16000) END AS full_content_html,
         length(coalesce(full_item.full_content_html, full_item.content_html, r.content_snippet, '')) AS content_chars
       FROM (
         SELECT i.id, i.feed_id, s.folder_id, i.title, i.link, i.content_snippet, i.image_url,
@@ -448,6 +456,7 @@ export function editionCandidates(userId: number, now = new Date(), limit = 200)
         FROM items i JOIN subscriptions s ON s.feed_id = i.feed_id AND s.user_id = ?
         JOIN feeds f ON f.id = i.feed_id LEFT JOIN folders ON folders.id = s.folder_id
         WHERE i.is_empty_gallery = 0 AND coalesce(i.extraction_status, '') <> 'paywall'
+          ${folderPredicate}
           AND NOT EXISTS (SELECT 1 FROM item_reads r WHERE r.item_id = i.id AND r.user_id = ?)
           AND NOT EXISTS (SELECT 1 FROM user_muted_keywords m WHERE m.user_id = ? AND
             (instr(lower(coalesce(i.title, '')), lower(m.keyword)) > 0 OR instr(lower(coalesce(i.content_snippet, '')), lower(m.keyword)) > 0))
@@ -455,10 +464,9 @@ export function editionCandidates(userId: number, now = new Date(), limit = 200)
       ) r
       JOIN items full_item ON full_item.id = r.id
       WHERE r.source_rank <= 40 ORDER BY r.source_rank, r.published DESC, r.id DESC LIMIT 4000`)
-    .all(userId, userId, userId, new Date(now.getTime() - 7 * 86_400_000).toISOString(), now.toISOString());
+    .all(userId, ...hiddenFolders, userId, userId, new Date(now.getTime() - 7 * 86_400_000).toISOString(), now.toISOString());
   const feedbackScore = createEditionFeedbackScorer(userId, now);
-  const scored: EditionCandidate[] = rows.filter((row) =>
-    (row.folder_id === null ? prefs.showUnfiled : !prefs.hiddenFolderIds.includes(row.folder_id)) && hasEditionText(row))
+  const scored: EditionCandidate[] = rows.filter((row) => hasEditionText(row))
     .map((row) => ({
       id: row.id, sourceName: row.source_name, folderName: row.folder_name, subscriptionId: row.feed_id, folderId: row.folder_id,
       title: row.title, url: row.link, publishedAt: row.published, snippet: decodeEntities(row.content_snippet) ?? null, imageUrl: row.image_url,

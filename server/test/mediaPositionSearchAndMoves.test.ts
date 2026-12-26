@@ -114,3 +114,17 @@ test("feed suggested_url and replaceFeedUrl track and clear feed moves", async (
   assert.equal(moved.url, "https://new.example.test/feed.xml");
   assert.equal(moved.suggested_url, null);
 });
+
+test("upsertMediaPosition clamps far-future client timestamps to prevent clock-skew lockout", async () => {
+  const { db, runMigrations } = await import("../src/db/index.js");
+  const { upsertMediaPosition } = await import("../src/feeds/mediaPosition.js");
+  runMigrations();
+
+  const userId = Number(db.prepare("INSERT INTO users (email, password_hash, display_name) VALUES ('skew@example.test', 'hash', 'S')").run().lastInsertRowid);
+  const feedId = Number(db.prepare("INSERT INTO feeds (url) VALUES ('https://pod.example.test/rss')").run().lastInsertRowid);
+  const itemId = Number(db.prepare("INSERT INTO items (feed_id, guid, title) VALUES (?, 'ep-1', 'Ep 1')").run(feedId).lastInsertRowid);
+
+  const farFuture = new Date(Date.now() + 365 * 86_400_000).toISOString();
+  const saved = upsertMediaPosition(userId, itemId, { positionSeconds: 120, durationSeconds: 600, updatedAt: farFuture });
+  assert.ok(Date.parse(saved.updatedAt) <= Date.now() + 5 * 60_000 + 2_000, "client timestamp is clamped to max clock skew");
+});

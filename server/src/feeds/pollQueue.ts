@@ -73,6 +73,7 @@ export class PollQueue {
   private active = new Map<number, { promise: Promise<PollResult>; controller: AbortController; host: string }>();
   private waiters = new Map<number, Waiter>();
   private stopped = false;
+  private storageBackoffUntil = 0;
   private pumping = false;
   private repump = false;
   private seed: Promise<void> | undefined;
@@ -174,7 +175,7 @@ export class PollQueue {
     });
   }
   kick(): void {
-    if (this.stopped) return;
+    if (this.stopped || Date.now() < this.storageBackoffUntil) return;
     if (this.pumping) { this.repump = true; return; }
     this.pumping = true;
     // Schedule in a new event-loop turn, including after a synchronous DB/eligibility failure.
@@ -227,10 +228,10 @@ export class PollQueue {
       const lag = Math.max(0, started - dueAt);
       this.counters.startLagMs += lag;
       this.counters.maxStartLagMs = Math.max(this.counters.maxStartLagMs, lag);
-      const promise = this.run(job, feed, controller.signal, interactive).catch(() => {
-        console.error(JSON.stringify({ event: "feed_poll_queue_error", code: "attempt_storage_failure" }));
-        // A storage failure leaves the durable job intact. Stop admission until process restart.
-        this.stopped = true;
+      const promise = this.run(job, feed, controller.signal, interactive).catch((error) => {
+        console.error(JSON.stringify({ event: "feed_poll_queue_error", code: "attempt_storage_failure", message: error instanceof Error ? error.message : String(error) }));
+        // Back off briefly on transient storage failures (e.g. SQLITE_BUSY) without permanently disabling polling.
+        this.storageBackoffUntil = Date.now() + 5_000;
         return { newItems: 0, error: "feed_poll_storage_failure", deferred: true };
       }).finally(() => {
         clearTimeout(timeout);
@@ -290,7 +291,11 @@ export class PollQueue {
     }
   }
   private recordHost(host: string, code: string | null, retryAt?: number, cause?: string | null): void {
-    const stats = this.hostStats.get(host) ?? { ok: 0, errors: {}, causes: {}, lastError: null, lastErrorAt: null, lastRetryAt: null };
+    let stats = this.hostStats.get(host);
+    if (!stats) {
+      if (this.hostStats.size >= 2000) this.hostStats.delete(this.hostStats.keys().next().value!);
+      stats = { ok: 0, errors: {}, causes: {}, lastError: null, lastErrorAt: null, lastRetryAt: null };
+    }
     if (code === null) stats.ok++;
     else {
       stats.errors[code] = (stats.errors[code] ?? 0) + 1;
@@ -305,6 +310,12 @@ export class PollQueue {
   private logThrottle(host: string, feedId: number, error: FeedHttpError): void {
     const now = Date.now();
     if (now - (this.throttleLoggedAt.get(host) ?? 0) < THROTTLE_LOG_INTERVAL_MS) return;
+    if (this.throttleLoggedAt.size >= 2000) {
+      for (const [key, ts] of this.throttleLoggedAt) {
+        if (now - ts >= THROTTLE_LOG_INTERVAL_MS) this.throttleLoggedAt.delete(key);
+      }
+      if (this.throttleLoggedAt.size >= 2000) this.throttleLoggedAt.delete(this.throttleLoggedAt.keys().next().value!);
+    }
     this.throttleLoggedAt.set(host, now);
     console.log(JSON.stringify({ event: "feed_poll_throttled", host, feedId, status: error.status,
       retryAfter: error.detail?.retryAfter ?? null, server: error.detail?.server ?? null, via: error.detail?.via ?? null,

@@ -37,10 +37,13 @@ export function enqueueNewItemNotifications(feedId: number, newItems: number): v
     "SELECT MAX(id) id FROM subscriptions WHERE feed_id = ? AND notify = 1",
   ).get(feedId)!.id;
   if (ceiling === null) return;
-  const maxItem = db.prepare<[number], { id: number }>("SELECT MAX(id) id FROM items WHERE feed_id = ?").get(feedId)!.id;
+  const maxItem = db.prepare<[number], { id: number | null }>("SELECT MAX(id) id FROM items WHERE feed_id = ?").get(feedId)?.id ?? null;
+  if (maxItem === null) return;
   db.prepare(`INSERT INTO push_outbox(feed_id,max_item_id,item_count,subscription_ceiling,available_at,created_at)
     VALUES (?,?,?,?,?,?)`).run(feedId, maxItem, Math.min(newItems, 10), ceiling, Date.now(), Date.now());
 }
+
+const STORAGE_BACKOFF_MS = 5000;
 
 /** Exactly one worker per process. SQLite holds fanout and progress, not suspended tasks.
  * A delivery accepted immediately before a crash can repeat (at-least-once); stable notification
@@ -49,6 +52,7 @@ export function enqueueNewItemNotifications(feedId: number, newItems: number): v
 export class PushOutbox {
   private stopped = false;
   private scheduled = false;
+  private backoffUntil = 0;
   private active: Promise<void> | undefined;
   private timer: NodeJS.Timeout | undefined;
   private counters = { delivered: 0, errors: 0, retries: 0, dropped: 0 };
@@ -63,23 +67,21 @@ export class PushOutbox {
   }
 
   kick(): void {
-    if (this.stopped || this.scheduled || this.active) return;
+    if (this.stopped || this.scheduled || this.active || Date.now() < this.backoffUntil) return;
     this.scheduled = true;
     context.runInAsyncScope(() => setImmediate(() => {
       this.scheduled = false;
-      if (this.stopped) return;
-      this.active = this.step().catch(() => {
-        // A failed progress write must not immediately repeat a delivery forever.
-        this.stopped = true;
-        if (this.timer) clearInterval(this.timer);
-        console.error(JSON.stringify({ event: "push_outbox_error", code: "storage_or_eligibility_failure" }));
+      if (this.stopped || Date.now() < this.backoffUntil) return;
+      this.active = this.step().catch((error) => {
+        // Back off on transient storage errors (e.g. SQLITE_BUSY) without permanently disabling push delivery.
+        this.backoffUntil = Date.now() + STORAGE_BACKOFF_MS;
+        console.error(JSON.stringify({ event: "push_outbox_error", code: "storage_or_eligibility_failure", message: error instanceof Error ? error.message : String(error) }));
       }).finally(() => { this.active = undefined; });
       void this.active.then(() => {
-        if (!this.stopped && this.nextEvent()) this.kick();
-      }).catch(() => {
-        this.stopped = true;
-        if (this.timer) clearInterval(this.timer);
-        console.error(JSON.stringify({ event: "push_outbox_error", code: "queue_storage_failure" }));
+        if (!this.stopped && Date.now() >= this.backoffUntil && this.nextEvent()) this.kick();
+      }).catch((error) => {
+        this.backoffUntil = Date.now() + STORAGE_BACKOFF_MS;
+        console.error(JSON.stringify({ event: "push_outbox_error", code: "queue_storage_failure", message: error instanceof Error ? error.message : String(error) }));
       });
     }));
   }

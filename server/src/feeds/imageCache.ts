@@ -29,12 +29,17 @@ export class ImageCache {
   private writes: Promise<unknown> = Promise.resolve();
   private stopping = false;
   private diskAvailable = true;
+  private diskCooldownUntil = 0;
   private bytes = 0;
   private readonly counters = { hits: 0, misses: 0, shared: 0, negativeHits: 0, busy: 0, errors: 0, storageErrors: 0, evictions: 0 };
 
   constructor(private readonly settings: ImageCacheSettings, private readonly now = Date.now) {
     this.directory = resolve(settings.path);
-    this.ready = this.restore().catch(() => { this.diskAvailable = false; this.counters.storageErrors++; });
+    this.ready = this.restore().catch(() => { this.diskCooldownUntil = this.now() + 60_000; this.counters.storageErrors++; });
+  }
+
+  private isDiskReady(): boolean {
+    return this.diskAvailable && this.now() >= this.diskCooldownUntil;
   }
 
   metrics() { return { ...this.counters, entries: this.entries.size, bytes: this.bytes, running: this.active, pending: this.waiting.length }; }
@@ -119,7 +124,8 @@ export class ImageCache {
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
     const result = this.writes.then(work);
-    this.writes = result.catch(() => { this.diskAvailable = false; this.counters.storageErrors++; });
+    // Pause disk writes briefly on transient I/O errors instead of permanently disabling the cache.
+    this.writes = result.catch(() => { this.diskCooldownUntil = this.now() + 60_000; this.counters.storageErrors++; });
     return result;
   }
 
@@ -187,10 +193,10 @@ export class ImageCache {
       const result: CachedImage = { buffer: image.buffer, mime: type.mime, path: image.path };
       const ttl = Math.min(this.settings.ttlMs, image.cacheTtlMs ?? this.settings.ttlMs);
       result.cacheTtlMs = ttl;
-      if (this.diskAvailable && ttl > 0 && image.buffer.length <= this.settings.maxBytes) {
+      if (this.isDiskReady() && ttl > 0 && image.buffer.length <= this.settings.maxBytes) {
         try {
           await this.serialize(async () => {
-            if (signal.aborted || !this.diskAvailable) return;
+            if (signal.aborted || !this.isDiskReady()) return;
             await this.remove(key);
             await this.trim(image.buffer.length, 1);
             const temporary = join(this.directory, `${key}.tmp`);
