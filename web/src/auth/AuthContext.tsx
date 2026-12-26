@@ -74,10 +74,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function logout() {
     // This device must not keep receiving the signed-out account's notifications.
     await disablePush().catch(() => undefined);
-    await api.logout();
-    await clearOfflineData();
-    resetItemsScrollY();
-    setUser(null);
+    try {
+      await api.logout();
+    } catch {
+      // Even when offline or the session already expired, clear local account state cleanly.
+    } finally {
+      await clearOfflineData();
+      resetItemsScrollY();
+      setUser(null);
+    }
   }
 
   useEffect(() => {

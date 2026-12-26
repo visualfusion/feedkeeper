@@ -255,11 +255,47 @@ test("a connector signs in with OAuth, PKCE and a consent page, then reaches /mc
         (await fetch(`${base}/oauth/authorize?${form({ client_id: cimdId, redirect_uri: "https://evil.example.test/cb", response_type: "code", code_challenge: challenge, code_challenge_method: "S256" })}`, { redirect: "manual" })).status,
         400,
       );
+      // POST /oauth/token must never fetch or persist an unknown CIMD client.
+      const unpersistedToken = await tokenRequest({
+        grant_type: "authorization_code",
+        client_id: "https://attacker.example.test/oauth/client.json",
+        code: "fake-code",
+        redirect_uri: cimdRedirect,
+        code_verifier: verifier,
+      });
+      assert.equal(unpersistedToken.status, 401);
+      assert.equal(unpersistedToken.body.error, "invalid_client");
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE client_id = ?").get("https://attacker.example.test/oauth/client.json")?.n, 0);
+
+      // GET /oauth/authorize resolves CIMD in memory without persisting until the user approves.
       const cimdConsent = await fetch(`${base}/oauth/authorize?${cimdQuery}`, { headers: asUser });
       assert.equal(cimdConsent.status, 200);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE client_id = ?").get(cimdId)?.n, 0);
       const cimdFields = hiddenFields(await cimdConsent.text());
       const cimdAllowed = await post("/oauth/authorize/decision", { ...cimdFields, decision: "allow", grant_scope: "read" }, asUser);
       assert.equal(cimdAllowed.status, 303);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE client_id = ?").get(cimdId)?.n, 1);
+
+      // Oversized streaming CIMD document is aborted immediately before buffering the full stream.
+      let chunksPulled = 0;
+      setCimdFetcher(async () => ({
+        ok: true,
+        status: 200,
+        body: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            chunksPulled++;
+            controller.enqueue(new Uint8Array(16 * 1024));
+          },
+        }),
+        text: async () => { throw new Error("should stream instead of calling text()"); },
+      }));
+      const oversizedId = "https://oversized.example.test/oauth/client.json";
+      const oversizedRes = await fetch(
+        `${base}/oauth/authorize?${form({ client_id: oversizedId, redirect_uri: cimdRedirect, response_type: "code", code_challenge: challenge, code_challenge_method: "S256" })}`,
+        { headers: asUser },
+      );
+      assert.equal(oversizedRes.status, 400);
+      assert.ok(chunksPulled <= 4, `expected stream abort after exceeding 32KB, pulled ${chunksPulled} chunks`);
       const cimdCode = new URL(cimdAllowed.headers.get("location")!).searchParams.get("code")!;
       const cimdTokens = await tokenRequest({
         grant_type: "authorization_code",

@@ -12,7 +12,7 @@ import type { TokenScope } from "../auth/tokens.js";
 import { ISSUER, MCP_RESOURCE } from "./constants.js";
 import { getOAuthHost } from "./host.js";
 import { renderConsent, renderError, renderLogin, type MessageKey } from "./pages.js";
-import { isCimdClientId, resolveCimdClient } from "./cimd.js";
+import { isCimdClientId, persistCimdClient, resolveCimdClient } from "./cimd.js";
 import {
   consumeAuthorizationCode,
   createAuthorizationCode,
@@ -178,10 +178,11 @@ async function resolveClient(clientId: string): Promise<OAuthClient | null> {
   return findClient(clientId);
 }
 
-oauthPublicRouter.post("/oauth/token", tokenLimiter, ...formBodies, async (req, res) => {
+oauthPublicRouter.post("/oauth/token", tokenLimiter, ...formBodies, (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const clientId = str(body.client_id) || basicClientId(req) || "";
-  const client = await resolveClient(clientId);
+  // Valid codes and refresh tokens always reference an already persisted client; never trigger outbound CIMD fetches here.
+  const client = clientId ? findClient(clientId) : null;
   if (!client) {
     oauthError(res, 401, "invalid_client");
     return;
@@ -418,6 +419,10 @@ oauthAuthorizeRouter.post("/oauth/authorize/decision", authorizeLimiter, sameOri
 
   if (str(body.decision) !== "allow") {
     redirectBack(res, parsed.redirectUri, { error: "access_denied", state: parsed.state });
+    return;
+  }
+  if (isCimdClientId(parsed.client.client_id) && !persistCimdClient(parsed.client)) {
+    redirectBack(res, parsed.redirectUri, { error: "server_error", state: parsed.state });
     return;
   }
   const scope: TokenScope = str(body.grant_scope) === "write" && parsed.requested !== "read" ? "write" : "read";

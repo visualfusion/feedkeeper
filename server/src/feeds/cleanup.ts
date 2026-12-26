@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import cron from "node-cron";
 import { db } from "../db/index.js";
 import { config } from "../config.js";
-import { removeUnusedFeeds } from "./repository.js";
+import { PROTECTED_CURATED_ITEM_IDS_SQL, removeUnusedFeeds } from "./repository.js";
 import { pruneArchive } from "./archive.js";
 import { pruneChangeLog } from "../sync/changeLog.js";
 
@@ -120,20 +120,38 @@ const INCREMENTAL_VACUUM_PAGES = 4096;
 const yieldEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 let scheduledCleanupRunning = false;
 
+const RETIRE_PROTECTION_SQL = `id NOT IN (SELECT item_id FROM item_bookmarks)
+  AND id NOT IN (SELECT item_id FROM item_notes)
+  AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
+  AND id NOT IN (${PROTECTED_CURATED_ITEM_IDS_SQL})`;
+
+const RETIRE_ALL_READ_SQL = `id IN (SELECT item_id FROM item_reads)
+  AND NOT EXISTS (
+    SELECT 1 FROM subscriptions s
+    WHERE s.feed_id = items.feed_id
+      AND NOT EXISTS (SELECT 1 FROM item_reads r WHERE r.item_id = items.id AND r.user_id = s.user_id)
+  )`;
+
 function selectRetireIds(where: string, params: unknown[]): number[] {
   return (db.prepare(`SELECT id FROM items WHERE ${where}`).all(...params) as { id: number }[]).map((row) => row.id);
 }
 
-function retireIdBatch(ids: number[]): number {
+function retireIdBatch(ids: number[], requireAllRead: boolean): number {
   if (!ids.length) return 0;
   const placeholders = ids.map(() => "?").join(", ");
+  // Re-verify protection predicates inside the transaction so items saved, annotated, curated,
+  // or marked unread while `retireItemsAsync` yielded between batches are never deleted.
+  const guardWhere = `id IN (${placeholders}) AND ${RETIRE_PROTECTION_SQL}${requireAllRead ? ` AND ${RETIRE_ALL_READ_SQL}` : ""}`;
   return db.transaction(() => {
+    const stillEligible = (db.prepare(`SELECT id FROM items WHERE ${guardWhere}`).all(...ids) as { id: number }[]).map((row) => row.id);
+    if (!stillEligible.length) return 0;
+    const eligiblePlaceholders = stillEligible.map(() => "?").join(", ");
     db.prepare(
       `INSERT INTO item_tombstones (feed_id, guid)
-       SELECT feed_id, guid FROM items WHERE id IN (${placeholders})
+       SELECT feed_id, guid FROM items WHERE id IN (${eligiblePlaceholders})
        ON CONFLICT (feed_id, guid) DO UPDATE SET last_seen_at = excluded.last_seen_at`,
-    ).run(...ids);
-    return db.prepare(`DELETE FROM items WHERE id IN (${placeholders})`).run(...ids).changes;
+    ).run(...stillEligible);
+    return db.prepare(`DELETE FROM items WHERE id IN (${eligiblePlaceholders})`).run(...stillEligible).changes;
   })();
 }
 
@@ -141,20 +159,20 @@ function retireIdBatch(ids: number[]): number {
  * Deletes the matching articles and remembers them per feed. Retention cannot remove an article from the publisher's feed,
  * so without the tombstone the next poll would add it again as a new, unread article.
  */
-function retireItems(where: string, ...params: unknown[]): number {
+function retireItems(where: string, requireAllRead: boolean, ...params: unknown[]): number {
   const ids = selectRetireIds(where, params);
   let deleted = 0;
   for (let i = 0; i < ids.length; i += CLEANUP_BATCH_SIZE) {
-    deleted += retireIdBatch(ids.slice(i, i + CLEANUP_BATCH_SIZE));
+    deleted += retireIdBatch(ids.slice(i, i + CLEANUP_BATCH_SIZE), requireAllRead);
   }
   return deleted;
 }
 
-async function retireItemsAsync(where: string, ...params: unknown[]): Promise<number> {
+async function retireItemsAsync(where: string, requireAllRead: boolean, ...params: unknown[]): Promise<number> {
   const ids = selectRetireIds(where, params);
   let deleted = 0;
   for (let i = 0; i < ids.length; i += CLEANUP_BATCH_SIZE) {
-    deleted += retireIdBatch(ids.slice(i, i + CLEANUP_BATCH_SIZE));
+    deleted += retireIdBatch(ids.slice(i, i + CLEANUP_BATCH_SIZE), requireAllRead);
     if (i + CLEANUP_BATCH_SIZE < ids.length) await yieldEventLoop();
   }
   return deleted;
@@ -198,10 +216,7 @@ function buildRetentionQueries(settings: RetentionSettings): RetentionQueries {
        WHERE i.id NOT IN (SELECT item_id FROM item_bookmarks)
          AND i.id NOT IN (SELECT item_id FROM item_notes)
          AND i.feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
-         AND i.id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-           WHERE e.source = 'curated' AND e.status <> 'dismissed')
-         AND i.id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM edition_history eh, json_each(eh.item_ids) selected
-           WHERE eh.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days'))
+         AND i.id NOT IN (${PROTECTED_CURATED_ITEM_IDS_SQL})
          AND i.id IN (SELECT item_id FROM item_reads)
          AND NOT EXISTS (
            SELECT 1 FROM subscriptions s
@@ -212,23 +227,11 @@ function buildRetentionQueries(settings: RetentionSettings): RetentionQueries {
          ${minKeepClause("i.id")}
      )`,
     readParams: [settings.retentionReadDays, ...minKeepParams],
-    maxAgeWhere: `id NOT IN (SELECT item_id FROM item_bookmarks)
-       AND id NOT IN (SELECT item_id FROM item_notes)
-       AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
-       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-         WHERE e.source = 'curated' AND e.status <> 'dismissed')
-       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM edition_history eh, json_each(eh.item_ids) selected
-         WHERE eh.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days'))
+    maxAgeWhere: `${RETIRE_PROTECTION_SQL}
        AND COALESCE(julianday(published_at), julianday(created_at)) <= julianday('now', '-' || ? || ' days')
        ${minKeepClause("id")}`,
     maxAgeParams: [settings.retentionMaxDays, ...minKeepParams],
-    perFeedWhere: `id NOT IN (SELECT item_id FROM item_bookmarks)
-       AND id NOT IN (SELECT item_id FROM item_notes)
-       AND feed_id NOT IN (SELECT id FROM feeds WHERE is_system_inbox = 1)
-       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-         WHERE e.source = 'curated' AND e.status <> 'dismissed')
-       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM edition_history eh, json_each(eh.item_ids) selected
-         WHERE eh.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days'))
+    perFeedWhere: `${RETIRE_PROTECTION_SQL}
        AND id IN (
          SELECT id FROM (
            SELECT id, ROW_NUMBER() OVER (
@@ -282,13 +285,13 @@ export function runCleanup(custom?: Partial<RetentionSettings>): CleanupResult {
   let deletedPerFeedExcess = 0;
 
   if (settings.retentionReadDays > 0) {
-    deletedReadItems = retireItems(queries.readWhere, ...queries.readParams);
+    deletedReadItems = retireItems(queries.readWhere, true, ...queries.readParams);
   }
   if (settings.retentionMaxDays > 0) {
-    deletedOldItems = retireItems(queries.maxAgeWhere, ...queries.maxAgeParams);
+    deletedOldItems = retireItems(queries.maxAgeWhere, false, ...queries.maxAgeParams);
   }
   if (settings.retentionMaxItemsPerFeed > 0) {
-    deletedPerFeedExcess = retireItems(queries.perFeedWhere, ...queries.perFeedParams);
+    deletedPerFeedExcess = retireItems(queries.perFeedWhere, false, ...queries.perFeedParams);
   }
 
   pruneItemTombstones();
@@ -326,15 +329,15 @@ export async function runCleanupAsync(custom?: Partial<RetentionSettings>): Prom
   let deletedPerFeedExcess = 0;
 
   if (settings.retentionReadDays > 0) {
-    deletedReadItems = await retireItemsAsync(queries.readWhere, ...queries.readParams);
+    deletedReadItems = await retireItemsAsync(queries.readWhere, true, ...queries.readParams);
     await yieldEventLoop();
   }
   if (settings.retentionMaxDays > 0) {
-    deletedOldItems = await retireItemsAsync(queries.maxAgeWhere, ...queries.maxAgeParams);
+    deletedOldItems = await retireItemsAsync(queries.maxAgeWhere, false, ...queries.maxAgeParams);
     await yieldEventLoop();
   }
   if (settings.retentionMaxItemsPerFeed > 0) {
-    deletedPerFeedExcess = await retireItemsAsync(queries.perFeedWhere, ...queries.perFeedParams);
+    deletedPerFeedExcess = await retireItemsAsync(queries.perFeedWhere, false, ...queries.perFeedParams);
     await yieldEventLoop();
   }
 

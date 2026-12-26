@@ -46,6 +46,16 @@ export function dequeue(action: ItemAction, itemId: number): void {
   if (queue.delete(keyOf(action, itemId))) save(queue);
 }
 
+/** Removes an entry only when its queued value still matches the value that was sent. */
+function dequeueIfUnchanged(action: ItemAction, itemId: number, expectedValue: boolean): void {
+  const queue = load();
+  const key = keyOf(action, itemId);
+  if (queue.get(key) === expectedValue) {
+    queue.delete(key);
+    save(queue);
+  }
+}
+
 /** Drop unsent changes, which must never be sent under another account. */
 export function clearQueue(): void {
   if (load().size > 0) save(new Map());
@@ -82,22 +92,30 @@ export function applyPending(items: Item[]): Item[] {
   });
 }
 
+let flushing: Promise<number> | null = null;
+
 /** Send queued changes in order; stops at the first one that should be retried later. */
 export async function flushQueue(send: (action: ItemAction, itemId: number, value: boolean) => Promise<unknown>, transient: (error: unknown) => boolean): Promise<number> {
-  let handled = 0;
-  const userId = offlineAccountId();
-  for (const { action, itemId, value } of pendingActions()) {
-    if (userId === null || offlineAccountId() !== userId) return handled;
-    try {
-      await send(action, itemId, value);
-    } catch (error) {
-      // Keep the change while the server is unreachable, busy or the session needs renewing;
-      // anything else (for example an article that no longer exists) cannot succeed later either.
-      if (transient(error)) return handled;
+  if (flushing) return flushing;
+  flushing = (async () => {
+    let handled = 0;
+    const userId = offlineAccountId();
+    for (const { action, itemId, value } of pendingActions()) {
+      if (userId === null || offlineAccountId() !== userId) return handled;
+      try {
+        await send(action, itemId, value);
+      } catch (error) {
+        // Keep the change while the server is unreachable, busy or the session needs renewing;
+        // anything else (for example an article that no longer exists) cannot succeed later either.
+        if (transient(error)) return handled;
+      }
+      if (offlineAccountId() !== userId) return handled;
+      dequeueIfUnchanged(action, itemId, value);
+      handled++;
     }
-    if (offlineAccountId() !== userId) return handled;
-    dequeue(action, itemId);
-    handled++;
-  }
-  return handled;
+    return handled;
+  })().finally(() => {
+    flushing = null;
+  });
+  return flushing;
 }

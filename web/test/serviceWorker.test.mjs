@@ -202,3 +202,102 @@ test("uncached API requests wait past the 4s fallback timeout while cached reque
   assert.equal(cached.status, 200);
   assert.equal((await cached.json())[0].id, 2);
 });
+
+test("navigate only updates app shell for SPA HTML and never caches landing pages", async () => {
+  const answers = await loadWorker();
+  assert.equal(answers("/de/", { mode: "navigate" }), false, "non-SPA landing routes bypass SW navigation handler");
+  assert.equal(answers("/support", { mode: "navigate" }), false);
+  assert.equal(answers("/items", { mode: "navigate" }), true);
+
+  const source = await readFile(new URL("../sw/sw.js", import.meta.url), "utf8");
+  const handlers = {};
+  const stores = new Map();
+  const key = (request) => (typeof request === "string" ? new URL(request, "https://rss.example").href : request.url);
+  const storage = {
+    keys: async () => [...stores.keys()],
+    delete: async (name) => stores.delete(name),
+    open: async (name) => {
+      if (!stores.has(name)) {
+        const entries = new Map();
+        stores.set(name, {
+          match: async (req) => entries.get(key(req))?.clone(),
+          put: async (req, res) => entries.set(key(req), res.clone()),
+          delete: async (req) => entries.delete(key(req)),
+          keys: async () => [...entries.keys()].map((url) => new Request(url)),
+        });
+      }
+      return stores.get(name);
+    },
+  };
+  let nextResponse = new Response("<html><body>Landing page</body></html>", { headers: { "content-type": "text/html" } });
+  const scope = { addEventListener: (type, handler) => { handlers[type] = handler; }, location: { origin: "https://rss.example" }, clients: { claim: async () => {} } };
+  new Function("self", "caches", "fetch", source)(scope, storage, async () => nextResponse.clone());
+
+  const nav = (path) => {
+    let result;
+    handlers.fetch({ request: { method: "GET", mode: "navigate", url: `https://rss.example${path}` }, respondWith: (v) => { result = v; } });
+    return result;
+  };
+  const staticCache = await storage.open("fk-static-__BUILD_ID__");
+  await staticCache.put("/index.html", new Response('<div id="root"></div>', { headers: { "content-type": "text/html" } }));
+
+  // Proxy/landing HTML without #root at "/" must not overwrite the cached app shell.
+  await nav("/");
+  assert.equal(await (await staticCache.match("/index.html")).text(), '<div id="root"></div>');
+
+  // Valid SPA HTML with #root updates the shell.
+  nextResponse = new Response('<!doctype html><div id="root">v2</div>', { headers: { "content-type": "text/html" } });
+  await nav("/items");
+  assert.equal(await (await staticCache.match("/index.html")).text(), '<!doctype html><div id="root">v2</div>');
+});
+
+test("GET auth handoff, clear-private-cache message and non-JSON /api/auth/me never leak prior user cache", async () => {
+  const source = await readFile(new URL("../sw/sw.js", import.meta.url), "utf8");
+  const handlers = {};
+  const stores = new Map();
+  const key = (request) => (typeof request === "string" ? new URL(request, "https://rss.example").href : request.url);
+  const storage = {
+    keys: async () => [...stores.keys()],
+    delete: async (name) => stores.delete(name),
+    open: async (name) => {
+      if (!stores.has(name)) {
+        const entries = new Map();
+        stores.set(name, {
+          match: async (req) => entries.get(key(req))?.clone(),
+          put: async (req, res) => entries.set(key(req), res.clone()),
+          delete: async (req) => entries.delete(key(req)),
+          keys: async () => [...entries.keys()].map((url) => new Request(url)),
+        });
+      }
+      return stores.get(name);
+    },
+  };
+  let respond = async () => json({ id: 1 });
+  const scope = { addEventListener: (type, handler) => { handlers[type] = handler; }, location: { origin: "https://rss.example" }, clients: { claim: async () => {} } };
+  new Function("self", "caches", "fetch", source)(scope, storage, (req) => respond(req));
+  const call = (path) => {
+    let result;
+    handlers.fetch({ request: new Request(`https://rss.example${path}`), respondWith: (v) => { result = v; } });
+    return result;
+  };
+
+  await call("/api/auth/me");
+  assert.ok(await (await storage.open("fk-api")).match("/api/auth/me"));
+
+  // Non-JSON proxy error page on /api/auth/me must return the HTML error rather than cached user 1.
+  respond = async () => new Response("<html>502 Proxy</html>", { status: 200, headers: { "content-type": "text/html" } });
+  const proxyRes = await call("/api/auth/me");
+  assert.equal(await proxyRes.text(), "<html>502 Proxy</html>");
+
+  // GET /api/auth/handoff drops fk-api.
+  respond = async () => new Response(null, { status: 302 });
+  await call("/api/auth/handoff?token=abc");
+  assert.equal(await (await storage.open("fk-api")).match("/api/auth/me"), undefined);
+
+  // clear-private-cache message drops fk-api.
+  await (await storage.open("fk-api")).put("/api/items", json([{ id: 99 }]));
+  let msgDone;
+  handlers.message({ data: { type: "clear-private-cache" }, waitUntil: (p) => { msgDone = p; } });
+  await msgDone;
+  assert.equal(await (await storage.open("fk-api")).match("/api/items"), undefined);
+});

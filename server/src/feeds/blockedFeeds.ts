@@ -1,5 +1,6 @@
 import { db } from "../db/index.js";
 import { FEED_BLOCKED_ERROR, listBlockedHosts, matchingBlockedHost } from "./blockedHosts.js";
+import { PROTECTED_CURATED_ITEM_IDS_SQL } from "./repository.js";
 
 export interface BlockedFeedsPurge {
   feeds: number;
@@ -36,8 +37,7 @@ export function purgeBlockedFeeds(): BlockedFeedsPurge {
      WHERE feed_id = ?
        AND id NOT IN (SELECT item_id FROM item_bookmarks)
        AND id NOT IN (SELECT item_id FROM item_notes)
-       AND id NOT IN (SELECT CAST(selected.value AS INTEGER) FROM editions e, json_each(e.item_ids) selected
-         WHERE e.source = 'curated' AND e.status <> 'dismissed')`,
+       AND id NOT IN (${PROTECTED_CURATED_ITEM_IDS_SQL})`,
   );
   let items = 0;
   db.transaction(() => {

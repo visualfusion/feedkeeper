@@ -95,13 +95,15 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
     audio.addEventListener("error", onError);
 
     return () => {
-      audio.pause();
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
     };
   }, [syncPosition]);
 

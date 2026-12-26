@@ -141,6 +141,30 @@ test("the change log and offline mutations keep devices in step", async () => {
     // A client that is ahead of the server's log, for example after a restore from backup, starts over too.
     assert.equal((await call(`/sync?since=${behind + 100000}`, ownerId)).status, 410);
     assert.equal((await call("/sync?since=0", ownerId)).status, 200);
+
+    // Migration 0060 enforces unique (user_id, seq) and repairs legacy duplicate seq rows monotonically above last_seq.
+    const indexList = db.prepare("PRAGMA index_list(changes)").all() as Array<{ name: string; unique: number }>;
+    assert.equal(indexList.find((idx) => idx.name === "idx_changes_seq")?.unique, 1);
+    const mediaIndexes = db.prepare("PRAGMA index_list(item_media_positions)").all() as Array<{ name: string }>;
+    assert.ok(mediaIndexes.some((idx) => idx.name === "idx_item_media_positions_item"));
+    const historyIndexes = db.prepare("PRAGMA index_list(edition_history)").all() as Array<{ name: string }>;
+    assert.ok(historyIndexes.some((idx) => idx.name === "idx_edition_history_user_created"));
+    assert.ok(historyIndexes.some((idx) => idx.name === "idx_edition_history_created"));
+
+    // Simulate pre-0060 duplicate seq rows on a separate user and re-apply 0060 SQL to verify deduplication.
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const dupUser = Number(db.prepare("INSERT INTO users (email, password_hash, display_name) VALUES ('dup@example.test', 'hash', 'Dup')").run().lastInsertRowid);
+    db.exec("DROP INDEX idx_changes_seq");
+    // Insert duplicate seq=40 rows before raising sync_state.last_seq (matching pre-0060 multi-row backfill state).
+    db.prepare("INSERT INTO changes (user_id, entity, entity_id, op, seq, changed_at) VALUES (?, 'subscription', 1, 'upsert', 40, '2026-01-01T00:00:00.000Z')").run(dupUser);
+    db.prepare("INSERT INTO changes (user_id, entity, entity_id, op, seq, changed_at) VALUES (?, 'subscription', 2, 'upsert', 40, '2026-01-01T00:00:00.000Z')").run(dupUser);
+    db.prepare("INSERT INTO changes (user_id, entity, entity_id, op, seq, changed_at) VALUES (?, 'subscription', 3, 'upsert', 40, '2026-01-01T00:00:00.000Z')").run(dupUser);
+    db.prepare("INSERT INTO sync_state (user_id, pruned_through, last_seq) VALUES (?, 0, 50)").run(dupUser);
+    const migrationSql = readFileSync(join(import.meta.dirname, "../src/db/migrations/0060_sync_seq_and_indexes.sql"), "utf8");
+    db.exec(migrationSql);
+    const repaired = db.prepare<[number], { entity_id: number; seq: number }>("SELECT entity_id, seq FROM changes WHERE user_id = ? ORDER BY seq").all(dupUser);
+    assert.deepEqual(repaired.map((row) => row.seq), [40, 51, 52]);
   } finally {
     server.close();
   }
