@@ -300,6 +300,12 @@ test("Universal Inbox: save web clippings, sync, retention protection, and unsub
       headers: { Authorization: `Bearer ${otherToken}` },
     });
     assert.equal(forbiddenIconRes.status, 404);
+
+    // Non-HTTP schemes and credentialed URLs are rejected cleanly with 400.
+    const ftpRes = await call("/inbox", { method: "POST", body: { url: "ftp://example.test/file" } });
+    assert.equal(ftpRes.status, 400);
+    const credRes = await call("/inbox", { method: "POST", body: { url: "https://user:pass@example.test/story" } });
+    assert.equal(credRes.status, 400);
   } finally {
     await archiveIdle();
     await stopImageCache();

@@ -205,7 +205,7 @@ const mediaPositionSchema = z.object({
   positionSeconds: z.number().min(0).max(864_000),
   durationSeconds: z.number().min(0).max(864_000).nullable().optional(),
   completed: z.boolean().optional(),
-  updatedAt: z.string().datetime().optional(),
+  updatedAt: z.string().datetime({ offset: true }).optional(),
 });
 
 itemsRouter.put("/:itemId/media-position", requireCapability("sync"), (req, res) => {

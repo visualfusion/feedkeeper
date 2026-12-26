@@ -111,17 +111,19 @@ function isUrlBlocked(url: string): boolean {
   catch { return true; }
 }
 
-async function trySuggestReplacementForGoneFeed(feed: Feed): Promise<void> {
+async function trySuggestReplacementForGoneFeed(feed: Feed, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return;
   const checkedAt = feed.suggested_url_checked_at ? Date.parse(feed.suggested_url_checked_at) : Number.NaN;
   if (Number.isFinite(checkedAt) && Date.now() - checkedAt < GONE_SUGGESTION_TTL_MS) return;
   try {
     const originUrl = new URL(feed.url).origin;
     const candidateSite = feed.site_url || originUrl;
-    const discovered = await discoverFeeds(candidateSite);
+    const discovered = await discoverFeeds(candidateSite, { signal, priority: "background" });
+    if (signal?.aborted) return;
     const match = discovered.find((entry) => entry.url !== feed.url && !isUrlBlocked(entry.url));
     setFeedSuggestedUrl(feed.id, match ? match.url : null);
   } catch {
-    setFeedSuggestedUrl(feed.id, null);
+    if (!signal?.aborted) setFeedSuggestedUrl(feed.id, null);
   }
 }
 
@@ -162,7 +164,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
       });
     } catch (error) {
       if (error instanceof FeedHttpError && error.status === 410) {
-        await trySuggestReplacementForGoneFeed(feed);
+        await trySuggestReplacementForGoneFeed(feed, signal);
       }
       throw error;
     }
@@ -242,9 +244,15 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   const hubUrl = fetched?.hubUrl ?? parsed?.hubUrl;
   if (hubUrl) {
     const topicUrl = fetched?.selfUrl ?? parsed?.selfUrl ?? newItems.effectiveFeed.url;
-    void syncWebSubSubscription(newItems.effectiveFeed, hubUrl, topicUrl).catch(() => {});
+    trackWebSub(syncWebSubSubscription(newItems.effectiveFeed, hubUrl, topicUrl));
   }
   return { newItems: newItems.count, error: null };
+}
+
+const inFlightWebSub = new Set<Promise<void>>();
+function trackWebSub(work: Promise<void>): void {
+  const tracked = work.catch(() => {}).finally(() => { inFlightWebSub.delete(tracked); });
+  inFlightWebSub.add(tracked);
 }
 
 let queue: PollQueue | undefined;
@@ -315,26 +323,37 @@ export function startPollingScheduler(): void {
   if (scheduler) return;
   const tick = () => {
     void pollDueFeeds().catch(() => console.error(JSON.stringify({ event: "feed_poll_seed_error" })));
-    void renewDueWebSubSubscriptions().catch(() => {});
+    trackWebSub(renewDueWebSubSubscriptions());
   };
   tick();
   scheduler = setInterval(tick, 60_000);
   scheduler.unref();
 }
 
-export async function stopPollingScheduler(): Promise<void> {
+export async function stopPollingScheduler(options: { permanent?: boolean } = {}): Promise<void> {
   if (scheduler) clearInterval(scheduler);
   scheduler = undefined;
-  const { stopImageCache } = await import("./archive.js");
+  const { stopCleanupScheduler } = await import("./cleanup.js");
+  const { stopNativeRequestCleanup } = await import("../native/requests.js");
+  const { stopLeadBackfill } = await import("./lead.js");
+  const { archiveIdle, stopImageCache } = await import("./archive.js");
   const { stopFullTextScheduler } = await import("./fullTextQueue.js");
   const { stopExtractorPool } = await import("./extractorPool.js");
-  await stopFullTextScheduler();
-  await stopExtractorPool();
-  await stopImageCache();
-  await Promise.all([queue?.stop(), stopPushOutbox()]);
+  stopCleanupScheduler();
+  stopNativeRequestCleanup();
+  stopLeadBackfill();
+  // Drain queues, active poll/full-text/push work, icon checks, archiving, and WebSub before tearing down the worker pool.
   feedRequests.stop();
-  // Waiting icon downloads were just turned away; the ones in flight end with their own deadline.
-  await settleIconChecks();
+  await Promise.all([
+    queue?.stop(),
+    stopFullTextScheduler(),
+    stopPushOutbox(),
+    settleIconChecks(),
+    archiveIdle(),
+    Promise.allSettled([...inFlightWebSub]),
+  ]);
+  await stopImageCache();
+  await stopExtractorPool({ permanent: options.permanent });
 }
 
 /** Graceful shutdown for server integrations; process-manager grace should be >= 45 seconds. */
@@ -347,8 +366,9 @@ export function installPollingShutdown(server: Server): void {
     const deadline = setTimeout(() => process.exit(1), 40_000);
     deadline.unref();
     const drained = new Promise<void>(resolve => server.close(() => resolve()));
-    void Promise.all([stopPollingScheduler(), drained]).then(() => {
+    void drained.then(() => stopPollingScheduler({ permanent: true })).then(() => {
       server.closeAllConnections();
+      try { if (db.open) db.close(); } catch { /* Best-effort DB close on exit. */ }
       process.exit(0);
     }, () => process.exit(1));
   };

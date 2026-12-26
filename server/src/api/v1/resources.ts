@@ -576,7 +576,7 @@ const mediaPositionSchema = z.object({
   positionSeconds: z.number().min(0).max(864_000),
   durationSeconds: z.number().min(0).max(864_000).nullable().optional(),
   completed: z.boolean().optional(),
-  updatedAt: z.string().datetime().optional(),
+  updatedAt: z.string().datetime({ offset: true }).optional(),
 });
 
 resourcesRouter.put("/items/:id/media-position", requireCapability("sync"), (req, res) => {
@@ -596,7 +596,8 @@ resourcesRouter.post("/items/:id/full-text", requireCapability("fulltext"), asyn
   if (!result.ok) {
     return void res.status(FULL_TEXT_STATUS[result.error]).json({ error: result.error, ...(result.error === "capability_not_available" ? { capability: "fulltext" } : {}), ...(result.message ? { message: result.message } : {}) });
   }
-  const row = findItemForUser(req.user!.id, id)!;
+  const row = findItemForUser(req.user!.id, id);
+  if (!row) return void res.status(404).json({ error: "item_not_found" });
   const mediaProgress = mediaPositions(req.user!.id, [id]);
   const hasNotes = itemsWithNotes(req.user!.id, [id]);
   const [prepared] = prepare([row], req, req.query.images === "proxy" ? "proxy" : "original");
@@ -842,14 +843,26 @@ resourcesRouter.delete("/edition/feedback", requireCapability("editions"), (req,
 
 // ---- Universal Inbox ("Save to FeedKeeper") -------------------------------
 
+const httpUrlSchema = z.string().url().max(2000).refine(
+  (value) => {
+    try {
+      const parsed = new URL(value);
+      return (parsed.protocol === "http:" || parsed.protocol === "https:") && !parsed.username && !parsed.password;
+    } catch {
+      return false;
+    }
+  },
+  { message: "Only http:// and https:// URLs without credentials are allowed" },
+);
+
 const saveInboxSchema = z
   .object({
-    url: z.string().url().optional(),
+    url: httpUrlSchema.optional(),
     title: z.string().max(500).optional(),
     contentHtml: z.string().optional(),
     textContent: z.string().optional(),
     pageHtml: z.string().max(500_000).optional(),
-    imageUrl: z.string().url().max(2000).optional(),
+    imageUrl: httpUrlSchema.optional(),
     description: z.string().max(2000).optional(),
     note: z.string().max(20000).optional(),
   })
@@ -869,7 +882,7 @@ resourcesRouter.post("/inbox", requireCapability("inbox"), async (req, res) => {
     res.status(201).json(serializeItem(prepared[0], progress, true, result.hasNote, mediaProgress));
   } catch (error) {
     if (error instanceof SsrfBlockedError) {
-      return void res.status(400).json({ error: error.message });
+      return void res.status(400).json(blockedUrlBody(error));
     }
     throw error;
   }

@@ -242,6 +242,19 @@ websubPublicRouter.get("/callback/:token", websubVerifyLimiter, (req, res) => {
   res.status(400).end();
 });
 
+const WEBSUB_PARSE_TIMEOUT_MS = 15_000;
+const feedWriteLocks = new Map<number, Promise<void>>();
+
+function serializeFeedWrite<T>(feedId: number, work: () => Promise<T>): Promise<T> {
+  const previous = feedWriteLocks.get(feedId) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(work);
+  const cleanup = next.then(() => undefined, () => undefined).finally(() => {
+    if (feedWriteLocks.get(feedId) === cleanup) feedWriteLocks.delete(feedId);
+  });
+  feedWriteLocks.set(feedId, cleanup);
+  return next;
+}
+
 websubPublicRouter.post(
   "/callback/:token",
   websubPushLimiter,
@@ -277,48 +290,52 @@ websubPublicRouter.post(
     }
 
     try {
-      const parsed = await parseFeedBodyAdaptive(bodyText);
-      const current = findFeedById(feed.id);
-      if (!current) {
+      const parsed = await parseFeedBodyAdaptive(bodyText, AbortSignal.timeout(WEBSUB_PARSE_TIMEOUT_MS));
+      const newItems = await serializeFeedWrite(feed.id, async () => {
+        const current = findFeedById(feed.id);
+        if (!current) return null;
+        const items = parsed.items.slice(0, readPollSettings().maxItemsPerPoll).map((item) => ({
+          guid: item.guid,
+          title: item.title,
+          link: item.link,
+          contentSnippet: item.contentSnippet,
+          contentHtml: item.contentHtml,
+          publishedAt: item.publishedAt,
+          imageUrl: item.imageUrl,
+          author: formatFeedAuthor(item.authors, current.title, current.site_url ?? current.url),
+          enclosureUrl: item.enclosureUrl,
+          enclosureType: item.enclosureType,
+          enclosureDurationSeconds: item.enclosureDurationSeconds,
+          chaptersUrl: item.chaptersUrl,
+          commentsUrl: item.commentsUrl,
+        }));
+        const feedKind = detectFeedKind(current.url, items);
+        const nowIso = new Date().toISOString();
+
+        const count = await upsertItemsBatched(feed.id, items);
+        return db.transaction(() => {
+          updateFeedAfterPoll(feed.id, {
+            title: parsed.title,
+            siteUrl: parsed.link,
+            description: parsed.description,
+            artworkUrl: parsed.artworkUrl,
+            detectedKind: feedKind,
+            error: null,
+          });
+          db.prepare("UPDATE websub_subscriptions SET last_push_at = ? WHERE feed_id = ?").run(nowIso, feed.id);
+          if (count > 0 && current.last_success_at) enqueueNewItemNotifications(feed.id, count);
+          return count;
+        })();
+      });
+
+      if (newItems === null) {
         res.status(410).end();
         return;
       }
-      const items = parsed.items.slice(0, readPollSettings().maxItemsPerPoll).map((item) => ({
-        guid: item.guid,
-        title: item.title,
-        link: item.link,
-        contentSnippet: item.contentSnippet,
-        contentHtml: item.contentHtml,
-        publishedAt: item.publishedAt,
-        imageUrl: item.imageUrl,
-        author: formatFeedAuthor(item.authors, current.title, current.site_url ?? current.url),
-        enclosureUrl: item.enclosureUrl,
-        enclosureType: item.enclosureType,
-        enclosureDurationSeconds: item.enclosureDurationSeconds,
-        chaptersUrl: item.chaptersUrl,
-        commentsUrl: item.commentsUrl,
-      }));
-      const feedKind = detectFeedKind(current.url, items);
-      const nowIso = new Date().toISOString();
-
-      const count = await upsertItemsBatched(feed.id, items);
-      const newItems = db.transaction(() => {
-        updateFeedAfterPoll(feed.id, {
-          title: parsed.title,
-          siteUrl: parsed.link,
-          description: parsed.description,
-          artworkUrl: parsed.artworkUrl,
-          detectedKind: feedKind,
-          error: null,
-        });
-        db.prepare("UPDATE websub_subscriptions SET last_push_at = ? WHERE feed_id = ?").run(nowIso, feed.id);
-        if (count > 0 && feed.last_success_at) enqueueNewItemNotifications(feed.id, count);
-        return count;
-      })();
-
       if (newItems > 0) startPushOutbox();
       res.status(202).end();
-    } catch {
+    } catch (error) {
+      console.warn(JSON.stringify({ event: "websub_push_error", feedId: feed.id, message: error instanceof Error ? error.message : String(error) }));
       res.status(202).end();
     }
   },

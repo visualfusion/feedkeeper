@@ -248,7 +248,7 @@ export function pruneArchive(): number {
       try { unlinkSync(join(archiveDir(), file)); removed++; } catch { /* Already gone. */ }
       continue;
     }
-    if (!FILE_NAME.test(file) || kept.has(file)) continue;
+    if (!FILE_NAME.test(file) || kept.has(file) || archiveWrites.has(join(archiveDir(), file))) continue;
     try {
       unlinkSync(join(archiveDir(), file));
       removed++;

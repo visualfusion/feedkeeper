@@ -144,6 +144,7 @@ let lastScheduledAt = 0;
 const PUMP_REFILL_COOLDOWN_MS = 5_000;
 const MAX_DEFERRED_RETRIES = 5;
 const DEFERRED_RETRY_PAUSE_MS = 3600_000;
+const MAX_DEFERRALS = 2000;
 const deferrals = new Map<number, number>();
 const startedAt = Date.now();
 let completed = 0;
@@ -227,10 +228,22 @@ function pump() {
   if (timer) clearTimeout(timer);
   const pool = configureFullTextPool();
   if (active.size >= pool.limits.concurrency) return;
-  if (seedTimer && Date.now() - lastScheduledAt >= PUMP_REFILL_COOLDOWN_MS && (db.prepare("SELECT COUNT(*) n FROM full_text_jobs").get() as { n: number }).n < pool.limits.concurrency * 2) scheduleFullTexts();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  if (seedTimer && nowMs - lastScheduledAt >= PUMP_REFILL_COOLDOWN_MS && (db.prepare("SELECT COUNT(*) n FROM full_text_jobs").get() as { n: number }).n < pool.limits.concurrency * 2) scheduleFullTexts();
+  if (deferrals.size > MAX_DEFERRALS) {
+    for (const key of deferrals.keys()) {
+      deferrals.delete(key);
+      if (deferrals.size <= MAX_DEFERRALS) break;
+    }
+  }
+  const hostCooldowns = new Map(
+    (db.prepare<[], { host: string; retry_at: string }>("SELECT host, retry_at FROM full_text_hosts").all())
+      .map((row) => [row.host, { retryAt: row.retry_at, retryAtMs: Date.parse(row.retry_at) || 0 }]),
+  );
   const jobs = db.prepare<[string, number], Job>(`SELECT j.*, i.link FROM full_text_jobs j JOIN items i ON i.id=j.item_id
     WHERE julianday(j.available_at) <= julianday(?) ORDER BY (j.priority + CAST((julianday('now')-julianday(j.created_at))*86400000 / ? AS INTEGER)) DESC,
-    j.created_at, j.item_id LIMIT 1000`).all(new Date().toISOString(), pool.limits.agingMs);
+    j.created_at, j.item_id LIMIT 1000`).all(nowIso, pool.limits.agingMs);
   for (const job of jobs) {
     if (active.size >= pool.limits.concurrency) break;
     if (active.has(job.item_id)) continue;
@@ -246,15 +259,18 @@ function pump() {
       deferrals.delete(job.item_id);
       continue;
     }
-    const cooldown = db.prepare<[string], { retry_at: string }>("SELECT retry_at FROM full_text_hosts WHERE host=?").get(host);
-    if (cooldown && Date.parse(cooldown.retry_at) > Date.now()) {
-      db.prepare("UPDATE full_text_jobs SET available_at=? WHERE item_id=?").run(cooldown.retry_at, job.item_id); continue;
+    const cooldown = hostCooldowns.get(host);
+    if (cooldown && cooldown.retryAtMs > nowMs) {
+      db.prepare("UPDATE full_text_jobs SET available_at=? WHERE item_id=?").run(cooldown.retryAt, job.item_id); continue;
     }
     if (!pool.canStart(host)) continue;
     const work = execute(job, host).finally(() => { active.delete(job.item_id); wake(); });
     active.set(job.item_id, work);
   }
-  const nextJob = db.prepare<[], { next_at: string | null }>("SELECT MIN(available_at) AS next_at FROM full_text_jobs").get();
+  // Only schedule a timer for future-dated jobs; already-due host-blocked jobs wake automatically when active jobs finish.
+  const nextJob = db.prepare<[string], { next_at: string | null }>(
+    "SELECT MIN(available_at) AS next_at FROM full_text_jobs WHERE julianday(available_at) > julianday(?)",
+  ).get(nowIso);
   if (nextJob?.next_at) {
     const delay = Math.max(250, Math.min(30_000, Date.parse(nextJob.next_at) - Date.now()));
     timer = setTimeout(wake, delay);

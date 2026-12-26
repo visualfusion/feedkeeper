@@ -79,3 +79,35 @@ test("normalizes Vimeo and Dailymotion iframe targets", () => {
   });
   assert.equal(embedTarget("https://player.vimeo.com/video/not-a-number"), null);
 });
+
+test("Mastodon and Bluesky thread grouping terminates cleanly on cyclic self-replies", async () => {
+  const { parseMastodonFeedPayload } = await import("../src/feeds/mastodon.js");
+  const { parseBlueskyFeedPayload } = await import("../src/feeds/bluesky.js");
+
+  const account = { id: "acc-1", username: "alice", acct: "alice", display_name: "Alice" };
+  const masto = parseMastodonFeedPayload(
+    { title: "Alice", link: "https://mastodon.example/@alice" },
+    [
+      { id: "1", created_at: "2026-01-01T00:00:00Z", content: "<p>First</p>", in_reply_to_id: "2", in_reply_to_account_id: "acc-1", account },
+      { id: "2", created_at: "2026-01-01T00:01:00Z", content: "<p>Second</p>", in_reply_to_id: "1", in_reply_to_account_id: "acc-1", account },
+    ] as any,
+    { host: "mastodon.example", profileAccountId: "acc-1" },
+  );
+  assert.ok(masto.items.length >= 1);
+
+  const author = { did: "did:plc:alice", handle: "alice.bsky.social", displayName: "Alice" };
+  const bsky = parseBlueskyFeedPayload(
+    { title: "Alice", link: "https://bsky.app/profile/alice.bsky.social" },
+    [
+      {
+        post: { uri: "at://did:plc:alice/app.bsky.feed.post/a", cid: "c1", author, record: { text: "A", createdAt: "2026-01-01T00:00:00Z" } },
+        reply: { parent: { uri: "at://did:plc:alice/app.bsky.feed.post/b" } },
+      },
+      {
+        post: { uri: "at://did:plc:alice/app.bsky.feed.post/b", cid: "c2", author, record: { text: "B", createdAt: "2026-01-01T00:01:00Z" } },
+        reply: { parent: { uri: "at://did:plc:alice/app.bsky.feed.post/a" } },
+      },
+    ] as any,
+  );
+  assert.ok(bsky.items.length >= 1);
+});

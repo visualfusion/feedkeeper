@@ -123,6 +123,24 @@ app.use(
 );
 
 app.use("/api", apiRouter);
+app.use("/api", (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (res.headersSent) return;
+  const status = typeof (err as { status?: unknown })?.status === "number"
+    ? (err as { status: number }).status
+    : typeof (err as { statusCode?: unknown })?.statusCode === "number"
+      ? (err as { statusCode: number }).statusCode
+      : 500;
+  if (status === 413) {
+    res.status(413).json({ error: "payload_too_large" });
+    return;
+  }
+  if (status >= 400 && status < 500) {
+    res.status(status).json({ error: "invalid_request" });
+    return;
+  }
+  console.error(JSON.stringify({ event: "api_unhandled_error", message: err instanceof Error ? err.message : String(err) }));
+  res.status(500).json({ error: "internal_error" });
+});
 app.use(oauthAuthorizeRouter);
 
 if (existsSync(WEB_DIST)) {

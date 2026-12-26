@@ -1,4 +1,3 @@
-import { canAccessItem } from "../feeds/repository.js";
 import { isVideoTeaser } from "../feeds/content/noise/videoTeasers.js";
 import { isBlueskyPostUrl } from "../feeds/bluesky.js";
 import { isMastodonPostUrl } from "../feeds/mastodon.js";
@@ -7,6 +6,7 @@ import {
   listFoldersForUser,
   listMutedKeywords,
   listSubscriptionsForUser,
+  userCuratedItemExistsSql,
   type SubscribedFeed,
 } from "../feeds/repository.js";
 import { getEdition, getEditionState } from "../native/editions.js";
@@ -107,11 +107,51 @@ function loadItemStates(userId: number, itemIds: number[]): Map<number, Record<s
   return result;
 }
 
+function loadSubscriptionsByIds(userId: number, feedIds: number[]): Map<number, SubscribedFeed> {
+  if (!feedIds.length) return new Map();
+  const rows = db
+    .prepare<[number, string], SubscribedFeed>(
+      `SELECT
+         f.*,
+         fi.hash AS icon_hash,
+         s.id AS subscription_id,
+         NULLIF(TRIM(s.label), '') AS label,
+         s.folder_id AS folder_id,
+         fo.name AS folder_name,
+         s.position AS position,
+         s.full_text_mode AS full_text_mode,
+         s.notify AS notify,
+         s.badge AS badge,
+         s.kind_override AS kind_override,
+         COALESCE(s.poll_interval_minutes, f.poll_interval_minutes) AS poll_interval_minutes,
+         0 AS unread_count
+       FROM subscriptions s
+       JOIN feeds f ON f.id = s.feed_id
+       LEFT JOIN feed_icons fi ON fi.feed_id = f.id
+       LEFT JOIN folders fo ON fo.id = s.folder_id
+       WHERE s.user_id = ? AND f.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))`,
+    )
+    .all(userId, JSON.stringify(feedIds));
+  return new Map(rows.map((subscription) => [subscription.id, subscription]));
+}
+
+function loadFoldersByIds(userId: number, folderIds: number[]): Map<number, { id: number; name: string; icon_symbol: string | null }> {
+  if (!folderIds.length) return new Map();
+  const rows = db
+    .prepare<[number, string], { id: number; name: string; icon_symbol: string | null }>(
+      `SELECT id, name, icon_symbol
+       FROM folders
+       WHERE user_id = ? AND id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))`,
+    )
+    .all(userId, JSON.stringify(folderIds));
+  return new Map(rows.map((folder) => [folder.id, folder]));
+}
+
 function loadItemContents(userId: number, itemIds: number[]): Map<number, Record<string, unknown>> {
   const result = new Map<number, Record<string, unknown>>();
   if (!itemIds.length) return result;
   const rows = db
-    .prepare<[string], BatchItemContentRow>(
+    .prepare<[string, number, number, number, number, number], BatchItemContentRow>(
       `SELECT i.id,
               i.content_revision,
               i.is_empty_gallery,
@@ -125,11 +165,14 @@ function loadItemContents(userId: number, itemIds: number[]): Map<number, Record
               i.title,
               CASE WHEN i.full_content_html IS NULL AND length(i.content_html) <= 2000 THEN i.content_html END AS short_html
        FROM items i
-       WHERE i.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))`,
+       WHERE i.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
+         AND (EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = i.feed_id AND s.user_id = ?)
+           OR EXISTS (SELECT 1 FROM item_bookmarks b WHERE b.item_id = i.id AND b.user_id = ?)
+           OR EXISTS (SELECT 1 FROM item_notes n WHERE n.item_id = i.id AND n.user_id = ?)
+           OR ${userCuratedItemExistsSql("i.id")})`,
     )
-    .all(JSON.stringify(itemIds));
+    .all(JSON.stringify(itemIds), userId, userId, userId, userId, userId);
   for (const row of rows) {
-    if (!canAccessItem(userId, row.id)) continue;
     // A video's page has no text to fetch: its card is the whole content (see `contentMetadata`).
     const isVideo = isVideoTeaser(row.short_html, row.title);
     const feedOnly = isVideo || (row.source !== "reader" && (isBlueskyPostUrl(row.link) || isMastodonPostUrl(row.link)));
@@ -218,14 +261,12 @@ export function listChanges(userId: number, since: number, limit = 200): { chang
   const hasMore = rows.length > page;
   const slice = rows.slice(0, page);
 
-  const hasUpsert = (entity: ChangeEntity) => slice.some((row) => row.entity === entity && row.op !== "delete");
-  const subscriptions = hasUpsert("subscription")
-    ? new Map(listSubscriptionsForUser(userId, { includeInbox: true }).map((subscription) => [subscription.id, subscription]))
-    : new Map<number, SubscribedFeed>();
-  const folders = hasUpsert("folder")
-    ? new Map(listFoldersForUser(userId).map((folder) => [folder.id, folder]))
-    : new Map<number, ReturnType<typeof listFoldersForUser>[number]>();
-  const keywords = hasUpsert("muted_keyword")
+  const subscriptionIds = [...new Set(slice.filter((row) => row.entity === "subscription" && row.op !== "delete").map((row) => row.entity_id))];
+  const subscriptions = loadSubscriptionsByIds(userId, subscriptionIds);
+  const folderIds = [...new Set(slice.filter((row) => row.entity === "folder" && row.op !== "delete").map((row) => row.entity_id))];
+  const folders = loadFoldersByIds(userId, folderIds);
+  const hasKeywordUpsert = slice.some((row) => row.entity === "muted_keyword" && row.op !== "delete");
+  const keywords = hasKeywordUpsert
     ? new Map(listMutedKeywords(userId).map((keyword) => [keyword.id, keyword]))
     : new Map<number, ReturnType<typeof listMutedKeywords>[number]>();
 
@@ -320,7 +361,8 @@ export function pruneChangeLog(): number {
     ).run(cutoff);
     const old = db.prepare("DELETE FROM changes WHERE op = 'delete' AND changed_at < ?").run(cutoff).changes;
     const gone = db.prepare("DELETE FROM changes WHERE entity IN ('item_state', 'item_content') AND entity_id NOT IN (SELECT id FROM items)").run().changes;
-    const goneNotes = db.prepare("DELETE FROM changes WHERE entity = 'note' AND entity_id NOT IN (SELECT id FROM items)").run().changes;
+    // Keep note delete tombstones for the full 90-day sync window so offline devices observe deletions even after item retention.
+    const goneNotes = db.prepare("DELETE FROM changes WHERE entity = 'note' AND op != 'delete' AND entity_id NOT IN (SELECT id FROM items)").run().changes;
     db.prepare("DELETE FROM applied_mutations WHERE applied_at < ?").run(new Date(Date.now() - 30 * 86_400_000).toISOString());
     return old + gone + goneNotes;
   })();

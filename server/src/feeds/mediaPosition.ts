@@ -59,7 +59,9 @@ export function upsertMediaPosition(
   const storedPos = completed ? 0 : rawPos;
 
   const parsedTs = input.updatedAt ? Date.parse(input.updatedAt) : Number.NaN;
-  const clientTs = Number.isFinite(parsedTs) ? new Date(parsedTs).toISOString() : new Date().toISOString();
+  const maxAllowedTs = Date.now() + 5 * 60_000;
+  const effectiveTs = Number.isFinite(parsedTs) ? Math.min(parsedTs, maxAllowedTs) : Date.now();
+  const clientTs = new Date(effectiveTs).toISOString();
 
   const existing = db
     .prepare(

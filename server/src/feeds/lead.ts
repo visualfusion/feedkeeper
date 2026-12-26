@@ -62,14 +62,34 @@ export function backfillLeads(limit = BACKFILL_BATCH): number {
   return rows.length;
 }
 
+let leadBackfillTimer: NodeJS.Timeout | undefined;
+let leadBackfillStopped = false;
+
 /** Works through the backlog in small steps so polling and requests are never held up for long. */
 export function startLeadBackfill(): void {
+  if (leadBackfillTimer) return;
+  leadBackfillStopped = false;
   let total = 0;
   const step = () => {
+    leadBackfillTimer = undefined;
+    if (leadBackfillStopped) return;
     const handled = backfillLeads();
     total += handled;
-    if (handled === BACKFILL_BATCH) setTimeout(step, BACKFILL_PAUSE_MS).unref();
-    else if (total > 0) console.log(`[db] derived the lead of ${total} stored items`);
+    if (handled === BACKFILL_BATCH && !leadBackfillStopped) {
+      leadBackfillTimer = setTimeout(step, BACKFILL_PAUSE_MS);
+      leadBackfillTimer.unref();
+    } else if (total > 0) {
+      console.log(`[db] derived the lead of ${total} stored items`);
+    }
   };
-  setTimeout(step, 1000).unref();
+  leadBackfillTimer = setTimeout(step, 1000);
+  leadBackfillTimer.unref();
+}
+
+export function stopLeadBackfill(): void {
+  leadBackfillStopped = true;
+  if (leadBackfillTimer) {
+    clearTimeout(leadBackfillTimer);
+    leadBackfillTimer = undefined;
+  }
 }

@@ -124,25 +124,27 @@ async function extractArticleContent(
   signal.throwIfAborted();
   const dispatcher = createPublicDispatcher();
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const fetchController = new AbortController();
+  const timeout = setTimeout(() => fetchController.abort(), FETCH_TIMEOUT_MS);
 
   try {
-    const combinedSignal = AbortSignal.any([signal, controller.signal]);
-    const fetched = await fetchArticleHtml(rawUrl, combinedSignal, dispatcher, fetchImpl, signal);
+    const fetchSignal = AbortSignal.any([signal, fetchController.signal]);
+    const fetched = await fetchArticleHtml(rawUrl, fetchSignal, dispatcher, fetchImpl, signal);
+    clearTimeout(timeout);
     if (!fetched) return { status: "failed" };
 
-    return await parseArticleInWorker(fetched.html, fetched.url, combinedSignal, meta);
+    // Parsing gets its own worker deadline independent of how long the network download took.
+    return await parseArticleInWorker(fetched.html, fetched.url, signal, meta);
   } catch (error) {
     if (error instanceof ArticleHostBusyError) return { status: "throttled", host: error.host, retryAt: error.retryAt, deferred: true };
     if (error instanceof SsrfBlockedError) throw error;
-    if (signal.aborted || controller.signal.aborted || (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name))) return { status: "timeout" };
+    if (signal.aborted || fetchController.signal.aborted || (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name))) return { status: "timeout" };
     if (error instanceof ArticleHttpError && [401, 402].includes(error.status)) return { status: "paywall" };
     if (error instanceof ArticleHttpError && [429, 503].includes(error.status)) return { status: "throttled", retryAt: error.retryAt, host: error.host };
     if (error instanceof ArticleHttpError && error.status === 403) return { status: "bot_blocked", host: error.host };
     return { status: "failed" };
   } finally {
     clearTimeout(timeout);
-    dispatcher.destroy();
+    void dispatcher.destroy().catch(() => {});
   }
 }

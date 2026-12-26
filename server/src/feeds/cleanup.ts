@@ -365,9 +365,12 @@ export async function runCleanupAsync(custom?: Partial<RetentionSettings>): Prom
   };
 }
 
+let cleanupTask: ReturnType<typeof cron.schedule> | undefined;
+
 export function startCleanupScheduler(): void {
+  if (cleanupTask) return;
   // Run daily at 03:00 AM server time
-  cron.schedule("0 3 * * *", () => {
+  cleanupTask = cron.schedule("0 3 * * *", () => {
     if (scheduledCleanupRunning) return;
     const settings = getRetentionSettings();
     if (!settings.autoCleanupEnabled) {
@@ -389,4 +392,9 @@ export function startCleanupScheduler(): void {
       }
     })();
   });
+}
+
+export function stopCleanupScheduler(): void {
+  cleanupTask?.stop();
+  cleanupTask = undefined;
 }
