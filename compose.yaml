@@ -4,6 +4,10 @@ services:
     container_name: feedkeeper
     restart: unless-stopped
     stop_grace_period: 45s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "3000:3000"
     environment:

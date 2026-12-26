@@ -68,7 +68,7 @@ export function ArticleReaderModal({
   const fullTextDisabled = item?.feed_full_text_mode === "never";
   const [leadImage, setLeadImage] = useState<{ src: string; width: number; height: number } | null>(null);
   const [actionPending, setActionPending] = useState(false);
-  const [actionVersion, setActionVersion] = useState(0);
+  const [, setActionVersion] = useState(0);
   const articleUrl = item?.link ? safeHttpUrl(item.link) : null;
 
   // Sync state whenever active item changes
@@ -206,18 +206,19 @@ export function ArticleReaderModal({
   );
   useEffect(() => {
     setLeadImage(null);
-    if (!isOpen || !heroImageUrl) return;
+    const safeHero = heroImageUrl ? safeHttpUrl(heroImageUrl, item?.link) : null;
+    if (!isOpen || !safeHero) return;
     let cancelled = false;
     const image = new Image();
     image.referrerPolicy = "no-referrer";
     image.onload = () => {
       if (!cancelled && image.naturalWidth > 0 && image.naturalHeight > 0) {
-        setLeadImage({ src: heroImageUrl, width: image.naturalWidth, height: image.naturalHeight });
+        setLeadImage({ src: safeHero, width: image.naturalWidth, height: image.naturalHeight });
       }
     };
-    image.src = heroImageUrl;
+    image.src = safeHero;
     return () => { cancelled = true; };
-  }, [isOpen, heroImageUrl]);
+  }, [isOpen, heroImageUrl, item?.link]);
   const visibleLeadImage = leadImage?.src === heroImageUrl ? leadImage : null;
   const compactLeadImage = visibleLeadImage !== null && visibleLeadImage.width <= 320 && visibleLeadImage.height <= 240;
 
@@ -545,7 +546,7 @@ export function ArticleReaderModal({
 
                 {footerActions && footerActions.length > 0 && footerActions.map((action) => (
                   <button
-                    key={`${action.id}-${actionVersion}`}
+                    key={action.id}
                     type="button"
                     onClick={() => {
                       if (actionPending) return;

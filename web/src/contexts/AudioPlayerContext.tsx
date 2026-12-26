@@ -9,7 +9,7 @@ interface AudioPlayerContextValue {
   playbackRate: number;
   sleepRemainingSec: number | null;
   chapters: PodcastChapter[];
-  playItem: (item: Item) => void;
+  playItem: (item: Item, startAtSeconds?: number) => void;
   togglePlay: (item?: Item) => void;
   seek: (seconds: number) => void;
   skip: (deltaSeconds: number) => void;
@@ -35,6 +35,8 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
   currentItemRef.current = currentItem;
   const playbackRateRef = useRef(playbackRate);
   playbackRateRef.current = playbackRate;
+  const switchingRef = useRef(false);
+  const pendingSeekRef = useRef<number | null>(null);
 
   const syncPosition = useCallback((item: Item, pos: number, dur: number, completed: boolean) => {
     lastSyncedAtRef.current = Date.now();
@@ -64,6 +66,13 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         setDuration(audio.duration);
       }
+      if (pendingSeekRef.current !== null) {
+        const target = Math.max(0, Number.isFinite(audio.duration) && audio.duration > 0 ? Math.min(pendingSeekRef.current, audio.duration) : pendingSeekRef.current);
+        pendingSeekRef.current = null;
+        audio.currentTime = target;
+        setCurrentTime(target);
+        return;
+      }
       const item = currentItemRef.current;
       const saved = item?.media_position;
       if (item && saved && !saved.completed && saved.positionSeconds > 5 && (!Number.isFinite(audio.duration) || saved.positionSeconds < audio.duration - 5)) {
@@ -75,6 +84,7 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
     const onError = () => setIsPlaying(false);
     const onPause = () => {
       setIsPlaying(false);
+      if (switchingRef.current) return;
       const item = currentItemRef.current;
       if (item && !audio.ended) {
         syncPosition(item, audio.currentTime, Number.isFinite(audio.duration) ? audio.duration : 0, false);
@@ -130,22 +140,35 @@ export function AudioPlayerProvider({ children }: { children: React.ReactNode })
     return () => { active = false; };
   }, [currentItem?.id, currentItem?.chapters_url]);
 
-  const playItem = useCallback((item: Item) => {
+  const playItem = useCallback((item: Item, startAtSeconds?: number) => {
     const audio = audioRef.current;
     if (!audio || !item.enclosure_url) return;
     if (currentItemRef.current?.id === item.id) {
+      if (startAtSeconds !== undefined) {
+        const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (item.enclosure_duration_seconds ?? 0);
+        const target = Math.max(0, maxDur > 0 ? Math.min(startAtSeconds, maxDur) : startAtSeconds);
+        audio.currentTime = target;
+        setCurrentTime(target);
+      }
       void audio.play().catch(() => {});
       return;
     }
     if (currentItemRef.current) {
       syncPosition(currentItemRef.current, audio.currentTime, Number.isFinite(audio.duration) ? audio.duration : 0, false);
     }
+    switchingRef.current = true;
+    audio.pause();
+    pendingSeekRef.current = startAtSeconds !== undefined ? Math.max(0, startAtSeconds) : null;
+    currentItemRef.current = item;
     setCurrentItem(item);
     setDuration(item.enclosure_duration_seconds ?? 0);
-    const initial = item.media_position && !item.media_position.completed ? item.media_position.positionSeconds : 0;
+    const initial = startAtSeconds !== undefined
+      ? Math.max(0, startAtSeconds)
+      : (item.media_position && !item.media_position.completed ? item.media_position.positionSeconds : 0);
     setCurrentTime(initial);
     audio.src = item.enclosure_url;
     audio.playbackRate = playbackRate;
+    switchingRef.current = false;
     void audio.play().catch(() => {});
   }, [playbackRate, syncPosition]);
 

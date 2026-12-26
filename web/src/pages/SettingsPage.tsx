@@ -89,6 +89,7 @@ export function SettingsPage() {
   const available = [...builtIn.filter((section) => !hidden.has(section.id) && (!section.admin || isAdmin)), ...extension];
   const requested = available.find((section) => section.id === searchParams.get("tab"));
   const active = requested ?? available[0];
+  if (!active) return null;
 
   const select = (id: string) => {
     setSearchParams(id === available[0].id ? {} : { tab: id }, { replace: true });

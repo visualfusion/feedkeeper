@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { sendItemAction, type Item } from "../api/client.ts";
+import { api, type Item } from "../api/client.ts";
 import { useAuth } from "../auth/AuthContext.tsx";
 import { announceItemsChanged } from "../utils/badge.ts";
 import { segmentJapaneseText, textLanguage } from "../utils/japanese.ts";
@@ -40,16 +40,25 @@ function MountedPage({ page: { mount }, userId, language }: { page: PageExtensio
     }
     return () => {
       active = false;
-      if (typeof cleanup === "function") cleanup();
+      if (typeof cleanup === "function") {
+        try {
+          cleanup();
+        } catch (error) {
+          console.error("Could not clean up extension page", error);
+        }
+      }
       element.replaceChildren();
       setReader(null);
     };
   }, [mount, userId, language]);
 
-  function updateReader(item: Item) {
-    if (!reader || reader.item.id !== item.id) return;
-    reader.onChange(item);
-    setReader((current) => current?.item.id === item.id ? { ...current, item: { ...current.item, ...item } } : current);
+  function updateReader(itemId: number, patch: Partial<Item>) {
+    setReader((current) => {
+      if (!current || current.item.id !== itemId) return current;
+      const updated = { ...current.item, ...patch };
+      current.onChange(updated);
+      return { ...current, item: updated };
+    });
   }
 
   return (
@@ -57,16 +66,18 @@ function MountedPage({ page: { mount }, userId, language }: { page: PageExtensio
       <div ref={container} />
       {reader && (
         <ArticleReaderModal item={reader.item} isOpen onClose={() => setReader(null)}
-          onItemUpdated={(content) => updateReader({ ...reader.item, ...content })}
+          onItemUpdated={(content) => updateReader(reader.item.id, content)}
           onToggleRead={(item) => {
-            void sendItemAction("read", item.id, !item.read).then(() => {
+            const nextRead = !item.read;
+            void (nextRead ? api.markRead(item.id) : api.markUnread(item.id)).then(() => {
               announceItemsChanged();
-              updateReader({ ...item, read: !item.read });
+              updateReader(item.id, { read: nextRead });
             }).catch(console.error);
           }}
           onToggleBookmark={(item) => {
-            void sendItemAction("bookmark", item.id, !item.bookmarked)
-              .then(() => updateReader({ ...item, bookmarked: !item.bookmarked })).catch(console.error);
+            const nextBookmarked = !item.bookmarked;
+            void (nextBookmarked ? api.bookmarkItem(item.id) : api.unbookmarkItem(item.id))
+              .then(() => updateReader(item.id, { bookmarked: nextBookmarked })).catch(console.error);
           }}
           footerActions={reader.actions}
         />

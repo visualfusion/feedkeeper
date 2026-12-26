@@ -46,7 +46,7 @@ const signupLimiter = rateLimit({
 
 const loginSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(1),
+  password: z.string().min(1).max(1024),
 });
 
 authRouter.post("/login", loginLimiter, (req, res) => {
@@ -139,8 +139,8 @@ authRouter.delete("/me/avatar", requireSession, (req, res) => {
 });
 
 const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1),
-  newPassword: z.string().min(10),
+  currentPassword: z.string().min(1).max(1024),
+  newPassword: z.string().min(10).max(1024),
 });
 
 authRouter.post("/change-password", requireSession, loginLimiter, (req, res) => {
@@ -165,7 +165,7 @@ authRouter.post("/change-password", requireSession, loginLimiter, (req, res) => 
 
 const createUserSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(10),
+  password: z.string().min(10).max(1024),
   displayName: z.string().min(1).max(100),
   role: z.enum(["admin", "user"]).default("user"),
 });
@@ -192,7 +192,7 @@ authRouter.post("/users", requireSession, requireAdmin, (req, res) => {
 
 const signupSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(10),
+  password: z.string().min(10).max(1024),
   displayName: z.string().min(1).max(100),
 });
 

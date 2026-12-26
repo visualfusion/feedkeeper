@@ -26,6 +26,7 @@ export class RequestGate {
   private hosts = new Map<string, number>();
   private lastStart = new Map<string, number>();
   private gapTimer: NodeJS.Timeout | undefined;
+  private gapDueAt = 0;
   private waiting: Waiter[] = [];
   private stopped = false;
   cooldown: (host: string) => number = () => 0;
@@ -68,6 +69,7 @@ export class RequestGate {
     return false;
   }
   private pump() {
+    let shortestWait = Infinity;
     for (let i = 0; i < this.waiting.length;) {
       const waiter = this.waiting[i];
       const until = this.cooldown(waiter.host);
@@ -80,8 +82,15 @@ export class RequestGate {
       const policy = hostPolicy(waiter.host);
       if (this.running >= this.limits.concurrency || (this.hosts.get(waiter.host) ?? 0) >= (policy?.concurrency ?? this.limits.hostConcurrency)) { i++; continue; }
       if (policy) {
-        const wait = (this.lastStart.get(waiter.host) ?? 0) + policy.requestGapMs - Date.now();
-        if (wait > 0) { this.pumpAfter(wait); i++; continue; }
+        const last = this.lastStart.get(waiter.host);
+        if (last !== undefined) {
+          const wait = last + policy.requestGapMs - Date.now();
+          if (wait > 0) {
+            if (wait < shortestWait) shortestWait = wait;
+            i++;
+            continue;
+          }
+        }
         this.lastStart.set(waiter.host, Date.now());
       }
       this.waiting.splice(i, 1);
@@ -99,16 +108,22 @@ export class RequestGate {
       });
     }
     if (!this.waiting.length) this.clearGapTimer();
+    else if (Number.isFinite(shortestWait)) this.pumpAfter(shortestWait);
   }
-  /** Hosts with a request gap are retried once the gap has passed; one timer covers all of them. */
+  /** Hosts with a request gap are retried once the earliest gap has passed; one timer covers all of them. */
   private pumpAfter(ms: number) {
-    if (this.gapTimer || this.stopped) return;
-    this.gapTimer = setTimeout(() => { this.gapTimer = undefined; this.pump(); }, ms);
+    if (this.stopped) return;
+    const dueAt = Date.now() + ms;
+    if (this.gapTimer && this.gapDueAt <= dueAt) return;
+    this.clearGapTimer();
+    this.gapDueAt = dueAt;
+    this.gapTimer = setTimeout(() => { this.gapTimer = undefined; this.gapDueAt = 0; this.pump(); }, ms);
   }
   private clearGapTimer() {
     if (!this.gapTimer) return;
     clearTimeout(this.gapTimer);
     this.gapTimer = undefined;
+    this.gapDueAt = 0;
   }
   stop() {
     this.stopped = true;

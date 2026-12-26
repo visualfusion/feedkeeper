@@ -166,9 +166,15 @@ export function requestFullText(user: number, id: number, force: boolean): Promi
   if (stopping || listenerCount >= 64) { rejected++; return Promise.resolve({ ok: false, error: "queue_full" }); }
   try {
     ensureRoom(id);
-    db.prepare(`INSERT INTO full_text_jobs(item_id,user_id,priority,force,created_at) VALUES (?,?,5,?,?)
-      ON CONFLICT(item_id) DO UPDATE SET user_id=excluded.user_id, priority=MAX(priority,5), force=MAX(force,excluded.force)`)
-      .run(id, user, Number(force), new Date().toISOString());
+    const nowIso = new Date().toISOString();
+    db.prepare(`INSERT INTO full_text_jobs(item_id,user_id,priority,force,created_at,available_at) VALUES (?,?,5,?,?,?)
+      ON CONFLICT(item_id) DO UPDATE SET
+        user_id=excluded.user_id,
+        priority=MAX(priority,5),
+        force=MAX(force,excluded.force),
+        available_at=MIN(available_at,excluded.available_at),
+        attempts=CASE WHEN excluded.force > 0 THEN 0 ELSE attempts END`)
+      .run(id, user, Number(force), nowIso, nowIso);
   } catch (error) {
     rejected++;
     if (error instanceof Error && error.message === "queue_full") return Promise.resolve({ ok: false, error: "queue_full" });

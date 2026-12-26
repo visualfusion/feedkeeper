@@ -35,7 +35,7 @@ function ReauthModal({
 
   useEffect(() => {
     passwordRef.current?.focus();
-  }, []);
+  }, [emailSent]);
 
   async function handlePasskey() {
     setBusy(true);
@@ -52,7 +52,7 @@ function ReauthModal({
 
   async function handlePasswordSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!password.trim() && !emailCode.trim()) return;
+    if (emailSent ? !emailCode.trim() : !password.trim()) return;
     setBusy(true);
     setError("");
     try {
@@ -73,6 +73,8 @@ function ReauthModal({
     setError("");
     try {
       await securityRequest("/reauth/email", {});
+      setPassword("");
+      setCode("");
       setEmailSent(true);
     } catch {
       setError(t("security.failed"));
@@ -214,7 +216,7 @@ function ReauthModal({
             <button
               type="submit"
               className="btn-primary"
-              disabled={busy || (!password.trim() && !emailCode.trim())}
+              disabled={busy || (emailSent ? !emailCode.trim() : !password.trim())}
             >
               {t("security.confirmAction")}
             </button>
@@ -236,6 +238,7 @@ export function SecuritySettings() {
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
   const [proofRequest, setProofRequest] = useState<{ resolve: (token: string) => void; reject: (err: Error) => void } | null>(null);
+  const proofRequestRef = useRef<{ resolve: (token: string) => void; reject: (err: Error) => void } | null>(null);
 
   const load = async () => {
     const result = await securityRequest<SecurityStatus>("/", undefined, "GET");
@@ -246,25 +249,35 @@ export function SecuritySettings() {
     void load().catch(() => setError(t("security.failed")));
   }, [t]);
 
+  useEffect(() => () => {
+    proofRequestRef.current?.reject(new Error("unmounted"));
+    proofRequestRef.current = null;
+  }, []);
+
   function requestProof(): Promise<string> {
     return new Promise<string>((resolve, reject) => {
-      setProofRequest({ resolve, reject });
+      const next = { resolve, reject };
+      proofRequestRef.current = next;
+      setProofRequest(next);
     });
   }
 
   function handleProofSuccess(token: string) {
-    const req = proofRequest;
+    const req = proofRequestRef.current;
+    proofRequestRef.current = null;
     setProofRequest(null);
     if (req) req.resolve(token);
   }
 
   function handleProofCancel() {
-    const req = proofRequest;
+    const req = proofRequestRef.current;
+    proofRequestRef.current = null;
     setProofRequest(null);
     if (req) req.reject(new Error("cancelled"));
   }
 
   async function run(action: (reauthToken: string) => Promise<void>, message?: string) {
+    if (proofRequestRef.current || busy) return;
     setError("");
     setSuccess("");
     let token: string;
@@ -423,7 +436,30 @@ export function SecuritySettings() {
         )}
 
         {setup && (
-          <div className="flex flex-col gap-3 mt-3">
+          <form
+            className="flex flex-col gap-3 mt-3"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (busy || !code.trim()) return;
+              setBusy(true);
+              setError("");
+              try {
+                const result = await securityRequest<{ recoveryCodes: string[] }>("/totp/confirm", {
+                  challengeId: setup.challengeId,
+                  code,
+                });
+                setRecovery(result.recoveryCodes);
+                setSetup(undefined);
+                setCode("");
+                setSuccess(t("security.updated"));
+                await load();
+              } catch {
+                setError(t("security.failed"));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
             <p>{t("security.scan")}</p>
             <img src={setup.qr} alt={t("security.qrAlt")} width={200} height={200} />
             <code className="break-all select-all">{setup.secret}</code>
@@ -435,34 +471,18 @@ export function SecuritySettings() {
               onChange={(event) => setCode(event.target.value)}
               aria-label={t("security.code")}
               placeholder={t("security.code")}
+              required
             />
             <div className="flex gap-3">
               <button
+                type="submit"
                 className="btn-primary"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError("");
-                  try {
-                    const result = await securityRequest<{ recoveryCodes: string[] }>("/totp/confirm", {
-                      challengeId: setup.challengeId,
-                      code,
-                    });
-                    setRecovery(result.recoveryCodes);
-                    setSetup(undefined);
-                    setCode("");
-                    setSuccess(t("security.updated"));
-                    await load();
-                  } catch {
-                    setError(t("security.failed"));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
+                disabled={busy || !code.trim()}
               >
                 {t("security.confirm")}
               </button>
               <button
+                type="button"
                 className="btn-secondary"
                 disabled={busy}
                 onClick={() => {
@@ -473,7 +493,7 @@ export function SecuritySettings() {
                 {t("security.cancel")}
               </button>
             </div>
-          </div>
+          </form>
         )}
 
         {status.totpEnabled && !recovery.length && (

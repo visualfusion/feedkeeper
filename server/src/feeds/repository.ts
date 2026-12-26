@@ -490,7 +490,7 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
           (!keptPrevious && row.contentSnippet !== undefined && row.contentSnippet !== previous.content_snippet) ||
           (retained !== null && retained !== previous.content_html) ||
           (row.publishedAt !== undefined && row.publishedAt !== null && row.publishedAt !== previous.published_at) ||
-          (nextImage !== previous.image_url) ||
+          (nextImage !== null && nextImage !== previous.image_url) ||
           (row.author !== undefined && row.author !== null && row.author !== previous.author) ||
           (row.enclosureUrl !== undefined && row.enclosureUrl !== null && row.enclosureUrl !== previous.enclosure_url) ||
           (row.enclosureType !== undefined && row.enclosureType !== null && row.enclosureType !== previous.enclosure_type) ||
@@ -1434,12 +1434,17 @@ export function searchItemsForUser(
     orderBy = "COALESCE(fts.rank, 0) ASC, COALESCE(julianday(i.published_at), julianday(i.created_at)) DESC";
   }
 
-  const ranked = opts.sort !== "date" && fts;
+  const ranked = opts.sort !== "date" && Boolean(fts);
   // Materialize once: a virtual-table MATCH in the LEFT JOIN repeats the full ranking scan for each article.
   // Page IDs before loading HTML to avoid copying large content blobs into temporary B-trees during sorting.
   const ctes: string[] = [];
   if (ranked) ctes.push("ranked_matches AS MATERIALIZED (SELECT rowid, rank FROM items_fts WHERE items_fts MATCH ?)");
   if (accessibleScopeCte) ctes.push(accessibleScopeCte);
+  // Reuse the already-materialized `ranked_matches` CTE in the page WHERE clause instead of running items_fts MATCH a third time.
+  const pageConditions = ranked
+    ? conditions.map((c) => c.replace("SELECT rowid FROM items_fts WHERE items_fts MATCH ?", "SELECT rowid FROM ranked_matches"))
+    : conditions;
+  const pageParams = ranked ? params.filter((_, idx) => idx !== params.length - 3) : params;
   const querySql = `
     WITH ${ctes.length ? `${ctes.join(", ")}, ` : ""}
     page AS (
@@ -1451,7 +1456,7 @@ export function searchItemsForUser(
       LEFT JOIN item_bookmarks b ON b.item_id = i.id AND b.user_id = ?
       LEFT JOIN item_notes n ON n.item_id = i.id AND n.user_id = ?
       ${ranked ? "LEFT JOIN ranked_matches fts ON fts.rowid = i.id" : ""}
-      WHERE ${conditions.join(" AND ")}
+      WHERE ${pageConditions.join(" AND ")}
       GROUP BY i.id
       ORDER BY ${orderBy}
       LIMIT ? OFFSET ?
@@ -1483,7 +1488,7 @@ export function searchItemsForUser(
     userId,
     userId,
     userId,
-    ...params,
+    ...pageParams,
     limit,
     offset,
     userId,

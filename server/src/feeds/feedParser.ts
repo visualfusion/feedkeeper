@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import Parser from "rss-parser";
 import { normalizePublishedAt } from "./dates.js";
 import { authorLine } from "./author.js";
@@ -514,9 +515,27 @@ export function resolveFeedIconUrls(
  * What identifies an item: its guid, or else its link or title. A guid element without text (`<guid isPermaLink="false"/>`) is read as an
  * object, and one such entry must not make the whole feed unreadable.
  */
-export function itemGuid(item: { guid?: unknown; link?: string; title?: string }): string {
+export function itemGuid(item: {
+  guid?: unknown;
+  link?: string;
+  title?: string;
+  contentSnippet?: string;
+  content?: string;
+  summary?: string;
+  pubDate?: string;
+  isoDate?: string;
+  enclosure?: { url?: string };
+}): string {
   if (typeof item.guid === "string" && item.guid !== "") return item.guid;
-  return item.link || item.title || crypto.randomUUID();
+  if (item.link) return item.link;
+  if (item.title) return item.title;
+  const fallback = [item.isoDate, item.pubDate, item.enclosure?.url, item.contentSnippet, item.summary, item.content]
+    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .join("\0");
+  if (fallback) {
+    return `anon:${createHash("sha256").update(fallback).digest("hex").slice(0, 32)}`;
+  }
+  return crypto.randomUUID();
 }
 
 /** The article address: its link, or its guid when the feed gives only that and the guid is a web address. */

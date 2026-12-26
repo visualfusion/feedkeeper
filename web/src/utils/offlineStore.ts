@@ -24,6 +24,7 @@ export interface OfflineFilter {
   folderId?: number;
   unreadOnly?: boolean;
   bookmarkedOnly?: boolean;
+  publishedSince?: string;
   search?: string;
   limit?: number;
   offset?: number;
@@ -86,12 +87,31 @@ export function offlineItems(snapshot: OfflineSnapshot): Item[] {
 
 /** Apply the list filters to the offline copy; `items` should already include pending changes. */
 export function filterOffline(items: Item[], feedFolders: OfflineSnapshot["feedFolders"], filter: OfflineFilter): Item[] {
-  const needle = filter.search?.trim().toLowerCase();
+  const sinceMs = filter.publishedSince ? Date.parse(filter.publishedSince) : Number.NaN;
+  const tokens = (filter.search?.trim().toLowerCase() ?? "").split(/\s+/).filter(Boolean);
+  let wantAudio = false;
+  let wantVideo = false;
+  let wantNotes = false;
+  const textTokens: string[] = [];
+  for (const token of tokens) {
+    if (token === "has:audio") wantAudio = true;
+    else if (token === "has:video") wantVideo = true;
+    else if (token === "has:notes" || token === "has:note") wantNotes = true;
+    else textTokens.push(token);
+  }
+  const needle = textTokens.join(" ");
   const matching = items.filter((item) => {
     if (filter.bookmarkedOnly && !item.bookmarked) return false;
     if (filter.unreadOnly && !filter.bookmarkedOnly && item.read) return false;
     if (filter.feedId && item.feed_id !== filter.feedId) return false;
     if (filter.folderId && feedFolders[item.feed_id] !== filter.folderId) return false;
+    if (Number.isFinite(sinceMs)) {
+      const itemTs = Date.parse(item.published_at ?? "");
+      if (!Number.isFinite(itemTs) || itemTs < sinceMs) return false;
+    }
+    if (wantAudio && !(item.enclosure_url && (!item.enclosure_type || item.enclosure_type.toLowerCase().startsWith("audio/")))) return false;
+    if (wantVideo && !(item.enclosure_url && item.enclosure_type?.toLowerCase().startsWith("video/"))) return false;
+    if (wantNotes && !(item as Item & { has_note?: boolean }).has_note) return false;
     if (!needle) return true;
     return [item.title, item.content_snippet, item.full_content_html, item.content_html].some((text) => text?.toLowerCase().includes(needle));
   });

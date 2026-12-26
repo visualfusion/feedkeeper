@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -17,6 +17,7 @@ import { NewspaperGrid } from "../components/NewspaperGrid.tsx";
 import { MediaShowHeader, PodcastEpisodeList, VideoFeedGrid } from "../components/PodcastFeedViews.tsx";
 import { PullToRefresh } from "../components/PullToRefresh.tsx";
 import { textLanguage } from "../utils/japanese.ts";
+import { safeHttpUrl } from "../utils/sanitizeHtml.ts";
 import { getItemsScrollY, setItemsScrollY, resetItemsScrollY } from "../utils/scrollState.ts";
 import { toast } from "../utils/toast.ts";
 import { reportAllRefresh } from "../utils/refreshFeedback.ts";
@@ -73,6 +74,7 @@ export function ItemsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
   const [moreError, setMoreError] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const loadVersion = useRef(0);
@@ -512,6 +514,7 @@ export function ItemsPage() {
     setLoading(true);
     setLoadError(false);
     setMoreError(false);
+    loadingMoreRef.current = false;
     setLoadingMore(false);
     const publishedSince = todayOnly && !bookmarkedOnly ? startOfLocalTodayIso() : undefined;
     try {
@@ -556,12 +559,13 @@ export function ItemsPage() {
   }
 
   async function loadMore() {
-    if (loadingMore || !hasMore) return;
+    if (loadingMoreRef.current || loadingMore || !hasMore) return;
     const version = loadVersion.current;
     const offset =
       effectiveUnreadOnly || bookmarkedOnly
         ? items.filter((i) => (!effectiveUnreadOnly || !i.read) && (!bookmarkedOnly || i.bookmarked)).length
         : nextOffset.current;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     setMoreError(false);
     try {
@@ -590,7 +594,10 @@ export function ItemsPage() {
         setMoreError(true);
       }
     } finally {
-      if (version === loadVersion.current) setLoadingMore(false);
+      if (version === loadVersion.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   }
 
@@ -740,8 +747,13 @@ export function ItemsPage() {
 
   async function toggleRead(item: Item) {
     const nextRead = !item.read;
-    if (item.read) await api.markUnread(item.id);
-    else await api.markRead(item.id);
+    try {
+      if (item.read) await api.markUnread(item.id);
+      else await api.markRead(item.id);
+    } catch {
+      toast.error(t("common.error"));
+      return;
+    }
     announceItemsChanged();
     adjustUnreadCounts([item], nextRead ? -1 : 1);
     setItems((prev) => {
@@ -754,8 +766,13 @@ export function ItemsPage() {
 
   async function toggleBookmark(item: Item) {
     const nextBookmarked = !item.bookmarked;
-    if (item.bookmarked) await api.unbookmarkItem(item.id);
-    else await api.bookmarkItem(item.id);
+    try {
+      if (item.bookmarked) await api.unbookmarkItem(item.id);
+      else await api.bookmarkItem(item.id);
+    } catch {
+      toast.error(t("common.error"));
+      return;
+    }
     // The server archives images in the background, so update the offline copy a little later.
     window.setTimeout(() => void syncOfflineCopy({ force: true }), nextBookmarked ? 20_000 : 0);
     setItems((prev) => {
@@ -905,7 +922,8 @@ export function ItemsPage() {
     setRefreshingAll(true);
     try {
       const res = await api.refreshAllFeeds();
-      await load();
+      await Promise.all([load(), reloadFeeds()]);
+      announceItemsChanged();
       reportAllRefresh(res, t);
     } catch {
       toast.error(t("items.refreshFailed"));
@@ -986,13 +1004,15 @@ export function ItemsPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   });
 
-  const dateFormatter = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
-    dateStyle: "medium",
-  });
+  const dateFormatter = useMemo(
+    () => new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "medium" }),
+    [i18n.resolvedLanguage],
+  );
 
-  const timeFormatter = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
-    timeStyle: "short",
-  });
+  const timeFormatter = useMemo(
+    () => new Intl.DateTimeFormat(i18n.resolvedLanguage, { timeStyle: "short" }),
+    [i18n.resolvedLanguage],
+  );
 
   const currentFolder = currentFolderId !== undefined ? folders.find((folder) => folder.id === currentFolderId) : undefined;
   const currentFeedLabel = currentFeed ? (currentFeed.label ?? currentFeed.title ?? currentFeed.url) : undefined;
@@ -1260,7 +1280,7 @@ export function ItemsPage() {
         <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
           <h2 className="text-lg font-semibold">{t("items.allReadTitle")}</h2>
           <p className="max-w-sm text-sm text-[var(--c-text-muted)]">{t("items.allReadHint")}</p>
-          <button type="button" onClick={() => setUnreadOnly(false)} className="btn-secondary mt-1">{t("items.all")}</button>
+          <button type="button" onClick={() => setUnreadFilter(false)} className="btn-secondary mt-1">{t("items.all")}</button>
         </div>
       ) : items.length === 0 ? (
         <p style={{ color: "var(--c-text-muted)" }}>{bookmarkedOnly && !search ? t("items.noSaved") : search ? t("items.noResults") : t("items.noItems")}</p>
@@ -1282,7 +1302,8 @@ export function ItemsPage() {
             const pubDate = item.published_at ? new Date(item.published_at) : null;
             const isFocused = focusedItemId === item.id;
             const mediaKind = itemMediaKind(item);
-            const letterboxed = isYouTubeLetterboxThumbnail(item.image_url);
+            const safeImageUrl = item.image_url ? safeHttpUrl(item.image_url) : null;
+            const letterboxed = isYouTubeLetterboxThumbnail(safeImageUrl);
 
             return (
               <li
@@ -1295,14 +1316,15 @@ export function ItemsPage() {
                 style={{ opacity: item.read ? 0.6 : 1 }}
               >
                 <div className="flex flex-col sm:flex-row sm:items-stretch justify-between gap-3 sm:gap-0">
-                  {item.image_url && (
+                  {safeImageUrl && (
                     <div
                       className="relative order-first w-[calc(100%+2rem)] -mx-4 -mt-4 sm:m-0 sm:w-52 sm:min-w-52 h-48 sm:h-auto sm:self-stretch overflow-hidden shrink-0 border-b sm:border-b-0 sm:border-r bg-[var(--c-bg)] group transition-opacity hover:opacity-90 block"
                       style={{ borderColor: "var(--c-border)" }}
                     >
                       <img
-                        src={item.image_url}
+                        src={safeImageUrl}
                         alt=""
+                        referrerPolicy="no-referrer"
                         className={`w-full h-full object-cover transition-transform duration-200 ${letterboxed ? "scale-[1.35] group-hover:scale-[1.4]" : "group-hover:scale-105"}`}
                         loading="lazy"
                         onError={(e) => {
