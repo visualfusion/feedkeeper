@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, type Item } from "../api/client.js";
 import { sanitizeHtml, leadingArticleImage, estimateReadingTime, safeHttpUrl } from "../utils/sanitizeHtml.js";
-import { breakJapaneseHtml, textLanguage } from "../utils/japanese.js";
+import { textLanguage } from "../utils/japanese.js";
 import { hasCommandModifier, isEditableTarget, openSafeExternalUrl } from "../utils/keyboard.js";
 import { useModalDialog } from "../utils/useModalDialog.ts";
 import { Favicon } from "./Favicon.js";
@@ -225,7 +225,7 @@ export function ArticleReaderModal({
   const sanitizedContent = useMemo(() => {
     if (!item) return "";
     if (activeContentHtml) {
-      return breakJapaneseHtml(sanitizeHtml(activeContentHtml, { heroImageUrl, baseUrl: item.link, paywallLabel: t("reader.paywallRead") }));
+      return sanitizeHtml(activeContentHtml, { heroImageUrl, baseUrl: item.link, paywallLabel: t("reader.paywallRead") });
     }
     return "";
   }, [item, activeContentHtml, heroImageUrl, t]);

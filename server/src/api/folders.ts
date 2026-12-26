@@ -88,6 +88,14 @@ foldersRouter.delete("/:folderId", (req, res) => {
 
 foldersRouter.post("/:folderId/read", requireCapability("sync"), (req, res) => {
   const folderId = Number(req.params.folderId);
+  if (!Number.isInteger(folderId) || folderId <= 0) {
+    res.status(400).json({ error: "invalid_folder_id" });
+    return;
+  }
+  if (!findFolderById(req.user!.id, folderId)) {
+    res.status(404).json({ error: "folder_not_found" });
+    return;
+  }
   const updatedCount = markAllRead(req.user!.id, { folderId });
   res.json({ read: updatedCount });
 });

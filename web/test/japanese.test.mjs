@@ -93,8 +93,16 @@ test("breakJapaneseHtml preserves tags, attributes, code blocks, and ruby furiga
 
 test("breakJapaneseHtml composes cleanly after sanitizeHtml without stripping phrase markup", () => {
   const raw = '<p class="article-body" onclick="alert(1)">新機能「あなたの新聞」が登場しました。</p><script>bad()</script>';
-  const output = breakJapaneseHtml(sanitizeHtml(raw));
-  assert.doesNotMatch(output, /<script|onclick/i);
-  assert.match(output, /<span class="nb">「あなたの新聞」<\/span>/);
-  assert.match(output, /<wbr>/);
+  const sanitized = sanitizeHtml(raw);
+  const output = breakJapaneseHtml(sanitized);
+  assert.doesNotMatch(sanitized, /<script|onclick|article-body/i);
+  assert.match(sanitized, /<span class="nb">「あなたの新聞」<\/span>/);
+  assert.match(sanitized, /<wbr>/);
+  assert.equal(output, sanitized, "re-running breakJapaneseHtml is idempotent");
+
+  const attrPayload = '<p><a href="https://example.com" title="x>「あ」<form>">本文のテストです。</a></p>';
+  const broken = breakJapaneseHtml(attrPayload);
+  const parsed = new DOMParser().parseFromString(broken, "text/html");
+  assert.equal(parsed.querySelector("form"), null);
+  assert.equal(parsed.querySelector("a")?.getAttribute("title"), "x>「あ」<form>");
 });

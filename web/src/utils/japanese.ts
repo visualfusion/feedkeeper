@@ -509,38 +509,7 @@ export function segmentJapaneseText(text: string, allowUnbreakable = true): Japa
   return segments;
 }
 
-function renderSegmentsToHtml(segments: JapaneseSegment[]): string {
-  return segments
-    .map((seg) => {
-      if (seg.kind === "wbr") return "<wbr>";
-      if (seg.kind === "nb") return `<span class="nb">${seg.value}</span>`;
-      return seg.value;
-    })
-    .join("");
-}
-
-function tagName(tag: string): string {
-  const match = /^<\/?([a-zA-Z0-9-]+)/.exec(tag);
-  if (!match) return "";
-  return (tag.startsWith("</") ? "/" : "") + match[1]!.toLowerCase();
-}
-
-function isOpeningTag(tag: string, name: string): boolean {
-  return (
-    !name.startsWith("/") &&
-    name.length > 0 &&
-    !VOID_TAGS.has(name) &&
-    !tag.endsWith("/>") &&
-    !tag.startsWith("<!")
-  );
-}
-
-function openersToCarry(text: string, html: string, nextIndex: number): string {
-  if (nextIndex >= html.length) return "";
-  const close = html.indexOf(">", nextIndex);
-  if (close === -1) return "";
-  const tag = html.slice(nextIndex, close + 1);
-  if (!isOpeningTag(tag, tagName(tag))) return "";
+function trailingOpeners(text: string): string {
   const chars = Array.from(text);
   let count = 0;
   for (let i = chars.length - 1; i >= 0; i--) {
@@ -550,62 +519,122 @@ function openersToCarry(text: string, html: string, nextIndex: number): string {
   return count > 0 && count < chars.length ? chars.slice(chars.length - count).join("") : "";
 }
 
+function isCarriableInlineElement(node: Node | null): boolean {
+  if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
+  const el = node as Element;
+  const tag = el.tagName.toLowerCase();
+  return !SKIPPED_HTML_TAGS.has(tag) && !VOID_TAGS.has(tag) && !BLOCK_BOUNDARY_TAGS.has(tag) && !el.classList.contains("nb");
+}
+
+function lastJapaneseChar(text: string): string | null {
+  const last = Array.from(text).at(-1);
+  return last && isJapaneseCode(last.codePointAt(0)!) ? last : null;
+}
+
+interface BreakWalkState {
+  previousEnd: string | null;
+  carried: string;
+  inSummary: boolean;
+}
+
+function walkJapaneseNodes(parent: Node, doc: Document, state: BreakWalkState): void {
+  const flushCarriedBefore = (reference: Node | null) => {
+    if (!state.carried) return;
+    parent.insertBefore(doc.createTextNode(state.carried), reference);
+    state.carried = "";
+  };
+
+  for (const child of Array.from(parent.childNodes)) {
+    if (child.nodeType === Node.ELEMENT_NODE) {
+      const el = child as Element;
+      const tag = el.tagName.toLowerCase();
+      if (SKIPPED_HTML_TAGS.has(tag)) {
+        flushCarriedBefore(el);
+        continue;
+      }
+      if (el.classList.contains("nb")) {
+        flushCarriedBefore(el);
+        state.previousEnd = lastJapaneseChar(el.textContent ?? "");
+        continue;
+      }
+      if (tag === "wbr") {
+        flushCarriedBefore(el);
+        state.previousEnd = null;
+        continue;
+      }
+      if (BLOCK_BOUNDARY_TAGS.has(tag)) {
+        flushCarriedBefore(el);
+        state.previousEnd = null;
+        if (!VOID_TAGS.has(tag)) {
+          const prevInSummary = state.inSummary;
+          if (tag === "summary") state.inSummary = true;
+          walkJapaneseNodes(el, doc, state);
+          if (state.carried) {
+            el.appendChild(doc.createTextNode(state.carried));
+            state.carried = "";
+          }
+          state.inSummary = prevInSummary;
+          state.previousEnd = null;
+        }
+        continue;
+      }
+      if (VOID_TAGS.has(tag)) {
+        flushCarriedBefore(el);
+        continue;
+      }
+      walkJapaneseNodes(el, doc, state);
+      continue;
+    }
+
+    if (child.nodeType !== Node.TEXT_NODE) continue;
+
+    let text = state.carried + (child.nodeValue ?? "");
+    state.carried = "";
+    if (isCarriableInlineElement(child.nextSibling)) {
+      const openers = trailingOpeners(text);
+      if (openers) {
+        state.carried = openers;
+        text = text.slice(0, text.length - openers.length);
+      }
+    }
+
+    const fragment = doc.createDocumentFragment();
+    const first = Array.from(text)[0];
+    if (state.previousEnd && first && allowsBreak(state.previousEnd, first)) {
+      fragment.appendChild(doc.createElement("wbr"));
+    }
+    for (const seg of segmentJapaneseText(text, !state.inSummary)) {
+      if (seg.kind === "wbr") {
+        fragment.appendChild(doc.createElement("wbr"));
+      } else if (seg.kind === "nb") {
+        const span = doc.createElement("span");
+        span.className = "nb";
+        span.textContent = seg.value;
+        fragment.appendChild(span);
+      } else if (seg.value) {
+        fragment.appendChild(doc.createTextNode(seg.value));
+      }
+    }
+    parent.replaceChild(fragment, child);
+    state.previousEnd = lastJapaneseChar(text);
+  }
+}
+
+/** Inserts `<wbr>` and `<span class="nb">` phrase break hints directly on a parsed DOM element. */
+export function applyJapaneseBreaksToElement(root: Element, doc: Document): void {
+  if (!containsKana(root.textContent ?? "")) return;
+  const state: BreakWalkState = { previousEnd: null, carried: "", inSummary: false };
+  walkJapaneseNodes(root, doc, state);
+  if (state.carried) {
+    root.appendChild(doc.createTextNode(state.carried));
+  }
+}
+
 /** Inserts `<wbr>` and `<span class="nb">` phrase break hints into sanitized HTML containing Japanese text. */
 export function breakJapaneseHtml(html: string): string {
   if (!containsKana(html)) return html;
-
-  let result = "";
-  let index = 0;
-  let skipping: string | null = null;
-  let inSummary = false;
-  let previousEnd: string | null = null;
-  let carried = "";
-
-  while (index < html.length) {
-    if (html[index] === "<") {
-      const close = html.indexOf(">", index);
-      if (close !== -1) {
-        const tag = html.slice(index, close + 1);
-        const name = tagName(tag);
-        if (carried && !isOpeningTag(tag, name)) {
-          result += carried;
-          carried = "";
-        }
-        result += tag;
-        if (!skipping && SKIPPED_HTML_TAGS.has(name)) {
-          skipping = name;
-        } else if (skipping && name === `/${skipping}`) {
-          skipping = null;
-        }
-        if (name === "summary") inSummary = true;
-        else if (name === "/summary") inSummary = false;
-        if (BLOCK_BOUNDARY_TAGS.has(name)) {
-          previousEnd = null;
-        }
-        index = close + 1;
-        continue;
-      }
-    }
-
-    const next = html.indexOf("<", index);
-    const endIdx = next === -1 ? html.length : next;
-    let text = html.slice(index, endIdx);
-    if (!skipping) {
-      text = carried + text;
-      carried = openersToCarry(text, html, endIdx);
-      if (carried) text = text.slice(0, text.length - carried.length);
-      const first = Array.from(text)[0];
-      if (previousEnd && first && allowsBreak(previousEnd, first)) {
-        result += "<wbr>";
-      }
-      result += renderSegmentsToHtml(segmentJapaneseText(text, !inSummary));
-      const last = Array.from(text).at(-1);
-      previousEnd = last && isJapaneseCode(last.codePointAt(0)!) ? last : null;
-    } else {
-      result += text;
-    }
-    index = endIdx;
-  }
-
-  return result + carried;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  if (!containsKana(doc.body.textContent ?? "")) return html;
+  applyJapaneseBreaksToElement(doc.body, doc);
+  return doc.body.innerHTML;
 }

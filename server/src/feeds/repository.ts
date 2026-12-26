@@ -938,14 +938,16 @@ export function refreshFeedPollInterval(feedId: number): void {
 export function markAllRead(userId: number, filter?: number | { feedId?: number; folderId?: number }): number {
   const feedId = typeof filter === "number" ? filter : filter?.feedId;
   const folderId = typeof filter === "object" ? filter?.folderId : undefined;
+  if (feedId !== undefined && (!Number.isInteger(feedId) || feedId <= 0)) return 0;
+  if (folderId !== undefined && (!Number.isInteger(folderId) || folderId <= 0)) return 0;
   const conditions = ["s.user_id = ?"];
   const params: unknown[] = [userId, userId];
 
-  if (feedId) {
+  if (feedId !== undefined) {
     conditions.push("i.feed_id = ?");
     params.push(feedId);
   }
-  if (folderId) {
+  if (folderId !== undefined) {
     conditions.push("s.folder_id = ?");
     params.push(folderId);
   }

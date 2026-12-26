@@ -5,7 +5,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { config } from "../config.js";
 import { getUserCapabilities, hasUserCapability } from "../auth/capabilities.js";
-import { hasTotp, securityVersion, sessionIsSecure } from "../auth/security.js";
+import { createBrowserSession, hasTotp, sessionIsSecure } from "../auth/security.js";
 import { verifyPasswordOrDummy } from "../auth/password.js";
 import { findUserByEmail, findUserById } from "../auth/users.js";
 import type { TokenScope } from "../auth/tokens.js";
@@ -392,7 +392,7 @@ oauthAuthorizeRouter.post("/oauth/authorize/login", sameOriginOnly, loginLimiter
     return;
   }
   if (hasTotp(user.id)) { res.redirect(303, `/login?next=${encodeURIComponent(returnTo)}`); return; }
-  req.session = { userId: user.id, securityVersion: securityVersion(user.id) };
+  req.session = createBrowserSession(user.id);
   res.redirect(303, returnTo);
 });
 

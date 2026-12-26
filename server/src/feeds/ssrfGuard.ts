@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { Agent as HttpsAgent } from "node:https";
 import type { LookupFunction } from "node:net";
 import ipaddr from "ipaddr.js";
-import { Agent } from "undici";
+import { Agent, buildConnector } from "undici";
 
 const BENCHMARK_NETWORK = ipaddr.parse("198.18.0.0") as ipaddr.IPv4;
 
@@ -90,7 +90,18 @@ const guardedLookup: LookupFunction = (hostname, options, callback) => {
 
 export function createPublicDispatcher(): Agent {
   if (privateFeedsAllowed()) return new Agent();
-  return new Agent({ connect: { lookup: guardedLookup } });
+  const baseConnect = buildConnector({ lookup: guardedLookup });
+  return new Agent({
+    connect(options, callback) {
+      // Node's net.connect skips `lookup` for IP literals; guard them explicitly before dialing.
+      const host = options.hostname.replace(/^\[|\]$/g, "");
+      if (ipaddr.isValid(host) && !isPublicIp(host)) {
+        callback(new SsrfBlockedError(host), null);
+        return;
+      }
+      baseConnect(options, callback);
+    },
+  });
 }
 
 /** The same guard for libraries that use Node's https module, such as web-push. */

@@ -16,7 +16,7 @@ services:
       - PUBLIC_URL=${SERVICE_URL_FEEDKEEPER:-http://localhost:3000}
       - TRUST_PROXY=true
       - SESSION_SECRET=${SERVICE_PASSWORD_64_FEEDKEEPER:-}
-      - ALLOW_SIGNUP=${ALLOW_SIGNUP:-true}
+      - ALLOW_SIGNUP=${ALLOW_SIGNUP:-false}
       - DATABASE_PATH=/app/data/feedkeeper.sqlite
       - AUTO_CLEANUP_ENABLED=true
     volumes:
