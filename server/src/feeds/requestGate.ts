@@ -118,7 +118,6 @@ export class RequestGate {
     this.clearGapTimer();
     this.gapDueAt = dueAt;
     this.gapTimer = setTimeout(() => { this.gapTimer = undefined; this.gapDueAt = 0; this.pump(); }, ms);
-    this.gapTimer.unref();
   }
   private clearGapTimer() {
     if (!this.gapTimer) return;
