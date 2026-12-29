@@ -158,6 +158,7 @@ export interface FeedRowProps {
   refreshing: boolean;
   /** Briefly marks a feed that was just added. */
   highlighted?: boolean;
+  hideUnreadCount?: boolean;
   folderOptions: SelectOption[];
   intervalOptions: SelectOption[];
   onEdit: (editing: boolean) => void;
@@ -176,7 +177,7 @@ export interface FeedRowProps {
 }
 
 /** One subscription: favicon, name, source and health at a glance, actions tucked into a menu. */
-export function FeedRow({ feed, editing, refreshing, highlighted = false, folderOptions, intervalOptions, onEdit, onRefresh, onMarkRead, onUnsubscribe, onSaved, drag }: FeedRowProps) {
+export function FeedRow({ feed, editing, refreshing, highlighted = false, hideUnreadCount = false, folderOptions, intervalOptions, onEdit, onRefresh, onMarkRead, onUnsubscribe, onSaved, drag }: FeedRowProps) {
   const { t, i18n } = useTranslation();
   const { syncAllowed } = usePlanLimits();
   const name = feed.label ?? feed.title ?? feed.url;
@@ -290,7 +291,7 @@ export function FeedRow({ feed, editing, refreshing, highlighted = false, folder
           )}
         </div>
 
-        {feed.unread_count > 0 && (
+        {!hideUnreadCount && feed.unread_count > 0 && (
           <Link
             to={`/items?feed=${feed.id}`}
             draggable={false}

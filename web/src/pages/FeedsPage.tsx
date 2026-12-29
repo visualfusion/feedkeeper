@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type Feed, type Folder } from "../api/client.ts";
@@ -16,6 +16,7 @@ import { reportFeedRefresh, reportAllRefresh } from "../utils/refreshFeedback.ts
 import { DownloadIcon, FolderIcon, PlusIcon, RefreshIcon, SearchIcon, UploadIcon } from "../components/feeds/icons.tsx";
 import { SectionIcon } from "../components/SectionIcon.tsx";
 import { useLibrarySidebar } from "../contexts/LibrarySidebarContext.tsx";
+import { getHideUnreadCounts, subscribeHideUnreadCounts } from "../utils/readingSettings.ts";
 
 const POLL_PRESETS = [5, 15, 30, 60, 180, 360, 720, 1440];
 const UNCATEGORIZED = "none";
@@ -143,6 +144,7 @@ export function FeedsPage() {
       .filter((group) => group.feeds.length > 0);
   }, [allGroups, filter, query]);
 
+  const hideUnreadCounts = useSyncExternalStore(subscribeHideUnreadCounts, getHideUnreadCounts);
   const totalUnread = feeds.reduce((sum, feed) => sum + feed.unread_count, 0);
   const failingCount = feeds.filter((feed) => feed.last_error).length;
   // Reordering only makes sense on the unfiltered list.
@@ -283,7 +285,8 @@ export function FeedsPage() {
           <h1 className="text-2xl font-semibold">{t("feeds.title")}</h1>
           {!loading && feeds.length > 0 && (
             <p className="mt-1 text-sm text-[var(--c-text-muted)]">
-              {t("feeds.feedCount", { count: feeds.length })} · {t("feeds.unread", { count: totalUnread })}
+              {t("feeds.feedCount", { count: feeds.length })}
+              {!hideUnreadCounts && ` · ${t("feeds.unread", { count: totalUnread })}`}
               {failingCount > 0 && (
                 <>
                   {" · "}
@@ -379,7 +382,7 @@ export function FeedsPage() {
                       <h2 className="truncate text-xs font-semibold tracking-[0.08em] uppercase text-[var(--c-text-muted)]">{group.name}</h2>
                       <span className="shrink-0 text-xs text-[var(--c-text-muted)]">
                         {t("feeds.feedCount", { count: group.feeds.length })}
-                        {unread > 0 && ` · ${t("feeds.unread", { count: unread })}`}
+                        {!hideUnreadCounts && unread > 0 && ` · ${t("feeds.unread", { count: unread })}`}
                       </span>
                     </div>
                     <ul className="card divide-y divide-[var(--c-border)]">
@@ -390,6 +393,7 @@ export function FeedsPage() {
                           editing={editingFeedId === feed.id}
                           refreshing={refreshingIds.has(feed.id)}
                           highlighted={highlightedId === feed.id}
+                          hideUnreadCount={hideUnreadCounts}
                           folderOptions={folderOptions}
                           intervalOptions={intervalOptions}
                           onEdit={(editing) => setEditingFeedId(editing ? feed.id : null)}

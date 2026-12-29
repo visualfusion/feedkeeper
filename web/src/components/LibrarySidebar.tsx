@@ -8,6 +8,7 @@ import type { PageExtension } from "../extensions/host.ts";
 import { Favicon } from "./Favicon.tsx";
 import { SectionIcon } from "./SectionIcon.tsx";
 import { feedErrorMessage } from "../utils/feedError.ts";
+import { getHideUnreadCounts, subscribeHideUnreadCounts } from "../utils/readingSettings.ts";
 
 const EXPANDED_FOLDERS_KEY = "feedkeeper_expanded_folders";
 const DESKTOP_SIDEBAR_QUERY = "(min-width: 1024px)";
@@ -123,6 +124,7 @@ export function LibrarySidebar({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, isDesktop, onClose]);
 
+  const hideUnreadCounts = useSyncExternalStore(subscribeHideUnreadCounts, getHideUnreadCounts);
   const totalUnread = feeds.reduce((sum, feed) => sum + (feed.unread_count || 0), 0);
   const ungroupedFeeds = feeds.filter((feed) => feed.folder_id == null);
 
@@ -179,7 +181,7 @@ export function LibrarySidebar({
             />
           );
         })()}
-        {unread > 0 && (
+        {!hideUnreadCounts && unread > 0 && (
           <span className="shrink-0 text-xs tabular-nums text-[var(--c-text-muted)]">
             {unread}
           </span>
@@ -258,7 +260,7 @@ export function LibrarySidebar({
         >
           <CircleDashed className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{t("items.unread")}</span>
-          {totalUnread > 0 && (
+          {!hideUnreadCounts && totalUnread > 0 && (
             <span className="shrink-0 text-xs tabular-nums text-[var(--c-text-muted)]">
               {totalUnread}
             </span>
@@ -333,7 +335,7 @@ export function LibrarySidebar({
                     >
                       <SectionIcon symbol={folder.icon_symbol} className="h-4 w-4 shrink-0" />
                       <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-                      {unread > 0 && (
+                      {!hideUnreadCounts && unread > 0 && (
                         <span className="shrink-0 text-xs tabular-nums text-[var(--c-text-muted)]">
                           {unread}
                         </span>

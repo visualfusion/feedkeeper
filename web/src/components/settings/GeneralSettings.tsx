@@ -11,11 +11,14 @@ import { toast } from "../../utils/toast.ts";
 import {
   getConfirmMarkAllRead,
   getHideHeaderLogo,
+  getHideUnreadCounts,
   getMarkReadOnScroll,
   setConfirmMarkAllRead,
   setHideHeaderLogo,
+  setHideUnreadCounts,
   setMarkReadOnScroll,
   subscribeHideHeaderLogo,
+  subscribeHideUnreadCounts,
 } from "../../utils/readingSettings.ts";
 import { AppStoreBadge, SettingsCard, SettingRow, Toggle } from "./ui.tsx";
 
@@ -170,6 +173,7 @@ export function GeneralSettings() {
   const [markReadOnScroll, setMarkReadOnScrollState] = useState(getMarkReadOnScroll);
   const [confirmMarkAllRead, setConfirmMarkAllReadState] = useState(getConfirmMarkAllRead);
   const hideHeaderLogo = useSyncExternalStore(subscribeHideHeaderLogo, getHideHeaderLogo);
+  const hideUnreadCounts = useSyncExternalStore(subscribeHideUnreadCounts, getHideUnreadCounts);
 
   return (
     <div className="flex flex-col gap-4">
@@ -186,6 +190,14 @@ export function GeneralSettings() {
             label={t("settings.hideHeaderLogo")}
             checked={hideHeaderLogo}
             onChange={(checked) => setHideHeaderLogo(checked)}
+          />
+        </SettingRow>
+        <SettingRow label={t("settings.hideUnreadCounts")} hint={t("settings.hideUnreadCountsHint")} htmlFor="hide-unread-counts-toggle" inline>
+          <Toggle
+            id="hide-unread-counts-toggle"
+            label={t("settings.hideUnreadCounts")}
+            checked={hideUnreadCounts}
+            onChange={(checked) => setHideUnreadCounts(checked)}
           />
         </SettingRow>
       </SettingsCard>

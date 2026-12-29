@@ -325,6 +325,8 @@
     "themeHint": "ライト、ダーク、またはシステムに合わせる。",
     "hideHeaderLogo": "FeedKeeperロゴを非表示",
     "hideHeaderLogoHint": "ヘッダーのロゴを非表示にし、ナビゲーションを左端から表示します。",
+    "hideUnreadCounts": "未読件数を非表示",
+    "hideUnreadCountsHint": "サイドバーとフィード一覧の未読記事数を非表示にします。",
     "mcpStepToken": "下でトークンを作成してコピーします。",
     "mcpStepUrl": "MCPクライアントにこのURLのサーバーを追加します。",
     "mcpStepHeader": "トークンを「Authorization: Bearer <token>」ヘッダーで送信します。",
