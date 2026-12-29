@@ -190,7 +190,6 @@ export function McpSettings() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <CustomSelect
-                  size="sm"
                   value={grant.scope}
                   onChange={(value) => void onChangeGrantScope(grant, value as Token["scope"])}
                   options={scopeOptions}
@@ -253,7 +252,6 @@ export function McpSettings() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <CustomSelect
-                  size="sm"
                   value={token.scope}
                   onChange={(value) => void onChangeTokenScope(token, value as Token["scope"])}
                   options={scopeOptions}
