@@ -54,6 +54,7 @@ import { readingMinutesOf } from "../../feeds/readingTime.js";
 import { readingPositions, serializeItem, serializeSubscriptionDetail } from "./serialize.js";
 import { mediaPositions, upsertMediaPosition } from "../../feeds/mediaPosition.js";
 import { dismissEdition, editionCandidates, ensureEditionSchema, getArchivedEdition, getEdition, getEditionState, listEditionArchive, type ServerEdition } from "../../native/editions.js";
+import { downgradeEditionLayoutToV1 } from "../../native/editionLayout.js";
 import { getEditionFeedback, resetEditionFeedback, setEditionFeedback } from "../../native/editionFeedback.js";
 import { getNativePreferences, patchNativePreferences } from "../../native/preferences.js";
 import { NativeError } from "../../native/requests.js";
@@ -705,9 +706,21 @@ function layoutImages(rows: Row[], req: Request): Map<number, { url: string | nu
   return new Map(prepared.map((row) => [row.id, { url: row.image_url ?? null, focus: imageFocus(originals.get(row.id)) }]));
 }
 
+function requestedLayoutVersion(req: Request): 1 | 2 {
+  return req.query.layoutVersion === "2" ? 2 : 1;
+}
+
+function forClientLayout(edition: ServerEdition, version: 1 | 2): ServerEdition {
+  if (version === 1 && edition.layout?.version === 2) {
+    return { ...edition, layout: downgradeEditionLayoutToV1(edition.layout, edition.overview, edition.itemIds) };
+  }
+  return edition;
+}
+
 function editionResponse(req: Request, edition: ServerEdition) {
-  const byId = new Map(findItemsForUser(req.user!.id, edition.itemIds).map((row) => [row.id, row]));
-  const rows = edition.itemIds
+  const localized = forClientLayout(edition, requestedLayoutVersion(req));
+  const byId = new Map(findItemsForUser(req.user!.id, localized.itemIds).map((row) => [row.id, row]));
+  const rows = localized.itemIds
     .map((id) => byId.get(id))
     .filter((row): row is NonNullable<typeof row> => Boolean(row));
   const progress = readingPositions(req.user!.id, rows.map((r) => r.id));
@@ -716,7 +729,7 @@ function editionResponse(req: Request, edition: ServerEdition) {
   const prepared = prepare(rows, req, req.query.images === "proxy" ? "proxy" : "original", false);
   const layoutImage = layoutImages(rows, req);
   return {
-    ...edition,
+    ...localized,
     items: prepared.map((row) => ({
       ...serializeItem(row, progress, false, hasNotes.has(row.id), mediaProgress),
       readingMinutes: readingMinutesOf(row),
@@ -753,7 +766,8 @@ resourcesRouter.get("/edition", (req, res) => {
 
 resourcesRouter.get("/edition/state", (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
-  res.json(getEditionState(req.user!.id));
+  const state = getEditionState(req.user!.id);
+  res.json(state.edition ? { ...state, edition: forClientLayout(state.edition, requestedLayoutVersion(req)) } : state);
 });
 
 resourcesRouter.get("/edition/archive", (req, res) => {

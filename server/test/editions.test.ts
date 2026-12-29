@@ -157,7 +157,7 @@ test("server editions and app preferences keep devices in step without changing 
     assert.throws(() => publish(withBlocks([{ type: "banner", itemId: a }])), isError("invalid_layout"), "unknown block types are rejected when publishing");
     assert.throws(() => publish(withBlocks([{ type: "lead", itemId: a, colour: "red" }])), isError("invalid_layout"), "unknown fields are rejected");
     assert.throws(() => publish({ layout: { ...layout, character: "loud" } }), isError("invalid_layout"));
-    assert.throws(() => publish({ layout: { ...layout, version: 2 } }), isError("invalid_layout"));
+    assert.throws(() => publish({ layout: { ...layout, version: 3 } }), isError("invalid_layout"));
     assert.throws(() => publish(withBlocks([{ type: "lead", itemId: a, kicker: "A full sentence." }])), isError("invalid_layout"), "a kicker is a label, not a sentence");
     assert.throws(() => publish(withBlocks([{ type: "briefs", itemIds: [a] }])), isError("invalid_layout"), "briefs need at least two stories");
     assert.throws(() => publish(withBlocks([])), isError("invalid_layout"));
@@ -362,4 +362,87 @@ test("edition boundaries follow user zones, including DST and a late issue spann
   assert.equal(nextEditionBoundary(new Date("2026-10-04T04:20:59Z"), "Asia/Kolkata").toISOString(), "2026-10-04T05:30:00.000Z");
   assert.equal(canonicalArticleUrl("https://example.test/story?id=3&utm_source=rss#top"), "https://example.test/story?id=3");
   assert.notEqual(canonicalArticleUrl("https://example.test/story?id=3"), canonicalArticleUrl("https://example.test/story?id=4"));
+});
+
+test("layout v2 validates section/spread blocks and downgrades cleanly to v1 per request", async () => {
+  const { checkEditionLayout, downgradeEditionLayoutToV1, editionLayoutSchema } = await import("../src/native/editionLayout.js");
+  const { db, runMigrations } = await import("../src/db/index.js");
+  const { createPersonalAccessToken } = await import("../src/auth/tokens.js");
+  const repo = await import("../src/feeds/repository.js");
+  const editions = await import("../src/native/editions.js");
+  const { v1Router } = await import("../src/api/v1/index.js");
+  runMigrations();
+  const owner = Number(db.prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, 'hash', 'V2')").run(`v2-${randomUUID()}@example.test`).lastInsertRowid);
+  const source = Number(db.prepare("INSERT INTO feeds (url, title) VALUES (?, ?)").run(`https://${randomUUID()}.test/rss`, "Feed").lastInsertRowid);
+  repo.subscribe(owner, source);
+  const add = (title: string) => Number(db.prepare("INSERT INTO items (feed_id, guid, title, content_snippet, content_html, published_at, link) VALUES (?, ?, ?, ?, '<p>Readable body</p>', ?, ?)").run(
+    source, randomUUID(), title, "Enough readable snippet text for this edition item.", new Date().toISOString(), `https://example.test/${randomUUID()}`,
+  ).lastInsertRowid);
+  const [a, b, c, d, e, f] = [add("Lead"), add("Dossier 1"), add("Dossier 2"), add("Spread 1"), add("Spread 2"), add("Single Overview")];
+  const overview = [
+    { heading: "Shared Topic", segments: [{ text: "According to " }, { text: "Feed", itemId: b }, { text: " and " }, { text: "Feed", itemId: c }] },
+    { heading: "Single Topic", segments: [{ text: "Summary by " }, { text: "Feed", itemId: f }] },
+  ];
+  const v2Layout = {
+    version: 2 as const,
+    character: "calm" as const,
+    blocks: [
+      { type: "lead" as const, itemId: a, kicker: "Top" },
+      { type: "dossier" as const, topic: 1, itemIds: [b, c] },
+      { type: "section" as const, title: "Tech" },
+      { type: "spread" as const, stories: [{ itemId: d }, { itemId: e }] },
+      { type: "feature" as const, itemId: f },
+    ],
+  };
+  assert.ok(editionLayoutSchema.safeParse(v2Layout).success);
+  checkEditionLayout(v2Layout, [a, b, c, d, e, f], overview.length);
+  const v1 = downgradeEditionLayoutToV1(v2Layout, overview, [a, b, c, d, e, f]);
+  assert.equal(v1.version, 1);
+  assert.ok(v1.blocks.every((block) => block.type !== "section" && block.type !== "spread"));
+  assert.ok(v1.blocks.some((block) => block.type === "dossier" && block.topic === 1 && block.itemIds.length === 2));
+  assert.ok(v1.blocks.some((block) => block.type === "dossier" && block.topic === 2 && block.itemIds[0] === f));
+  checkEditionLayout(v1, [a, b, c, d, e, f], overview.length);
+
+  const published = editions.publishCuratedEdition(owner, { itemIds: [a, b, c, d, e, f], overview, layout: v2Layout, expectedRevision: 0 });
+  const token = createPersonalAccessToken(owner, "reader", "read").token;
+  const app = express(); app.use(express.json()); app.use("/api/v1", v1Router);
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
+  const get = async (path: string) => (await fetch(base + path, { headers: { authorization: `Bearer ${token}` } })).json();
+  try {
+    const legacy = await get("/edition");
+    assert.equal(legacy.layout.version, 1);
+    assert.ok(legacy.layout.blocks.every((block: { type: string }) => block.type !== "section" && block.type !== "spread"));
+    const modern = await get("/edition?layoutVersion=2");
+    assert.equal(modern.layout.version, 2);
+    assert.ok(modern.layout.blocks.some((block: { type: string }) => block.type === "section"));
+    assert.ok(modern.layout.blocks.some((block: { type: string }) => block.type === "spread"));
+    const legacyState = await get("/edition/state");
+    assert.equal(legacyState.edition.layout.version, 1);
+    const modernState = await get("/edition/state?layoutVersion=2");
+    assert.equal(modernState.edition.layout.version, 2);
+    const legacyArchive = await get(`/edition/archive/${published.id}`);
+    assert.equal(legacyArchive.layout.version, 1);
+    assert.ok(legacyArchive.layout.blocks.every((block: { type: string }) => block.type !== "section" && block.type !== "spread"));
+    const modernArchive = await get(`/edition/archive/${published.id}?layoutVersion=2`);
+    assert.equal(modernArchive.layout.version, 2);
+    assert.ok(modernArchive.layout.blocks.some((block: { type: string }) => block.type === "section"));
+  } finally { server.close(); }
+
+  // Repacking > 24 blocks keeps every story without slicing off trailing blocks.
+  const manyIds = Array.from({ length: 24 }, (_, idx) => idx + 1);
+  const manyV2 = {
+    version: 2 as const,
+    character: "calm" as const,
+    blocks: [
+      { type: "lead" as const, itemId: 1 },
+      { type: "section" as const, title: "S1" },
+      ...manyIds.slice(1).map((id) => ({ type: "standard" as const, stories: [{ itemId: id }] })),
+    ],
+  };
+  const repacked = downgradeEditionLayoutToV1(manyV2, null, manyIds);
+  assert.equal(repacked.version, 1);
+  assert.ok(repacked.blocks.length <= 24);
+  const repackedIds = repacked.blocks.flatMap((block) => block.type === "standard" ? block.stories.map((s) => s.itemId) : "itemIds" in block ? block.itemIds : block.type === "section" ? [] : [block.itemId]);
+  assert.deepEqual([...repackedIds].sort((x, y) => x - y), manyIds);
 });
