@@ -2,6 +2,14 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.65.0] - 2026-12-29
+
+### Added
+- Added a browser appearance setting to hide unread article counts in the sidebar and feeds overview while keeping the Unread view accessible.
+
+### Fixed
+- Matched the MCP access-level selector height in settings to the adjacent action buttons.
+
 ## [0.64.0] - 2026-12-29
 
 ### Added
