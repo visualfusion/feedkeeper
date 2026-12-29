@@ -145,7 +145,7 @@ export function SettingsPage() {
   );
 
   const adminSections = available.filter((section) => section.admin && !section.group);
-  const extensionGroups = groupSettingsSections(extension);
+  const extensionGroups = groupSettingsSections(extension.filter((section) => Boolean(section.group)));
   const groupHeading = "mt-4 mb-1 px-2.5 text-xs font-semibold tracking-[0.08em] uppercase text-[var(--c-text-muted)]";
 
   const listGroups: Array<{ key: string; heading?: string; sections: Section[] }> = [

@@ -12,6 +12,7 @@ test("a host adds settings sections and hides built-in ones, and everything it h
     sections: [
       section("tenants"),
       section("overview", { group: "Betrieb", shortLabel: "Start", icon: ["M4 6h16"], iconFill: true }),
+      section("paper", { group: undefined }),
       section("account"),                       // clashes with a built-in section
       section("tenants", { label: "Again" }),   // repeats an id: the first one counts
       section("Bad ID"),                        // not a valid id
@@ -25,8 +26,9 @@ test("a host adds settings sections and hides built-in ones, and everything it h
   });
   const result = resolveSettingsExtensions(host, builtIn, false);
   assert.deepEqual([...result.hidden].sort(), ["database", "users"]);
-  assert.deepEqual(result.sections.map((entry) => entry.id), ["tenants", "overview"]);
+  assert.deepEqual(result.sections.map((entry) => entry.id), ["tenants", "overview", "paper"]);
   assert.equal(result.sections[0].label, "Label tenants");
+  assert.equal(result.sections[2].group, undefined);
 });
 
 test("sections for administrators stay hidden from everyone else", () => {

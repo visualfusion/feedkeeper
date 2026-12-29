@@ -25,8 +25,8 @@ export interface SettingsExtensionSection {
   /** No longer shown: narrow screens list the sections with `label` and `description`. Still accepted so existing hosts keep working. */
   shortLabel?: string;
   description: string;
-  /** Heading in the navigation. Sections with the same group are listed together, in order of appearance. */
-  group: string;
+  /** Heading in the navigation. Sections with the same group are listed together, in order of appearance. Omit to list the section in the main group. */
+  group?: string;
   /** Path data (`d` attributes) of a 24×24 stroked icon. */
   icon?: string[];
   /** Fill the icon paths with `currentColor` instead of stroking them (for solid brand marks). */
@@ -105,7 +105,7 @@ function validSection(value: unknown): value is SettingsExtensionSection {
   if (!isObject(value)) return false;
   return (
     typeof value.id === "string" && ID_PATTERN.test(value.id) &&
-    isText(value.label, 80) && isText(value.description, 300) && isText(value.group, 60) &&
+    isText(value.label, 80) && isText(value.description, 300) && (value.group === undefined || isText(value.group, 60)) &&
     (value.shortLabel === undefined || isText(value.shortLabel, 40)) &&
     (value.icon === undefined || (Array.isArray(value.icon) && value.icon.length <= 8 && value.icon.every((path) => typeof path === "string" && path.length <= 400))) &&
     (value.iconFill === undefined || typeof value.iconFill === "boolean") &&
