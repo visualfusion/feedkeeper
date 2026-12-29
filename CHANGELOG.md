@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.64.0] - 2026-12-29
+
+### Added
+- Added `PATCH /api/tokens/:tokenId` and `PATCH /api/oauth-grants/:grantId` to switch personal access tokens and connected OAuth apps between read-only and read-write access without generating a new token or re-authorizing.
+- Added an inline access-level selector to each personal access token and connected AI assistant row in MCP settings.
+
 ## [0.63.0] - 2026-12-26
 
 ### Security
