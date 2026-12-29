@@ -23,15 +23,6 @@ function CopyButton({ value }: { value: string }) {
   );
 }
 
-function ScopeBadge({ scope }: { scope: Token["scope"] }) {
-  const { t } = useTranslation();
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${scope === "write" ? "bg-[var(--c-danger-bg)] text-[var(--c-danger)]" : "bg-[var(--c-mobile-nav-active)] text-[var(--c-text-muted)]"}`}>
-      {scope === "read" ? t("settings.tokenReadOnly") : t("settings.tokenReadWrite")}
-    </span>
-  );
-}
-
 export function McpSettings() {
   const { t, i18n } = useTranslation();
   const [tokens, setTokens] = useState<Token[]>([]);
@@ -39,8 +30,21 @@ export function McpSettings() {
   const [name, setName] = useState("");
   const [scope, setScope] = useState<Token["scope"]>("read");
   const [freshToken, setFreshToken] = useState<string | null>(null);
+  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const mcpUrl = `${window.location.origin}/mcp`;
   const dateFormatter = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "medium" });
+  const scopeOptions = [
+    {
+      value: "read",
+      label: t("settings.tokenReadOnly"),
+      icon: <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--c-text-muted)]/60" aria-hidden="true" />,
+    },
+    {
+      value: "write",
+      label: t("settings.tokenReadWrite"),
+      icon: <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--c-danger)]" aria-hidden="true" />,
+    },
+  ];
 
   async function load() {
     const [nextTokens, nextGrants] = await Promise.all([api.listTokens(), api.listOAuthGrants()]);
@@ -58,6 +62,28 @@ export function McpSettings() {
     setFreshToken(token);
     setName("");
     await load();
+  }
+
+  async function onChangeTokenScope(token: Token, nextScope: Token["scope"]) {
+    if (nextScope === token.scope) return;
+    setUpdatingKey(`token:${token.id}`);
+    try {
+      const updated = await api.updateTokenScope(token.id, nextScope);
+      setTokens((prev) => prev.map((entry) => (entry.id === updated.id ? updated : entry)));
+    } finally {
+      setUpdatingKey(null);
+    }
+  }
+
+  async function onChangeGrantScope(grant: OAuthGrant, nextScope: Token["scope"]) {
+    if (nextScope === grant.scope) return;
+    setUpdatingKey(`grant:${grant.id}`);
+    try {
+      const updated = await api.updateOAuthGrantScope(grant.id, nextScope);
+      setGrants((prev) => prev.map((entry) => (entry.id === updated.id ? updated : entry)));
+    } finally {
+      setUpdatingKey(null);
+    }
   }
 
   async function onDelete(token: Token) {
@@ -151,11 +177,10 @@ export function McpSettings() {
           <SettingBlock><p className="text-sm text-[var(--c-text-muted)]">{t("settings.noConnectedApps")}</p></SettingBlock>
         ) : (
           grants.map((grant) => (
-            <div key={grant.id} className="flex items-center gap-3 py-3.5">
+            <div key={grant.id} className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium">{grant.client_name}</span>
-                  <ScopeBadge scope={grant.scope} />
                 </div>
                 <p className="mt-0.5 truncate text-xs text-[var(--c-text-muted)]">
                   {t("settings.tokenCreatedOn", { date: dateFormatter.format(new Date(grant.created_at)) })}
@@ -163,9 +188,20 @@ export function McpSettings() {
                   {grant.last_used_at ? t("settings.tokenLastUsed", { time: formatRelativeTime(new Date(grant.last_used_at), i18n.resolvedLanguage) }) : t("settings.tokenNeverUsed")}
                 </p>
               </div>
-              <button type="button" onClick={() => onDisconnect(grant)} className="btn-secondary shrink-0 hover:text-[var(--c-danger)]">
-                {t("settings.disconnectApp")}
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <CustomSelect
+                  size="sm"
+                  value={grant.scope}
+                  onChange={(value) => void onChangeGrantScope(grant, value as Token["scope"])}
+                  options={scopeOptions}
+                  disabled={updatingKey === `grant:${grant.id}`}
+                  ariaLabel={t("settings.tokenScopeLabel", { name: grant.client_name })}
+                  className="flex-1 sm:w-48 sm:flex-none"
+                />
+                <button type="button" onClick={() => onDisconnect(grant)} className="btn-secondary shrink-0 hover:text-[var(--c-danger)]">
+                  {t("settings.disconnectApp")}
+                </button>
+              </div>
             </div>
           ))
         )}
@@ -191,10 +227,7 @@ export function McpSettings() {
             <CustomSelect
               value={scope}
               onChange={(value) => setScope(value as Token["scope"])}
-              options={[
-                { value: "read", label: t("settings.tokenReadOnly") },
-                { value: "write", label: t("settings.tokenReadWrite") },
-              ]}
+              options={scopeOptions}
               className="sm:w-48"
             />
             <button type="submit" className="btn-primary shrink-0">{t("settings.createToken")}</button>
@@ -205,11 +238,10 @@ export function McpSettings() {
           <SettingBlock><p className="text-sm text-[var(--c-text-muted)]">{t("settings.noTokens")}</p></SettingBlock>
         ) : (
           tokens.map((token) => (
-            <div key={token.id} className="flex items-center gap-3 py-3.5">
+            <div key={token.id} className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium">{token.name}</span>
-                  <ScopeBadge scope={token.scope} />
                 </div>
                 <p className="mt-0.5 truncate text-xs text-[var(--c-text-muted)]">
                   <code>{token.token_prefix}…</code>
@@ -219,9 +251,20 @@ export function McpSettings() {
                   {token.last_used_at ? t("settings.tokenLastUsed", { time: formatRelativeTime(new Date(token.last_used_at), i18n.resolvedLanguage) }) : t("settings.tokenNeverUsed")}
                 </p>
               </div>
-              <button type="button" onClick={() => onDelete(token)} className="btn-secondary shrink-0 hover:text-[var(--c-danger)]">
-                {t("settings.deleteToken")}
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <CustomSelect
+                  size="sm"
+                  value={token.scope}
+                  onChange={(value) => void onChangeTokenScope(token, value as Token["scope"])}
+                  options={scopeOptions}
+                  disabled={updatingKey === `token:${token.id}`}
+                  ariaLabel={t("settings.tokenScopeLabel", { name: token.name })}
+                  className="flex-1 sm:w-48 sm:flex-none"
+                />
+                <button type="button" onClick={() => onDelete(token)} className="btn-secondary shrink-0 hover:text-[var(--c-danger)]">
+                  {t("settings.deleteToken")}
+                </button>
+              </div>
             </div>
           ))
         )}

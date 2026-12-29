@@ -206,6 +206,22 @@ export function listGrantsForUser(userId: number): GrantSummary[] {
     .all(userId);
 }
 
+export function updateGrantScope(userId: number, grantId: number, scope: TokenScope): GrantSummary | null {
+  const result = db
+    .prepare("UPDATE oauth_grants SET scope = ? WHERE id = ? AND user_id = ?")
+    .run(scope, grantId, userId);
+  if (result.changes === 0) return null;
+  return (
+    db
+      .prepare<[number, number], GrantSummary>(
+        `SELECT g.id, c.client_name, g.scope, g.created_at, g.last_used_at
+         FROM oauth_grants g JOIN oauth_clients c ON c.client_id = g.client_id
+         WHERE g.id = ? AND g.user_id = ?`,
+      )
+      .get(grantId, userId) ?? null
+  );
+}
+
 export function deleteGrant(userId: number, grantId: number): boolean {
   return db.prepare("DELETE FROM oauth_grants WHERE id = ? AND user_id = ?").run(grantId, userId).changes > 0;
 }

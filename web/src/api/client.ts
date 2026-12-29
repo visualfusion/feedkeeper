@@ -432,8 +432,12 @@ export const api = {
   listTokens: () => request<Token[]>("/tokens"),
   createToken: (name: string, scope: "read" | "write") =>
     request<{ id: number; token: string }>("/tokens", { method: "POST", body: JSON.stringify({ name, scope }) }),
+  updateTokenScope: (id: number, scope: "read" | "write") =>
+    request<Token>(`/tokens/${id}`, { method: "PATCH", body: JSON.stringify({ scope }) }),
   deleteToken: (id: number) => request<void>(`/tokens/${id}`, { method: "DELETE" }),
   listOAuthGrants: () => request<OAuthGrant[]>("/oauth-grants"),
+  updateOAuthGrantScope: (id: number, scope: "read" | "write") =>
+    request<OAuthGrant>(`/oauth-grants/${id}`, { method: "PATCH", body: JSON.stringify({ scope }) }),
   deleteOAuthGrant: (id: number) => request<void>(`/oauth-grants/${id}`, { method: "DELETE" }),
 
   getRetention: () => request<{ settings: RetentionSettings; stats: DatabaseStats }>("/system/retention"),

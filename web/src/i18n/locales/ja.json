@@ -231,6 +231,7 @@
     "createToken": "トークンを作成",
     "tokenReadOnly": "読み取り専用",
     "tokenReadWrite": "読み取りと書き込み",
+    "tokenScopeLabel": "{{name}}のアクセス権限",
     "tokenNamePlaceholder": "トークン名（例：「Claude Desktop」）",
     "tokenCreated": "トークンを作成しました",
     "tokenCreatedHint": "今すぐコピーしてください。二度と表示されません。",

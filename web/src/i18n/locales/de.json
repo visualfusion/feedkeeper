@@ -231,6 +231,7 @@
     "createToken": "Token erstellen",
     "tokenReadOnly": "Nur lesen",
     "tokenReadWrite": "Lesen und schreiben",
+    "tokenScopeLabel": "Zugriffsebene für {{name}}",
     "tokenNamePlaceholder": "Token-Name (z. B. \"Claude Desktop\")",
     "tokenCreated": "Token erstellt",
     "tokenCreatedHint": "Jetzt kopieren — es wird nicht erneut angezeigt.",

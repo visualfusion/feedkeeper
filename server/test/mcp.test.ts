@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import express from "express";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
@@ -8,7 +10,8 @@ test("MCP cursors isolate users and read-only tokens expose no write tools", asy
   process.env.SESSION_SECRET = "test-session-secret-at-least-32-characters";
 
   const { db, runMigrations } = await import("../src/db/index.js");
-  const { createPersonalAccessToken, resolveToken } = await import("../src/auth/tokens.js");
+  const { createPersonalAccessToken, resolveToken, updateTokenScope } = await import("../src/auth/tokens.js");
+  const { tokensRouter } = await import("../src/api/tokens.js");
   const { subscribe } = await import("../src/feeds/repository.js");
   const { listItemsPage, getItemForMcp } = await import("../src/mcp/items.js");
   const { createMcpServerForUser } = await import("../src/mcp/server.js");
@@ -41,6 +44,51 @@ test("MCP cursors isolate users and read-only tokens expose no write tools", asy
   const writeToken = createPersonalAccessToken(ownerId, "writer", "write");
   assert.deepEqual(resolveToken(readToken.token), { userId: ownerId, scope: "read", kind: "api", tokenId: readToken.id });
   assert.deepEqual(resolveToken(writeToken.token), { userId: ownerId, scope: "write", kind: "api", tokenId: writeToken.id });
+
+  const deviceToken = createPersonalAccessToken(ownerId, "Phone", "write", { platform: "iOS", appVersion: "1.0" });
+  const promoted = updateTokenScope(ownerId, readToken.id, "write");
+  assert.equal(promoted?.scope, "write");
+  assert.equal("token_hash" in promoted!, false);
+  assert.equal(resolveToken(readToken.token)?.scope, "write");
+  assert.equal(updateTokenScope(otherId, readToken.id, "read"), null);
+  assert.equal(resolveToken(readToken.token)?.scope, "write");
+  assert.equal(updateTokenScope(ownerId, deviceToken.id, "read"), null);
+  assert.equal(resolveToken(deviceToken.token)?.scope, "write");
+  assert.equal(updateTokenScope(ownerId, readToken.id, "read")?.scope, "read");
+  assert.equal(resolveToken(readToken.token)?.scope, "read");
+
+  const tokenApp = express();
+  tokenApp.use(express.json());
+  tokenApp.use((req, _res, next) => {
+    const user = req.headers["x-test-user"];
+    req.session = (user ? { userId: Number(user) } : {}) as typeof req.session;
+    next();
+  });
+  tokenApp.use("/api/tokens", tokensRouter);
+  const tokenServer = tokenApp.listen(0);
+  try {
+    const tokenBase = `http://127.0.0.1:${(tokenServer.address() as AddressInfo).port}`;
+    const patchToken = (id: string | number, body: unknown, user = ownerId) =>
+      fetch(`${tokenBase}/api/tokens/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-test-user": String(user) },
+        body: JSON.stringify(body),
+      });
+    const okRes = await patchToken(readToken.id, { scope: "write" });
+    assert.equal(okRes.status, 200);
+    const okBody = (await okRes.json()) as Record<string, unknown>;
+    assert.equal(okBody.scope, "write");
+    assert.equal("token_hash" in okBody, false);
+    assert.equal(resolveToken(readToken.token)?.scope, "write");
+    assert.equal((await patchToken(readToken.id, { scope: "read" })).status, 200);
+    assert.equal(resolveToken(readToken.token)?.scope, "read");
+    assert.equal((await patchToken(readToken.id, { scope: "admin" })).status, 400);
+    assert.equal((await patchToken("invalid", { scope: "write" })).status, 400);
+    assert.equal((await patchToken(readToken.id, { scope: "write" }, otherId)).status, 404);
+    assert.equal((await patchToken(deviceToken.id, { scope: "read" })).status, 404);
+  } finally {
+    tokenServer.close();
+  }
 
   for (const scope of ["read", "write"] as const) {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

@@ -104,6 +104,25 @@ export function listTokensForUser(userId: number): Omit<PersonalAccessToken, "to
     .map(({ token_hash, ...rest }) => rest);
 }
 
+export function updateTokenScope(
+  userId: number,
+  tokenId: number,
+  scope: TokenScope,
+): Omit<PersonalAccessToken, "token_hash"> | null {
+  const result = db
+    .prepare("UPDATE personal_access_tokens SET scope = ? WHERE id = ? AND user_id = ? AND kind = 'api'")
+    .run(scope, tokenId, userId);
+  if (result.changes === 0) return null;
+  const row = db
+    .prepare<[number, number], PersonalAccessToken>(
+      "SELECT * FROM personal_access_tokens WHERE id = ? AND user_id = ? AND kind = 'api'",
+    )
+    .get(tokenId, userId);
+  if (!row) return null;
+  const { token_hash: _hash, ...rest } = row;
+  return rest;
+}
+
 export function deleteToken(userId: number, tokenId: number): void {
   tokenLastTouch.delete(tokenId);
   db.prepare("DELETE FROM personal_access_tokens WHERE id = ? AND user_id = ? AND kind = 'api'").run(tokenId, userId);

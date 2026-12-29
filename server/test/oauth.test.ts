@@ -10,6 +10,7 @@ test("a connector signs in with OAuth, PKCE and a consent page, then reaches /mc
   process.env.PUBLIC_URL = "http://localhost:3000";
   const { db, runMigrations } = await import("../src/db/index.js");
   const { oauthAuthorizeRouter, oauthPublicRouter } = await import("../src/oauth/routes.js");
+  const { oauthGrantsRouter } = await import("../src/api/oauth.js");
   const { mcpRouter } = await import("../src/mcp/http.js");
   const { v1Router } = await import("../src/api/v1/index.js");
   const { resolveToken } = await import("../src/auth/tokens.js");
@@ -18,6 +19,9 @@ test("a connector signs in with OAuth, PKCE and a consent page, then reaches /mc
 
   const userId = Number(
     db.prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)").run("oauth-owner@example.test", hashPassword("correct horse battery"), "Owner").lastInsertRowid,
+  );
+  const otherUserId = Number(
+    db.prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)").run("oauth-other@example.test", hashPassword("correct horse battery"), "Other").lastInsertRowid,
   );
 
   // Stand-in for the cookie session: the test names the signed-in user in a header.
@@ -31,6 +35,7 @@ test("a connector signs in with OAuth, PKCE and a consent page, then reaches /mc
     next();
   });
   app.use(oauthAuthorizeRouter);
+  app.use("/api/oauth-grants", oauthGrantsRouter);
   app.use("/api/v1", v1Router);
   app.use("/mcp", mcpRouter);
   const server = app.listen(0);
@@ -187,9 +192,49 @@ test("a connector signs in with OAuth, PKCE and a consent page, then reaches /mc
     assert.equal(listed[0]!.client_name, "ChatGPT <script>");
     assert.equal(listed[0]!.scope, "write");
     assert.equal(deleteGrant(userId + 1, listed[0]!.id), false);
-    const replay = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: refresh });
+
+    // Grant scope can be switched between write and read live, without re-authorizing.
+    const patchGrant = (id: string | number, body: unknown, user = userId) =>
+      fetch(`${base}/api/oauth-grants/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-test-user": String(user) },
+        body: JSON.stringify(body),
+      });
+    const listMcpTools = async (token: string): Promise<string[]> => {
+      const response = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+      });
+      assert.equal(response.status, 200);
+      const text = await response.text();
+      const dataLine = text.split("\n").find((line) => line.startsWith("data: "));
+      const payload = JSON.parse(dataLine ? dataLine.slice(6) : text) as { result?: { tools?: Array<{ name: string }> } };
+      return (payload.result?.tools ?? []).map((tool) => tool.name);
+    };
+    const grantId = listed[0]!.id;
+    const rotatedAccess = rotated.body.access_token as string;
+    const rotatedRefresh = rotated.body.refresh_token as string;
+    assert.equal((await listMcpTools(rotatedAccess)).includes("mark_read"), true);
+    const toRead = await patchGrant(grantId, { scope: "read" });
+    assert.equal(toRead.status, 200);
+    assert.equal(((await toRead.json()) as { scope: string }).scope, "read");
+    assert.equal(resolveToken(rotatedAccess)?.scope, "read");
+    assert.equal((await listMcpTools(rotatedAccess)).includes("mark_read"), false);
+    assert.equal((await patchGrant(grantId, { scope: "write" }, otherUserId)).status, 404);
+    assert.equal((await patchGrant(grantId, { scope: "invalid" })).status, 400);
+    assert.equal((await patchGrant("bad", { scope: "write" })).status, 400);
+    const toWrite = await patchGrant(grantId, { scope: "write" });
+    assert.equal(toWrite.status, 200);
+    assert.equal(((await toWrite.json()) as { scope: string }).scope, "write");
+    assert.equal((await listMcpTools(rotatedAccess)).includes("mark_read"), true);
+    const refreshedAfterToggle = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: rotatedRefresh });
+    assert.equal(refreshedAfterToggle.status, 200);
+    assert.equal(refreshedAfterToggle.body.scope, "mcp:read mcp:write");
+
+    const replay = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: rotatedRefresh });
     assert.equal(replay.body.error, "invalid_grant");
-    assert.equal((await mcpInitialize(rotated.body.access_token as string)).status, 401);
+    assert.equal((await mcpInitialize(refreshedAfterToggle.body.access_token as string)).status, 401);
 
     // Access tokens expire; revocation removes a grant by either token.
     const third = await post("/oauth/authorize/decision", { ...fields, decision: "allow", grant_scope: "write" }, asUser);

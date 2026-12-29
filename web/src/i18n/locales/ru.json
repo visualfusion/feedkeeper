@@ -239,6 +239,7 @@
     "createToken": "Создать токен",
     "tokenReadOnly": "Только чтение",
     "tokenReadWrite": "Чтение и запись",
+    "tokenScopeLabel": "Уровень доступа для {{name}}",
     "tokenNamePlaceholder": "Имя токена (например, «Claude Desktop»)",
     "tokenCreated": "Токен создан",
     "tokenCreatedHint": "Скопируйте сейчас — он больше не будет показан.",
