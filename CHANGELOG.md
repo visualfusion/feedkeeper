@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.0] - 2026-12-29
+
+### Added
+- Added edition layout v2 support with `section` header blocks, asymmetric 2/3 + 1/3 `spread` blocks, and up to 40 blocks per layout.
+- Added `?layoutVersion=2` negotiation on `GET /api/v1/edition`, `GET /api/v1/edition/state`, `GET /api/v1/edition/archive/:editionId`, and `POST /api/v1/edition/generate` with deterministic v2-to-v1 downgrade for older clients.
+
 ## [0.66.0] - 2026-12-29
 
 ### Added
