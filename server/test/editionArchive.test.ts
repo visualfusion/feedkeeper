@@ -15,7 +15,7 @@ test("7-day edition archive persists metadata, excludes active issue, and saniti
   runMigrations();
 
   let seq = 0;
-  const now = new Date("2026-12-25T10:00:00.000Z");
+  const now = new Date();
   const daysAgo = (days: number, hours = 0) => new Date(now.getTime() - (days * 86_400_000 + hours * 3_600_000));
 
   function makeUser() {
