@@ -58,6 +58,8 @@ test("locales and OAuth pages follow terminology and typography rules across de,
     "リーガルノーティス",
     "データ保護",
     "カテゴリ",
+    "フォルダー",
+    "フォルダ",
     "ブックマーク",
     "アーカイブ",
     "フィード登録",
@@ -67,8 +69,8 @@ test("locales and OAuth pages follow terminology and typography rules across de,
   const spaceBeforeUnit = /\d\s+[%€]/;
   const halfWidthPunctuationAfterJa = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー][?!]/u;
   const halfWidthColonAfterJa = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー]:\s/u;
-  const folderWithoutLongVowel = /フォルダ(?!ー)/;
   const browserWithoutLongVowel = /ブラウザ(?!ー)/;
+  const legacyFolderOrCategoryEn = /\b(?:folder|folders|category|categories|uncategorized)\b/i;
 
   for (const code of locales) {
     for (const [key, text] of entriesOf(load(code))) {
@@ -77,12 +79,12 @@ test("locales and OAuth pages follow terminology and typography rules across de,
         for (const term of forbiddenEn) {
           assert.ok(!text.includes(term), `en.json (${key}): forbidden term "${term}" in "${text}"`);
         }
+        assert.doesNotMatch(text, legacyFolderOrCategoryEn, `en.json (${key}): use Section/Sections instead of folder/category in "${text}"`);
       }
       if (code === "ja") {
         for (const term of forbiddenJa) {
           assert.ok(!text.includes(term), `ja.json (${key}): forbidden term "${term}" in "${text}"`);
         }
-        assert.doesNotMatch(text, folderWithoutLongVowel, `ja.json (${key}): use フォルダー instead of フォルダ`);
         assert.doesNotMatch(text, browserWithoutLongVowel, `ja.json (${key}): use ブラウザー instead of ブラウザ`);
         assert.doesNotMatch(text, halfWidthPunctuationAfterJa, `ja.json (${key}): use full-width ？/！ in "${text}"`);
         assert.doesNotMatch(text, halfWidthColonAfterJa, `ja.json (${key}): use full-width ： in "${text}"`);
@@ -97,6 +99,6 @@ test("locales and OAuth pages follow terminology and typography rules across de,
   for (const term of forbiddenJa) {
     assert.ok(!oauthPages.includes(term), `oauth/pages.ts: forbidden Japanese term "${term}"`);
   }
-  assert.doesNotMatch(oauthPages, folderWithoutLongVowel, "oauth/pages.ts: use フォルダー instead of フォルダ");
+  assert.doesNotMatch(oauthPages, legacyFolderOrCategoryEn, "oauth/pages.ts: use sections instead of folders/categories");
   assert.doesNotMatch(oauthPages, browserWithoutLongVowel, "oauth/pages.ts: use ブラウザー instead of ブラウザ");
 });
