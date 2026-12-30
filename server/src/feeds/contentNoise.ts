@@ -379,6 +379,20 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     }
     // Raw text-only embed leftover inside reader HTML (e.g. "Embed <iframe src=...>").
     if (/^(?:Download\s+)?Embed\s*<iframe\b[^>]*>(?:[\s\S]*?<\/iframe>)?\s*$/i.test(text)) { drop(block, "embed-leftover"); continue; }
+    // Newsletter intro boilerplate near the start of an article (EN/DE).
+    if (position < 6 && chars.before(block) <= 400 && !block.querySelector("img, picture, video, audio")) {
+      if (
+        /^(?:Good\s+(?:morning|afternoon|evening)\.\s+)?You['’]re\s+reading\s+(?:the\s+)?[^.!?\n]{2,60}\s+newsletter\./i.test(text) ||
+        /^Stay\s+up\s+to\s+date\s+with\s+our\s+[^.!?\n]{2,60}\s+newsletter\b/i.test(text) ||
+        /^(?:Guten\s+(?:Morgen|Tag|Abend)\.\s+)?(?:Du\s+liest|Sie\s+lesen)\s+(?:gerade\s+)?(?:den|unseren)\s+[^.!?\n]{2,60}[- ]?Newsletter\./i.test(text) ||
+        /^Bleib(?:e|en\s+Sie)?\s+mit\s+unserem\s+[^.!?\n]{2,60}[- ]?Newsletter\s+auf\s+dem\s+Laufenden\./i.test(text)
+      ) {
+        drop(block, "newsletter-intro");
+        continue;
+      }
+      if (/^[（(]関連記事[）)]$/u.test(text)) { drop(block, "related-inline"); continue; }
+    }
+    if (/^[（(]関連記事[）)]$/u.test(text)) { drop(block, "related-inline"); continue; }
     // Standalone caption toggle buttons (e.g. NPR "hide caption").
     if (/^(?:hide|show|toggle)\s+caption$|^Bildunterschrift\s+(?:ein|aus)blenden$|^キャプションを(?:表示|閉じる)$/i.test(text)) { drop(block, "caption-toggle"); continue; }
     // Broken voting widget progress text (e.g. "0 / 10 picked").
@@ -414,7 +428,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     }
     if (text.length <= 200 && /^\d{1,2}:\d{2}\b/.test(text) && /\bAutoplay\b/i.test(text)) { drop(block, "player"); continue; }
     if (text.length <= 160 && LANGUAGE_NAMES.filter(name => text.includes(name)).length >= 4) { drop(block, "language-switch"); continue; }
-    if (position < 10 && text.length >= 30) {
+    if (position < 10 && text.length >= 25) {
       const key = normalized(text);
       if (seen.has(key)) { drop(block, "repeat"); continue; }
       seen.add(key);
@@ -936,14 +950,25 @@ export function derivedText(html: string | null | undefined, title?: string | nu
   });
 
   const kept = entries.filter((_, index) => !dropped.has(index) && (cutAt < 0 || index < cutAt));
+  // Drop a standalone single-word section/kicker label when it is the very first block and prose follows.
+  const LEADING_KICKER_ONLY = /^(?:Hintergrund|Marktbericht|Analyse|Kommentar|Interview|Gastbeitrag|Einordnung|Faktencheck|Presseschau|science|politics|economy|tech|opinion|analysis|review|news|解説|分析|特集|速報)$/iu;
+  if (kept.length > 1 && LEADING_KICKER_ONLY.test(kept[0]!.text)) {
+    kept.shift();
+  }
   let text = "";
   for (let i = 0; i < kept.length; i++) {
     const entry = kept[i]!;
     if (i > 0) {
       const prev = kept[i - 1]!;
-      const sep = prev.element.tagName === "LI" && entry.element.tagName === "LI" && !/[.!?。！？:;·]$/.test(prev.text)
-        ? " · "
-        : " ";
+      let sep = " ";
+      if (prev.element.tagName === "LI" && entry.element.tagName === "LI" && !/[.!?。！？:;·]$/.test(prev.text)) {
+        sep = " · ";
+      } else if (
+        (/^H[1-6]$/.test(prev.element.tagName) || prev.text.length <= 140) &&
+        !/[.!?。！？:;·–—]$/.test(prev.text)
+      ) {
+        sep = " — ";
+      }
       text += sep;
     }
     text += entry.text;
@@ -977,9 +1002,19 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   // Raw or escaped iframe embed blocks and trailing "Download Embed" leftovers from audio players.
   /\s*(?:Download\s+)?(?:Embed\s*)?(?:<iframe\b[^>]*>(?:[\s\S]*?<\/iframe>)?|&lt;iframe\b[\s\S]*?&lt;\/iframe&gt;)/gi,
   /\s*Download\s+Embed(?=\s|$)/gi,
-  // Generic login/account prompts at the start of a summary or lead.
-  /^(?:Sign|Log)\s+in\s+to\s+your\s+[\w.-]+\s+account\.?\s+(?=\S)/i,
-  /^Melde\s+dich\s+in\s+deinem\s+[\w.-]+[- ]?Konto\s+an\.?\s+(?=\S)/i,
+  // Newsletter intros at the start of a summary or lead (EN/DE).
+  /^(?:Good\s+(?:morning|afternoon|evening)\.\s+)?You['’]re\s+reading\s+(?:the\s+)?[^.!?\n]{2,60}\s+newsletter\.\s*(?:[^.!?\n]{0,200}\b(?:inbox|podcast|subscribe|sign\s+up|start\s+your\s+day)[^.!?\n]*\.\s*)*/i,
+  /^Stay\s+up\s+to\s+date\s+with\s+our\s+[^.!?\n]{2,60}\s+newsletter(?:,\s*[^.!?\n]{2,80})?\.\s*/i,
+  /^(?:Guten\s+(?:Morgen|Tag|Abend)\.\s+)?(?:Du\s+liest|Sie\s+lesen)\s+(?:gerade\s+)?(?:den|unseren)\s+[^.!?\n]{2,60}[- ]?Newsletter\.\s*/i,
+  /^Bleib(?:e|en\s+Sie)?\s+mit\s+unserem\s+[^.!?\n]{2,60}[- ]?Newsletter\s+auf\s+dem\s+Laufenden\.\s*/i,
+  // Generic login/account prompts at the start or inline inside a summary or lead (EN/DE/JA).
+  /\s*(?:Sign|Log)\s+in\s+to\s+your\s+[\w.-]+\s+account\.?(?=\s|$)/gi,
+  /\s*Melde\s+dich\s+in\s+deinem\s+[\w.-]+[- ]?Konto\s+an\.?(?=\s|$)/gi,
+  /\s*[\w.-]+アカウントにログイン(?:してください)?[。.]?/gu,
+  // Leading standalone German section/kicker word before prose.
+  /^(?:Hintergrund|Marktbericht|Analyse|Kommentar|Interview|Gastbeitrag|Einordnung|Faktencheck|Presseschau)\s+(?=\p{Lu}[\p{L}]+(?:\s+\p{Ll}|\s+\p{Lu}))/u,
+  // Inline Japanese related-article marker.
+  /\s*[（(]関連記事[）)]\s*/gu,
   // Audio placeholder notices and raw table-of-contents labels at the start.
   /^Audio\s+will\s+be\s+available\s+later\s+today\.?\s+(?=\S)/i,
   /^(?:table\s+of\s+contents|inhaltsverzeichnis|目次)\s*[:：]?\s+(?=\S)/i,
@@ -1065,7 +1100,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 10;
+export const LEAD_VERSION = 11;
 const LEAD_LENGTH = 600;
 
 const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;

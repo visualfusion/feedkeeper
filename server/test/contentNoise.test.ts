@@ -1032,3 +1032,58 @@ test("Japanese publish date patterns match only intended separators", () => {
   const withInvalidSep = derivedText("<p>公開日時: 2026A12B30</p>" + BODY, null);
   assert.match(withInvalidSep, /公開日時: 2026A12B30/);
 });
+
+test("newsletter intros, inline login prompts, German kickers, subheading separators, duplicate leads, and JA related markers are cleaned", () => {
+  // EN & DE newsletter intros in cleanSnippet and cleanReaderHtml
+  assert.equal(
+    cleanSnippet("Good morning. You're reading the Up First newsletter. here to get it delivered to your inbox, and listen to the Up First podcast for all the news you need to start your day. Lawmakers met on Tuesday."),
+    "Lawmakers met on Tuesday.",
+  );
+  assert.equal(
+    cleanSnippet("Stay up to date with our Up First newsletter, sent every weekday morning. Fuel prices shifted in 2026."),
+    "Fuel prices shifted in 2026.",
+  );
+  const deNewsletter = cleanReaderHtml("<p>Guten Morgen. Du liest den Morgen-Newsletter.</p>" + BODY);
+  assert.doesNotMatch(deNewsletter, /Du liest den Morgen-Newsletter/);
+  assert.match(deNewsletter, /ministry confirmed/);
+
+  // Inline login prompts (EN/DE/JA)
+  assert.equal(
+    cleanSnippet("The Russo brothers released a new cut Sign in to your Polygon.com account The film returns to theaters."),
+    "The Russo brothers released a new cut The film returns to theaters.",
+  );
+  assert.equal(
+    cleanSnippet("Ein neuer Bericht Melde dich in deinem Example-Konto an Die Details folgen hier."),
+    "Ein neuer Bericht Die Details folgen hier.",
+  );
+  assert.equal(
+    cleanSnippet("新しい発表がありました。Example.jpアカウントにログインしてください。詳細は以下の通りです。"),
+    "新しい発表がありました。詳細は以下の通りです。",
+  );
+
+  // Leading German section kicker words before prose
+  assert.equal(cleanSnippet("Hintergrund Nach dem Militärschlag bleibt die Lage angespannt."), "Nach dem Militärschlag bleibt die Lage angespannt.");
+  assert.equal(cleanSnippet("Marktbericht Ein turbulentes Börsenjahr geht zu Ende."), "Ein turbulentes Börsenjahr geht zu Ende.");
+  assert.equal(cleanSnippet("Analyse Europas Währungshüter blicken vorsichtig nach vorn."), "Europas Währungshüter blicken vorsichtig nach vorn.");
+
+  // Structural kicker removal and subheading separation in derivedText (needs >= 300 chars of body text)
+  const longBody = "It took three spacewalks to complete the repair and restore cooling across the station modules while flight controllers monitored temperatures continuously from Houston and Munich during the winter maintenance window. ".repeat(2);
+  assert.equal(
+    derivedText(`<p>science</p><p>Three spacewalks = one restored cooling loop</p><p>${longBody}</p>`),
+    `Three spacewalks = one restored cooling loop — ${longBody.trim()}`,
+  );
+  const arsBody = "2026 was a year of regulatory battles across multiple state courts as federal judges examined whether event contracts count as gambling under existing gaming statutes nationwide. ".repeat(2);
+  assert.equal(
+    derivedText(`<h2>Illegal gambling? No, this is just a swap</h2><p>${arsBody}</p>`),
+    arsBody.trim(),
+  );
+
+  // Duplicate lead paragraph near the start (Sportschau style)
+  const dup = "<p>Darts-Profi Max Hopp kämpfte sich stark ins Turnier zurück.</p>";
+  const cleanedDup = cleanReaderHtml(dup + dup + BODY);
+  assert.equal(cleanedDup.match(/Max Hopp kämpfte sich stark/g)?.length, 1);
+
+  // Inline and standalone JA (関連記事)
+  assert.equal(cleanSnippet("調査結果が公表された。(関連記事) 詳細は以下の通り。"), "調査結果が公表された。詳細は以下の通り。");
+  assert.doesNotMatch(cleanReaderHtml("<p>(関連記事)</p>" + BODY), /関連記事/);
+});
