@@ -391,6 +391,8 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
         continue;
       }
       if (/^[（(]関連記事[）)]$/u.test(text)) { drop(block, "related-inline"); continue; }
+      if (/^この記事は[^\n。]{5,180}(?:編集を加えて転載したものです|再編集したものです)/u.test(text)) { drop(block, "reprint-notice"); continue; }
+      if (/^\d{4}\.\d{1,2}\.\d{1,2}\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+posted\s+at\s+\d{1,2}:\d{2}(?:\s+[A-Z]{2,5})?$/i.test(text)) { drop(block, "dateline"); continue; }
     }
     if (/^[（(]関連記事[）)]$/u.test(text)) { drop(block, "related-inline"); continue; }
     // Standalone caption toggle buttons (e.g. NPR "hide caption").
@@ -1015,6 +1017,9 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   /^(?:Hintergrund|Marktbericht|Analyse|Kommentar|Interview|Gastbeitrag|Einordnung|Faktencheck|Presseschau)\s+(?=\p{Lu}[\p{L}]+(?:\s+\p{Ll}|\s+\p{Lu}))/u,
   // Inline Japanese related-article marker.
   /\s*[（(]関連記事[）)]\s*/gu,
+  // Japanese book-excerpt / reprint notice and English "posted at" dateline.
+  /^この記事は[^\n。]{5,180}(?:編集を加えて転載したものです|再編集したものです)[^。\n]*。\s*(?:なお、[^\n。]{0,80}(?:出版当時|公開当時)のものです。\s*)*/u,
+  /^\d{4}\.\d{1,2}\.\d{1,2}\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+posted\s+at\s+\d{1,2}:\d{2}(?:\s+[A-Z]{2,5})?\s*(?:[—–-]\s*)?(?=\S)/i,
   // Audio placeholder notices and raw table-of-contents labels at the start.
   /^Audio\s+will\s+be\s+available\s+later\s+today\.?\s+(?=\S)/i,
   /^(?:table\s+of\s+contents|inhaltsverzeichnis|目次)\s*[:：]?\s+(?=\S)/i,
@@ -1100,7 +1105,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 11;
+export const LEAD_VERSION = 12;
 const LEAD_LENGTH = 600;
 
 const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;

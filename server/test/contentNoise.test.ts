@@ -1087,3 +1087,17 @@ test("newsletter intros, inline login prompts, German kickers, subheading separa
   assert.equal(cleanSnippet("調査結果が公表された。(関連記事) 詳細は以下の通り。"), "調査結果が公表された。詳細は以下の通り。");
   assert.doesNotMatch(cleanReaderHtml("<p>(関連記事)</p>" + BODY), /関連記事/);
 });
+
+test("Japanese book-excerpt reprint notices and posted-at datelines are removed", () => {
+  const reprint = "この記事は関根絵里（著）の書籍『カリフォルニアビジネス』（クロスメディア・パブリッシング、2026年）に、編集を加えて転載したものです（無断転載禁止）。なお、文中の内容・肩書などは全て出版当時のものです。";
+  assert.equal(cleanSnippet(`${reprint} シリコンバレーの成長期に話を伺いました。`), "シリコンバレーの成長期に話を伺いました。");
+  const cleanedReprint = cleanReaderHtml(`<p>${reprint}</p>` + BODY);
+  assert.doesNotMatch(cleanedReprint, /編集を加えて転載したものです/);
+  assert.match(cleanedReprint, /ministry confirmed/);
+
+  const dateline = "2026.12.30 Wed posted at 16:10 JST";
+  assert.equal(cleanSnippet(`${dateline} — 北京（CNN） キューバへの軍事攻撃を命じる前日。`), "北京（CNN） キューバへの軍事攻撃を命じる前日。");
+  const cleanedDateline = cleanReaderHtml(`<p>${dateline}</p>` + BODY);
+  assert.doesNotMatch(cleanedDateline, /posted at 16:10 JST/);
+  assert.match(cleanedDateline, /ministry confirmed/);
+});
