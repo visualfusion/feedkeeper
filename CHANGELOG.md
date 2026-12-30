@@ -2,6 +2,13 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.1] - 2026-12-30
+
+### Fixed
+- Separated line breaks with spaces when deriving plain article leads and stripped raw iframe embeds, login prompts, audio placeholders, table-of-contents labels, image credits, leading author bios, and Japanese paywall boilerplate from teasers.
+- Stripped trailing publisher names and single category breadcrumbs from feed item titles when they repeat the feed title.
+- Discovered icons from site HTML during on-demand feed icon lookups when no icon URL is stored, and rejected completely white PNG icons alongside transparent ones.
+
 ## [0.67.0] - 2026-12-29
 
 ### Added
