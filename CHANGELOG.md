@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.5] - 2026-12-30
+
+### Changed
+- Updated web and build dependencies (`dompurify`, `lucide-react`, `i18next-browser-languagedetector`, `tsx`, `@vitejs/plugin-react`).
+
+### Fixed
+- Cached oversized remote images as unsupported instead of failing image requests repeatedly.
+- Stripped sidebar related-article headings followed by duration-only lists anywhere in extracted reader content.
+- Restricted the Japanese publish date pattern to literal `/`, `-`, `年`, and `月` separators instead of an unintended Unicode character range.
+
 ## [0.67.4] - 2026-12-30
 
 ### Fixed
