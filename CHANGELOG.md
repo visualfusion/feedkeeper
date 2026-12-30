@@ -2,6 +2,14 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.2] - 2026-12-30
+
+### Fixed
+- Decoded fetched article HTML using the response `Content-Type` header or HTML `<meta charset>` before falling back to UTF-8, preventing mojibake on Shift_JIS and other non-UTF-8 pages.
+- Removed raw text iframe embeds, leading kicker-plus-headline duplicates, empty trailing metadata labels, broken voting-widget counters, copyright tails, and repeated `Buy PR` badges from extracted reader content and teasers, and stripped inline photo credits, `weiterlesen auf` links, trailing `more…`, and ethics disclaimers from teasers.
+- Tightened the illustration-credit teaser pattern and kept the feed icon HTML discovery fallback strictly on demand so polling and batch subscriptions issue no extra requests.
+- Applied the all-white PNG icon check only to icons at least 8x8 pixels so 1x1 test images remain valid.
+
 ## [0.67.1] - 2026-12-30
 
 ### Fixed
