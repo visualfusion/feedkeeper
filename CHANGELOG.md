@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.4] - 2026-12-30
+
+### Fixed
+- Prevented lead truncation from splitting on 1-2 digit ordinal dates, single-letter initials, and common German and English abbreviations while keeping 4-digit years as valid sentence endings.
+- Stripped leading Japanese parenthesized update timestamps and article repost notices from derived teasers and snippets.
+
 ## [0.67.3] - 2026-12-30
 
 ### Fixed

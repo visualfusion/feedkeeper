@@ -952,3 +952,38 @@ test("derivedText skips headings, separates list items, drops standalone bylines
     "How does the Earth shower?",
   );
 });
+
+test("leadText does not treat ordinal dates, initials, or common abbreviations as sentence endings", () => {
+  const tagesschau =
+    "Zum Jahreswechsel dürften Diesel und Benzin deutlich teurer werden. Wer sparen will, sollte schnell noch volltanken, rät der Tankstellenverband. Der Tankstellen-Interessenverband sagt einen Preissprung bei Diesel und Benzin ab dem 1. Januar voraus. Super E10 koste ab Neujahr mutmaßlich um die zwei Euro, also etwa 20 Cent mehr als aktuell, sagte Verbandssprecher Herbert Rabl der Rheinischen Post. Beim Diesel gehe es wahrscheinlich hoch von aktuell etwa 2,05 Euro auf um die 2,30 Euro. \"Fahren Sie tanken\", rät Rabl Autofahrern. \".Am 30. Dezember vor 12 Uhr oder in der Nacht zu Silvester und am Silvestervormittag bis 12 Uhr sollten Autofahrer noch einmal tanken.";
+  assert.equal(
+    leadText({ snippet: tagesschau }, 555),
+    "Zum Jahreswechsel dürften Diesel und Benzin deutlich teurer werden. Wer sparen will, sollte schnell noch volltanken, rät der Tankstellenverband. Der Tankstellen-Interessenverband sagt einen Preissprung bei Diesel und Benzin ab dem 1. Januar voraus. Super E10 koste ab Neujahr mutmaßlich um die zwei Euro, also etwa 20 Cent mehr als aktuell, sagte Verbandssprecher Herbert Rabl der Rheinischen Post. Beim Diesel gehe es wahrscheinlich hoch von aktuell etwa 2,05 Euro auf um die 2,30 Euro. \"Fahren Sie tanken\", rät Rabl Autofahrern.",
+  );
+
+  const abbrev =
+    "Die Forschung schreitet in vielen Bereichen voran und liefert neue Erkenntnisse für den Alltag. Darauf weist Dr. Müller hin, wenn es z. B. um langfristige Studien und deren Bewertung durch unabhängige Teams geht.";
+  const abbrevLead = leadText({ snippet: abbrev }, 128);
+  assert.equal(
+    abbrevLead,
+    "Die Forschung schreitet in vielen Bereichen voran und liefert neue Erkenntnisse für den Alltag.",
+  );
+
+  const yearEnd =
+    "Die neue Regelung gilt bundesweit für alle Betriebe mit mehr als zehn Mitarbeitenden im Jahr 2026. Danach soll sie anhand erster Erfahrungen aus der Praxis überprüft werden.";
+  assert.equal(
+    leadText({ snippet: yearEnd }, 120),
+    "Die neue Regelung gilt bundesweit für alle Betriebe mit mehr als zehn Mitarbeitenden im Jahr 2026.",
+  );
+});
+
+test("cleanSnippet removes leading Japanese update timestamps and repost notices", () => {
+  assert.equal(
+    cleanSnippet("(2026年12月30日 16:22更新) ことし最後の取引となった30日の東京株式市場。"),
+    "ことし最後の取引となった30日の東京株式市場。",
+  );
+  assert.equal(
+    cleanSnippet("2025年5月19日の記事を編集して再掲載しています。最新の環境に合わせて内容を更新しました。"),
+    "最新の環境に合わせて内容を更新しました。",
+  );
+});

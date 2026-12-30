@@ -1004,6 +1004,8 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   /^[\p{Lu}][\p{L}'’.-]+\s+[\p{Lu}][\p{L}'’.-]+\s+(?:schreibt\s+über\s+|berichtet\s+über\s+|ist\s+Redakteur(?:in)?\s+)[^.!?\n]{10,160}\.\s+(?=\S)/u,
   // Japanese magazine paywall/navigation boilerplate at head and tail.
   /^[^\n]{0,40}バックナンバー\s+最新号を読む[^)\n）]*[)）]?\s*/u,
+  /^[（(]\s*\d{4}年\d{1,2}月\d{1,2}日(?:\s+\d{1,2}:\d{2})?\s*(?:更新|公開|配信)\s*[）)]\s*(?=\S)/u,
+  /^\d{4}年\d{1,2}月\d{1,2}日の記事を[^\n。]{0,20}(?:再掲載|再公開)しています[。.]?\s*(?=\S)/u,
   /\s*\d{1,3}分で読める\s*/gu,
   /\s*公開日時\s*[:：]\s*\d{4}[/-年]\d{1,2}[/-月]\d{1,2}(?:\s+\d{1,2}:\d{2})?\s*/gu,
   /\s*(?:\.{2,}|…)?\s*(?:ログインして)?続きを読む[\s\S]*$/u,
@@ -1056,15 +1058,34 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 9;
+export const LEAD_VERSION = 10;
 const LEAD_LENGTH = 600;
+
+const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;
+const NON_SENTENCE_INITIAL_RE = /(?:^|[\s(])[\p{L}]$/u;
+const NON_SENTENCE_ABBREV_RE = /(?:^|[\s(])(?:dr|prof|mr|mrs|ms|st|vs|ca|bzw|usw|etc|nr|mio|mrd|tel|vgl|inkl|zzgl|ggf|evtl|mind|max|min|inc|ltd|corp|co|dept|fig|no|vol|jan|feb|mrz|mär|apr|jun|jul|aug|sep|sept|okt|oct|nov|dez|dec)$/iu;
+
+function isNonSentencePeriod(slice: string, dotIndex: number): boolean {
+  const before = slice.slice(0, dotIndex);
+  return NON_SENTENCE_ORDINAL_RE.test(before) || NON_SENTENCE_INITIAL_RE.test(before) || NON_SENTENCE_ABBREV_RE.test(before);
+}
+
+function lastSentenceEnd(slice: string, minIndex: number): number {
+  for (let i = slice.length - 1; i >= minIndex; i -= 1) {
+    const ch = slice[i];
+    if (ch === "。" || ch === "！" || ch === "？") return i;
+    if ((ch === "!" || ch === "?") && slice[i + 1] === " ") return i;
+    if (ch === "." && slice[i + 1] === " " && !isNonSentencePeriod(slice, i)) return i;
+  }
+  return -1;
+}
 
 function shorten(text: string, max: number): string {
   if (text.length <= max) return text;
   let slice = text.slice(0, max);
   if (/[\uD800-\uDBFF]$/.test(slice)) slice = slice.slice(0, -1);
   // Japanese and Chinese text has no spaces: a sentence ends at its own full stop, and a clause at its comma.
-  const sentence = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "), slice.lastIndexOf("。"), slice.lastIndexOf("！"), slice.lastIndexOf("？"));
+  const sentence = lastSentenceEnd(slice, Math.ceil(max * 0.5));
   if (sentence >= max * 0.5) return slice.slice(0, sentence + 1);
   const clause = Math.max(slice.lastIndexOf("、"), slice.lastIndexOf("，"));
   if (clause >= max * 0.5) return slice.slice(0, clause) + "…";
