@@ -911,3 +911,44 @@ test("derivedText and cleanSnippet remove scrape boilerplate, embeds and keep <b
   assert.doesNotMatch(cleanedChrome, /Wegfall von Tankrabatt|Embed <iframe|0 \/ 10 picked|All Rights Reserved|Last Updated/);
   assert.match(cleanedChrome, /Diesel und Benzin/);
 });
+
+test("derivedText skips headings, separates list items, drops standalone bylines and Bildquelle credits", () => {
+  const ardHtml =
+    "<h1>US-Außenminister Was Trumps Kuba-Vorgehen für Rubio bedeutet</h1>" +
+    "<p>US-Außenminister Rubio ist der bekannteste Politiker des Landes mit kubanischen Wurzeln und gilt als eher vorsichtig in der Außenpolitik.</p>" +
+    "<p>Von Cora Lanzerath</p>" +
+    "<p>Dr. Doom. Oder sollten wir besser sagen: God Emperor Doom? Bildquelle: Disney/Marvel Studios</p>" +
+    "<h2>Carl Icahn als Vorbild für Film-Finanzhai</h2>" +
+    "<p>Von den DSV-Adlern schaffte es nur ein einziger Starter in die zweite Runde des Auftaktspringens in Oberstdorf.</p>";
+  const text = derivedText(ardHtml, "Warum Rubio in der Kuba-Krise viel zu verlieren hat");
+  assert.doesNotMatch(text, /Was Trumps Kuba-Vorgehen|Von Cora Lanzerath|Bildquelle|Carl Icahn als Vorbild/);
+  assert.match(text, /US-Außenminister Rubio ist der bekannteste Politiker/);
+  assert.match(text, /Von den DSV-Adlern schaffte es nur ein einziger Starter/);
+
+  const liveblogHtml =
+    "<p>Die wichtigsten Entwicklungen im Überblick und die neuesten Reaktionen aus mehreren Hauptstädten weltweit sowie Einschätzungen der Korrespondenten vor Ort:</p>" +
+    "<ul><li>Lula bekundet Solidarität</li><li>Kim will weiter aufrüsten</li><li>Rubio: Wollen Kuba nicht übernehmen</li></ul>" +
+    "<p>Weitere Informationen, Hintergründe und aktuelle Stimmen folgen fortlaufend im Laufe des Tages aus der Redaktion.</p>";
+  assert.match(derivedText(liveblogHtml), /Lula bekundet Solidarität · Kim will weiter aufrüsten · Rubio: Wollen Kuba nicht übernehmen/);
+
+  assert.equal(
+    cleanSnippet("Auch für das Familienabo Von Nicolas 29. Dez. 2026 um 19:56 Uhr Apples Weihnachtsaktion geht in die letzte Runde."),
+    "Apples Weihnachtsaktion geht in die letzte Runde.",
+  );
+  assert.equal(
+    cleanSnippet("Dr. Doom. Oder sollten wir besser sagen: God Emperor Doom? Bildquelle: Disney/Marvel Studios Seit nunmehr zwei Wochen läuft der Film."),
+    "Seit nunmehr zwei Wochen läuft der Film.",
+  );
+  assert.equal(
+    cleanSnippet("People walk past a snow mound on Tuesday, Dec. 29, 2026, in Truckee, Calif. Brooke Hess-Homeier/AP hide caption LOS ANGELES — A series of monster storms arrived."),
+    "LOS ANGELES — A series of monster storms arrived.",
+  );
+  assert.equal(
+    cleanSnippet("Lauren E. Low CONTRACT RELEASEC26-019 NASA has selected X3M Systems, LLC for the award."),
+    "NASA has selected X3M Systems, LLC for the award.",
+  );
+  assert.equal(
+    cleanSnippet("APOD Astronomy Picture of the Day Discover the cosmos! Each day a different image or photograph of our fascinating universe is featured, along with a brief explanation written by a professional astronomer. Geminids Above the Road to a New Year Explanation: How does the Earth shower?"),
+    "How does the Earth shower?",
+  );
+});

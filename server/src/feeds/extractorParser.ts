@@ -1,6 +1,7 @@
 import { Readability } from "@mozilla/readability";
 import { JSDOM } from "jsdom";
 import { cleanPage } from "./content/index.js";
+import { isGenericPlaceholderImageUrl } from "./heroImage.js";
 import { SCRIPT_IMAGE_SOURCE } from "./imageSources.js";
 
 export interface ExtractedArticle {
@@ -153,7 +154,7 @@ function extractMetaImageUrl(doc: Document, baseUrl: string): string | null {
     if (!raw || raw.length > 4000) continue;
     try {
       const resolved = new URL(raw, baseUrl);
-      if (resolved.protocol === "http:" || resolved.protocol === "https:") {
+      if ((resolved.protocol === "http:" || resolved.protocol === "https:") && !isGenericPlaceholderImageUrl(resolved.toString())) {
         return resolved.toString();
       }
     } catch {

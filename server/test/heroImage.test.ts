@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comparableImageKey, imageVariant, largerHeroImage, preferLargerImage } from "../src/feeds/heroImage.js";
+import { comparableImageKey, imageVariant, isGenericPlaceholderImageUrl, largerHeroImage, preferLargerImage } from "../src/feeds/heroImage.js";
 
 const base = "https://images.example.test/2026/10/purchased-11_1791277144_g5wyjVXE__wide__";
 const article = `<figure><picture>
@@ -34,6 +34,14 @@ test("nothing changes without a clearly larger variant of the same picture", () 
   assert.equal(largerHeroImage(null, article, null), null);
   assert.equal(largerHeroImage(`${base}148`, "", null), null);
   assert.equal(largerHeroImage(`${base}148`, "plain text", null), null);
+});
+
+test("generic publisher fallback images are ignored while editorial photos stay", () => {
+  assert.equal(isGenericPlaceholderImageUrl("https://media.npr.org/images/podcasts/primary/npr_generic_image_300.jpg?s=200"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/assets/default-og-image.png"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/img/placeholder_hero.webp"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/2026/12/logo-design.jpg"), false);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/2026/12/spacex-launch-1200x800.jpg"), false);
 });
 
 test("comparableImageKey and aspect-ratio crop path variants match across presets and formats", () => {

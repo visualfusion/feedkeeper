@@ -378,6 +378,8 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     }
     // Raw text-only embed leftover inside reader HTML (e.g. "Embed <iframe src=...>").
     if (/^(?:Download\s+)?Embed\s*<iframe\b[^>]*>(?:[\s\S]*?<\/iframe>)?\s*$/i.test(text)) { drop(block, "embed-leftover"); continue; }
+    // Standalone caption toggle buttons (e.g. NPR "hide caption").
+    if (/^(?:hide|show|toggle)\s+caption$|^Bildunterschrift\s+(?:ein|aus)blenden$|^キャプションを(?:表示|閉じる)$/i.test(text)) { drop(block, "caption-toggle"); continue; }
     // Broken voting widget progress text (e.g. "0 / 10 picked").
     if (/^\d{1,3}\s*\/\s*\d{1,3}\s+picked$/i.test(text)) { drop(block, "widget-leftover"); continue; }
     // Trailing empty metadata labels, copyright notices, and feed-plugin footers left at the very end of extracted HTML.
@@ -784,6 +786,7 @@ const CREDIT_PATTERNS: RegExp[] = [
   /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+for\s+[\p{Lu}][\p{L}\p{N}.'’ -]{1,35}$/u,
   /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*(?:Getty Images|Shutterstock|Reuters|AP|AFP|dpa|Imago|Alamy|Unsplash|iStock)\s*$/iu,
   /^(?:by|By)\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+Illustration\s+by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*[\p{Lu}][\p{L}\p{N}.'&-]{1,20}(?:\s+[\p{Lu}][\p{L}\p{N}.'&-]{1,20}){0,2}$/u,
+  /\b(?:Bildquelle|Bildnachweis|Fotoquelle|Photo credit|Image credit)\s*:\s*[^.!?\n]{2,60}$/i,
 ];
 const HEAD_META_PATTERNS: RegExp[] = [
   /^(Stand|Aktualisiert|Zuletzt aktualisiert|Ver(ö|oe)ffentlicht|Updated|Published|Posted)\b.{0,40}\d/i,
@@ -873,7 +876,10 @@ export function derivedText(html: string | null | undefined, title?: string | nu
   removeReaderNoise(root, title, stats);
   root.querySelectorAll("figcaption").forEach(node => node.remove());
 
-  const entries = leafBlocks(root).map(element => ({ element, text: flat(element.textContent) })).filter(entry => entry.text);
+  const entries = leafBlocks(root)
+    .filter(element => !/^H[1-6]$/.test(element.tagName))
+    .map(element => ({ element, text: flat(element.textContent) }))
+    .filter(entry => entry.text);
   const total = entries.reduce((sum, entry) => sum + entry.text.length, 0);
   if (entries.length === 0 || total < 2 * MIN_KEPT_CHARACTERS) return plain();
 
@@ -913,6 +919,7 @@ export function derivedText(html: string | null | undefined, title?: string | nu
     else if (early && text.length <= 300 && matchesAny(text, DISCLOSURE_PATTERNS)) mark(index, "disclosure");
     else if (PLACEHOLDER.test(text)) mark(index, "placeholder");
     else if (early && text.length <= 160 && matchesAny(text, HEAD_META_PATTERNS)) mark(index, "head-meta");
+    else if (early && text.length <= 60 && BYLINE.test(text) && !/[.!?。！？]/.test(text) && text.split(/\s+/).length <= 6) mark(index, "byline");
     else if ((early || late) && text.length <= 300 && matchesAny(text, CREDIT_PATTERNS)) {
       mark(index, "credit");
       // In the head a credit line follows the caption it belongs to.
@@ -921,8 +928,19 @@ export function derivedText(html: string | null | undefined, title?: string | nu
     }
   });
 
-  const kept = entries.filter((_, index) => !dropped.has(index) && (cutAt < 0 || index < cutAt)).map(entry => entry.text);
-  const text = kept.join(" ");
+  const kept = entries.filter((_, index) => !dropped.has(index) && (cutAt < 0 || index < cutAt));
+  let text = "";
+  for (let i = 0; i < kept.length; i++) {
+    const entry = kept[i]!;
+    if (i > 0) {
+      const prev = kept[i - 1]!;
+      const sep = prev.element.tagName === "LI" && entry.element.tagName === "LI" && !/[.!?。！？:;·]$/.test(prev.text)
+        ? " · "
+        : " ";
+      text += sep;
+    }
+    text += entry.text;
+  }
   if (text.length < Math.min(MIN_KEPT_CHARACTERS, total) && text.length < total * 0.7) return plain();
   return text;
 }
@@ -965,6 +983,16 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,2}\s+for\s+[\p{Lu}][\p{L}\p{N}.'’-]{2,25}\s+(?=\S)/u,
   /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*(?:Getty Images|Shutterstock|Reuters|AP|AFP|dpa|Imago|Alamy|Unsplash|iStock)\s+(?=\S)/iu,
   /^[^|\n]{10,220}\s*\|\s*(?:Photo|Image|Illustration|Credit)\s*:\s*(?:Getty Images|Shutterstock|Reuters|AP|AFP|dpa|Imago|Alamy|Unsplash|iStock|[\p{Lu}][\p{L}'’.-]+(?:\s+(?:\/|by|for|[\p{Lu}][\p{L}'’.-]+)){0,3})\s+(?=\S)/u,
+  // Leading caption + agency credit + "hide caption" toggle (e.g. NPR).
+  /^[^\n]{0,260}\/(?:AP|Reuters|Getty Images|AFP|NPR|dpa|Shutterstock|Imago)\s+(?:hide|toggle)\s+caption\s+(?=\S)/i,
+  /\s*\b(?:hide|toggle)\s+caption\b\s*/gi,
+  // Leading press/contract release header and APOD boilerplate.
+  /^(?:[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+)?(?:CONTRACT\s+RELEASE|PRESS\s+RELEASE|MEDIA\s+ADVISORY|NEWS\s+RELEASE)\s*[A-Z]?\d{1,3}[-–]\d{2,4}\s+(?=\S)/u,
+  /^(?:APOD\s+)?(?:Astronomy Picture of the Day\s+)?Discover the cosmos!\s+Each day a different image or photograph of our fascinating universe is featured,\s+along with a brief explanation written by a professional astronomer\.\s*(?:[^\n]{0,120}?\bExplanation:\s*)?(?=\S)/i,
+  // Leading kicker + byline + date/time (e.g. "Auch für das Familienabo Von Nicolas 29. Dez. 2026 um 19:56 Uhr ...").
+  /^(?:[^.!?\n]{2,50}\s+)?(?:Von|By)\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s+(?:\d{1,2}\.\s*(?:Jan|Feb|Mrz|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez|Januar|Februar|März|April|Juni|Juli|August|September|Oktober|November|Dezember)\.?\s*\d{4}(?:\s+(?:um\s+)?\d{1,2}[:.]\d{2}(?:\s*Uhr)?)?)\s+(?=\S)/iu,
+  // Leading caption ending in Bildquelle:/Bildnachweis:/Fotoquelle: before prose.
+  /^[^\n]{0,160}\b(?:Bildquelle|Bildnachweis|Fotoquelle)\s*:\s*[\p{L}\p{N}.'’/&-]+(?:\s+(?!(?:Seit|Der|Die|Das|Ein|Eine|Im|In|Nach|Bei|Vor|Am|Mit|Auf|Für|Über|Von|Auch|The|A|An)\s+\p{Ll})[\p{Lu}\p{N}][\p{L}\p{N}.'’/&-]*){0,3}\s+(?=\S)/u,
   // Leading duplicate "Buy PR" badges.
   /^(?:Buy\s+PR\s+){1,3}(?=\S)/i,
   // Inline trailing RSS links and ethics disclaimers.
@@ -1028,7 +1056,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 8;
+export const LEAD_VERSION = 9;
 const LEAD_LENGTH = 600;
 
 function shorten(text: string, max: number): string {

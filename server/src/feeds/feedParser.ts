@@ -4,6 +4,7 @@ import { normalizePublishedAt } from "./dates.js";
 import { authorLine } from "./author.js";
 import { unwrapRedirectLink } from "./redirectLinks.js";
 import { decodeEntities, deriveTitleFromText, plainTitle, cleanItemTitle } from "./text.js";
+import { isGenericPlaceholderImageUrl } from "./heroImage.js";
 
 export type FeedMimeType = "application/rss+xml" | "application/feed+json";
 
@@ -312,6 +313,7 @@ function isValidImageUrl(url: unknown): url is string {
   const host = parsed.hostname.toLowerCase();
   if (host === "pixel.wp.com" || host.endsWith(".pixel.wp.com")) return false;
   if (isAvatarImageUrl(url)) return false;
+  if (isGenericPlaceholderImageUrl(url)) return false;
   const pathAndQuery = (parsed.pathname + parsed.search).toLowerCase();
   if (pathAndQuery.includes("/1x1") || pathAndQuery.includes("pixel") || pathAndQuery.includes("tracking") || pathAndQuery.includes("beacon")) {
     return false;
