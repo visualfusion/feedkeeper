@@ -128,8 +128,8 @@ const LANGUAGE_NAMES = ["English", "Deutsch", "Français", "Español", "Italiano
 const PRODUCT_CARD_CHARACTERS = 220;
 /** An amount of money: `88,89 EUR`, `$199`, `19.99 €`. */
 const PRICE = /(?:\d[\d.,]*\s?(?:€|EUR|\$|USD|£|GBP|CHF)|(?:€|\$|£)\s?\d)/;
-const MONTHS = "Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|June|July|October|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Jan\\.|Feb\\.";
-const TIME_OF_DAY = "(?:[,\\s•·|-]+\\d{1,2}[:.]\\d{2}(?::\\d{2})?(?:\\s?(?:Uhr|[ap]\\.?m\\.?))?)?";
+const MONTHS = "Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|June|July|October|December|Jan|Feb|Mar|Mrz|Mrz\\.|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Okt|Okt\\.|Nov|Dec|Dez|Dez\\.|Jan\\.|Feb\\.";
+const TIME_OF_DAY = "(?:(?:[,\\s•·|-]+|\\s+um\\s+)\\d{1,2}[:.]\\d{2}(?::\\d{2})?(?:\\s?(?:Uhr|[ap]\\.?m\\.?))?)?";
 const DATE_PREFIX = "(?:(?:stand|zuletzt aktualisiert|aktualisiert(?:\\s+am)?|ver(?:ö|oe)ffentlicht(?:\\s+am)?|erschienen(?:\\s+am)?|updated(?:\\s+on)?|published(?:\\s+on)?|posted(?:\\s+on)?)\\s*[:·|•-]*\\s*)?";
 /** A whole line that is a date, with or without a time or status prefix: `Stand: 19.10.2026 • 14:34 Uhr`, `15. Oktober 2026, 10:51 Uhr`, `Oct 15, 2026`. */
 const DATE_PART = `(?:\\d{1,2}\\.\\s?\\d{1,2}\\.\\s?\\d{2,4}|\\d{1,2}\\.?\\s(?:${MONTHS})\\.?\\s\\d{4}|(?:${MONTHS})\\.?\\s\\d{1,2},?\\s\\d{4})`;
@@ -370,6 +370,29 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     if (headline.length >= 8 && position < 4 && block.querySelector("a[href]") && !block.querySelector("img, picture, video") && chars.before(block) <= 300) {
       const own = normalized(text);
       if (own !== headline && own.includes(headline) && own.length <= headline.length + 24) { drop(block, "title-repeat"); continue; }
+    }
+    // A kicker + repeated headline near the start ("Wegfall von Tankrabatt Tankstellen rechnen mit Preissprung nach Silvester").
+    if (headline.length >= 16 && position < 4 && !block.querySelector("img, picture, video") && chars.before(block) <= 300) {
+      const own = normalized(text);
+      if (own !== headline && own.endsWith(headline) && own.length <= headline.length + 45) { drop(block, "title-repeat"); continue; }
+    }
+    // Raw text-only embed leftover inside reader HTML (e.g. "Embed <iframe src=...>").
+    if (/^(?:Download\s+)?Embed\s*<iframe\b[^>]*>(?:[\s\S]*?<\/iframe>)?\s*$/i.test(text)) { drop(block, "embed-leftover"); continue; }
+    // Broken voting widget progress text (e.g. "0 / 10 picked").
+    if (/^\d{1,3}\s*\/\s*\d{1,3}\s+picked$/i.test(text)) { drop(block, "widget-leftover"); continue; }
+    // Trailing empty metadata labels, copyright notices, and feed-plugin footers left at the very end of extracted HTML.
+    if (total - chars.before(block) <= 600 && !block.querySelector("img, picture, video, audio")) {
+      if (
+        /^(?:The post .+ appeared first on .+|Der Beitrag .+ wurde zuerst (?:auf|bei|beim) .+ veröffentlicht\.?|Copyright\s*©\s*[^\n]{2,80}All Rights Reserved\.?)$/i.test(text) ||
+        /^(?:read more here|weiterlesen auf [\w.-]+)$/i.test(text)
+      ) {
+        drop(block, "tail-chrome");
+        continue;
+      }
+      if (total - chars.before(block) <= 400 && !block.querySelector("a[href]") && /^(?:Details|Last Updated|Location|Related Terms|Share)$/i.test(text)) {
+        drop(block, "empty-meta-tail");
+        continue;
+      }
     }
     if (position < 14 && /^(Audiobeitrag|Videobeitrag)\s*>/.test(text) && headline && normalized(text).endsWith(headline)) { drop(block, "title-repeat"); continue; }
     if (/^[>›»|/·•–—-]+$/.test(text)) { drop(block, "separator"); continue; }
@@ -759,7 +782,8 @@ const CREDIT_PATTERNS: RegExp[] = [
   /^Quelle:?\s*\S{0,40}$/i,
   /^(?:Symbolbild|Archivbild)(?:\s*[-–—:]\s*[^.!?\n]{1,40})?$/i,
   /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+for\s+[\p{Lu}][\p{L}\p{N}.'’ -]{1,35}$/u,
-  /^by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+Illustration\s+by\s+[^.!?\n]{2,60}$/iu,
+  /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*(?:Getty Images|Shutterstock|Reuters|AP|AFP|dpa|Imago|Alamy|Unsplash|iStock)\s*$/iu,
+  /^(?:by|By)\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+Illustration\s+by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*[\p{Lu}][\p{L}\p{N}.'&-]{1,20}(?:\s+[\p{Lu}][\p{L}\p{N}.'&-]{1,20}){0,2}$/u,
 ];
 const HEAD_META_PATTERNS: RegExp[] = [
   /^(Stand|Aktualisiert|Zuletzt aktualisiert|Ver(ö|oe)ffentlicht|Updated|Published|Posted)\b.{0,40}\d/i,
@@ -806,14 +830,14 @@ const COMMENT_PATTERNS: RegExp[] = [
   /\b(let us know|tell us) .{0,40}in the comments\b/i,
   /\bNur angemeldete Benutzer können kommentieren\b/i,
 ];
-const AD_LABEL = /^(Anzeige|Werbung|Advertisement|Advertising|Advertorial|Ads?|Sponsored( content| post)?|Paid (content|post)|Gesponsert|Promoted|広告|広告掲載|スポンサー(?:記事|コンテンツ)?|宣伝|PR)\s*[:：]?$/i;
+const AD_LABEL = /^(Anzeige|Werbung|Advertisement|Advertising|Advertorial|Ads?|Sponsored( content| post)?|Paid (content|post)|Buy\s+PR|Gesponsert|Promoted|広告|広告掲載|スポンサー(?:記事|コンテンツ)?|宣伝|PR)\s*[:：]?$/i;
 const AD_SLOT_LABEL = /^(Anzeige|Werbung|Advertisement|Advertising|Ads?|広告|広告掲載|宣伝)\s*[:：]?$/i;
 const PRODUCT_LABEL = /^(Produkthinweis|Produktempfehlung|Product (notice|recommendation)|商品紹介|商品案内|製品紹介)\s*[:：]?$/i;
 const COMMENT_RULES_HEADING = /^(Regeln für Kommentare|Kommentarregeln|Kommentar-Richtlinien|Community[- ]Richtlinien|(Comment(ing)?|Community|Discussion|House) (rules|guidelines|policy|policies)|Rules for comments|Commenting rules)\s*:?$/i;
 const CONSENT_WALL_HEADING = /^(?:Weiter mit Werbung|Mit Werbung weitersurfen|Weiterlesen mit Werbung|Zustimmen und weiter(?:lesen)?|Zustimmung erforderlich|Willkommen bei [^.!?]{2,40}!?|Einwilligung zu (?:Cookies|Tracking|Datenverarbeitung)|Cookie[- ]Einstellungen|Datenschutzoptionen|Continue with (?:ads|advertising|personalized advertising)|(?:Accept|Agree) and continue|Welcome to [^.!?]{2,40}!?|Cookie (?:and|&) (?:privacy|tracking) settings|Privacy (?:and|&) cookie policy|広告(?:付き|に同意して)で?続ける|同意して(?:続ける|進む)|.+へようこそ!?|Cookie(?:と|および)プライバシーの?設定)\s*:?$/i;
 const TAG_LABEL = /^(Schlagw(ö|oe)rter|Schlagworte|Tags?|Keywords|Themen|Topics)\s*:?$/i;
 const VIDEO_CARD = /^\d{1,2}:\d{2}(:\d{2})?(?=\D)\s*\S/;
-const SECTION_LABEL = /^(Auch interessant|Das könnte (dich|Sie|euch) (auch )?interessieren|Mehr zum Thema|Lesen Sie auch|Lies auch|Lest auch|Aktuelle News|Weitere (Artikel|Meldungen|News)|Popular Stories|Related (Stories|Articles|Posts|Reading)|More (Stories|from)|Top Stories|Meistgelesen|Topaktuell|Regeln für Kommentare|Kommentare|Comments?|下に関連記事が続きます|あなたにおすすめ)\b\s*:?/i;
+const SECTION_LABEL = /^(Auch interessant|Das könnte (dich|Sie|euch) (auch )?interessieren|Mehr zum Thema|Lesen Sie auch|Lies auch|Lest auch|Aktuelle News|Top-Artikel|Weitere (Artikel|Meldungen|News)|Popular Stories|Related (Stories|Articles|Posts|Reading)|More (Stories|from)|Top Stories|Meistgelesen|Topaktuell|Regeln für Kommentare|Kommentare|Comments?|下に関連記事が続きます|あなたにおすすめ)\b\s*:?/i;
 
 const MIN_KEPT_CHARACTERS = 150;
 const HEAD_BLOCKS = 6;
@@ -937,8 +961,16 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   // Image notices such as "Symbolbild - KI-generiert" before the first sentence.
   /^(?:Symbolbild|Archivbild)(?:\s*[-–—:]\s*(?:KI-generiert|AI-generated|dpa|imago|Getty))?\s+(?=\S)/i,
   // Short photo/illustration credits before the lead when prose follows.
-  /^by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+Illustration\s+by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*[\p{Lu}][\p{L}\p{N} .&'-]{2,35}\s+(?=\S)/iu,
+  /^(?:by|By)\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+Illustration\s+by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*(?:The\s+)?[\p{Lu}][\p{L}\p{N}.'&-]{1,20}(?:\s+(?!(?:The|A|An|In|On|At|For)\s+\p{Ll})[\p{Lu}][\p{L}\p{N}.'&-]{1,20})?\s+(?=\S)/u,
   /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,2}\s+for\s+[\p{Lu}][\p{L}\p{N}.'’-]{2,25}\s+(?=\S)/u,
+  /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*(?:Getty Images|Shutterstock|Reuters|AP|AFP|dpa|Imago|Alamy|Unsplash|iStock)\s+(?=\S)/iu,
+  /^[^|\n]{10,220}\s*\|\s*(?:Photo|Image|Illustration|Credit)\s*:\s*(?:Getty Images|Shutterstock|Reuters|AP|AFP|dpa|Imago|Alamy|Unsplash|iStock|[\p{Lu}][\p{L}'’.-]+(?:\s+(?:\/|by|for|[\p{Lu}][\p{L}'’.-]+)){0,3})\s+(?=\S)/u,
+  // Leading duplicate "Buy PR" badges.
+  /^(?:Buy\s+PR\s+){1,3}(?=\S)/i,
+  // Inline trailing RSS links and ethics disclaimers.
+  /\s*weiterlesen\s+auf\s+[\w.-]+\s*$/i,
+  /\s+more(?:…|\.\.\.)\s*$/i,
+  /\s*(?:[A-Z]{2,10}\s+)?does not offer or accept money for coverage or interviews\.[^\n]*$/i,
   // Short author bio sentence at the very start when actual article text follows.
   /^[\p{Lu}][\p{L}'’.-]+\s+[\p{Lu}][\p{L}'’.-]+\s+(?:is\s+a\s+|writes\s+about\s+|covers\s+|reports\s+on\s+)[^.!?\n]{10,160}\.\s+(?=\S)/u,
   /^[\p{Lu}][\p{L}'’.-]+\s+[\p{Lu}][\p{L}'’.-]+\s+(?:schreibt\s+über\s+|berichtet\s+über\s+|ist\s+Redakteur(?:in)?\s+)[^.!?\n]{10,160}\.\s+(?=\S)/u,
@@ -996,7 +1028,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 7;
+export const LEAD_VERSION = 8;
 const LEAD_LENGTH = 600;
 
 function shorten(text: string, max: number): string {

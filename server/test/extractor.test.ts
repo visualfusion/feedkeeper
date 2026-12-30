@@ -215,3 +215,21 @@ test("article extraction retries HTTP 403 once with PLAIN_POLL_USER_AGENT and st
   assert.equal(blocked.status, "bot_blocked");
   assert.equal(hardAgents.length, 2);
 });
+
+test("article extraction decodes Shift_JIS pages without mojibake", async () => {
+  // "日本語" in Shift_JIS: 0x93 0xfa 0x96 0x7b 0x8c 0xea
+  const sjisTitle = Buffer.from([0x93, 0xfa, 0x96, 0x7b, 0x8c, 0xea]);
+  const prefix = Buffer.from('<html><head><meta charset="shift_jis"><title>');
+  const mid = Buffer.from('</title></head><body><article><h1>');
+  const mid2 = Buffer.from('</h1><p>');
+  const filler = Buffer.alloc(420, 0x61); // 'a' so Readability keeps the article
+  const suffix = Buffer.from('</p></article></body></html>');
+  const raw = Buffer.concat([prefix, sjisTitle, mid, sjisTitle, mid2, sjisTitle, Buffer.from(" "), filler, suffix]);
+
+  const sjisFetch: typeof fetch = async () =>
+    new Response(raw, { status: 200, headers: { "content-type": "text/html; charset=shift_jis" } });
+  const extracted = await extractArticleFromUrl("https://93.184.216.34/sjis-article", sjisFetch);
+  assert.ok(extracted);
+  assert.ok(extracted.textContent.includes("日本語"), `expected decoded Japanese, got: ${extracted.textContent.slice(0, 80)}`);
+  assert.ok(!extracted.textContent.includes("\uFFFD"), "unexpected replacement character");
+});

@@ -890,4 +890,24 @@ test("derivedText and cleanSnippet remove scrape boilerplate, embeds and keep <b
   const prose = "The team built a tool for engineers to share notes reliably across time zones.";
   assert.equal(cleanSnippet(prose), prose);
   assert.equal(cleanSnippet("Accessibility, Testing, Tools and Performance matter for every web app."), "Accessibility, Testing, Tools and Performance matter for every web app.");
+
+  // Audit follow-ups: credit/caption prefixes, Buy PR, inline tails, disclaimers, and reader chrome.
+  assert.equal(cleanSnippet("PJ McDonnell/Shutterstock Whether you want to block distracting sites or fake pop-ups."), "Whether you want to block distracting sites or fake pop-ups.");
+  assert.equal(cleanSnippet("Storage tanks stand in the evening sun. | Photo: Getty Images The administration announced new talks today."), "The administration announced new talks today.");
+  assert.equal(cleanSnippet("Buy PR Buy PR イヤホンを長時間着けていると、耳への圧迫感が気になりませんか？"), "イヤホンを長時間着けていると、耳への圧迫感が気になりませんか？");
+  assert.equal(cleanSnippet("Zahlreiche Gläubiger wollen ihr Geld zurück.weiterlesen auf t3n.de"), "Zahlreiche Gläubiger wollen ihr Geld zurück.");
+  assert.equal(cleanSnippet("Apple revealed more details about the rollout today. more…"), "Apple revealed more details about the rollout today.");
+  assert.equal(cleanSnippet("Reactions reflect sharply differing views. NPR does not offer or accept money for coverage or interviews."), "Reactions reflect sharply differing views.");
+
+  const readerWithChrome =
+    '<p>Wegfall von Tankrabatt Tankstellen rechnen mit Preissprung nach Silvester</p>' +
+    '<p>Embed &lt;iframe src="https://www.npr.org/player/embed/1/2"&gt;&lt;/iframe&gt;</p>' +
+    '<p>0 / 10 picked</p>' +
+    '<p>Zum Jahreswechsel dürften Diesel und Benzin deutlich teurer werden. Wer sparen will, sollte vorher noch volltanken.</p>' +
+    BODY +
+    '<p>Copyright © ITmedia, Inc. All Rights Reserved.</p>' +
+    '<p>Details</p><p>Last Updated</p><p>Location</p>';
+  const cleanedChrome = cleanReaderHtml(readerWithChrome, "Tankstellen rechnen mit Preissprung nach Silvester");
+  assert.doesNotMatch(cleanedChrome, /Wegfall von Tankrabatt|Embed <iframe|0 \/ 10 picked|All Rights Reserved|Last Updated/);
+  assert.match(cleanedChrome, /Diesel und Benzin/);
 });

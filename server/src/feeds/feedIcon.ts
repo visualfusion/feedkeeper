@@ -89,6 +89,7 @@ function hasVisiblePngPixels(buffer: Buffer): boolean {
     return false;
   }
   if (interlace !== 0 || bitDepth !== 8 || (colorType !== 0 && colorType !== 2 && colorType !== 4 && colorType !== 6)) return true;
+  const checkWhite = width >= 8 && height >= 8;
 
   const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : 1;
   const stride = width * bpp + 1;
@@ -138,19 +139,19 @@ function hasVisiblePngPixels(buffer: Buffer): boolean {
       }
       if (colorType === 6) {
         for (let px = 0; px < width * 4; px += 4) {
-          if (curr[px + 3] > 0 && (curr[px] < 250 || curr[px + 1] < 250 || curr[px + 2] < 250)) return true;
+          if (curr[px + 3] > 0 && (!checkWhite || curr[px] < 250 || curr[px + 1] < 250 || curr[px + 2] < 250)) return true;
         }
       } else if (colorType === 4) {
         for (let px = 0; px < width * 2; px += 2) {
-          if (curr[px + 1] > 0 && curr[px] < 250) return true;
+          if (curr[px + 1] > 0 && (!checkWhite || curr[px] < 250)) return true;
         }
       } else if (colorType === 2) {
         for (let px = 0; px < width * 3; px += 3) {
-          if (curr[px] < 250 || curr[px + 1] < 250 || curr[px + 2] < 250) return true;
+          if (!checkWhite || curr[px] < 250 || curr[px + 1] < 250 || curr[px + 2] < 250) return true;
         }
       } else {
         for (let px = 0; px < width; px += 1) {
-          if (curr[px] < 250) return true;
+          if (!checkWhite || curr[px] < 250) return true;
         }
       }
       prev.set(curr);
@@ -201,42 +202,52 @@ export function storeFeedIcon(feedId: number, buffer: Buffer, mime: string): Fee
 
 /** Re-check remote candidates during the weekly feed poll, even if a stored icon exists. */
 const refreshing = new Map<number, Promise<FeedIcon | null>>();
-export function refreshFeedIcon(feedId: number, siteUrl?: string | null, declaredUrls: string[] = [], signal?: AbortSignal, logoUrls: string[] = []): Promise<FeedIcon | null> {
+export function refreshFeedIcon(feedId: number, siteUrl?: string | null, declaredUrls: string[] = [], signal?: AbortSignal, logoUrls: string[] = [], discoverOnDemand = false): Promise<FeedIcon | null> {
   const current = refreshing.get(feedId);
   if (current) return current;
   if (refreshing.size >= readPollSettings().maxWaiters) return Promise.resolve(null);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(new DOMException("Icon deadline exceeded", "TimeoutError")), readPollSettings().attemptTimeoutMs);
   const deadline = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-  const promise = refreshIcon(feedId, siteUrl, declaredUrls, deadline, logoUrls).finally(() => {
+  const promise = refreshIcon(feedId, siteUrl, declaredUrls, deadline, logoUrls, discoverOnDemand).finally(() => {
     clearTimeout(timeout);
     refreshing.delete(feedId);
   });
   refreshing.set(feedId, promise);
   return promise;
 }
-async function refreshIcon(feedId: number, siteUrl: string | null | undefined, declaredUrls: string[], signal: AbortSignal, logoUrls: string[]): Promise<FeedIcon | null> {
+async function refreshIcon(feedId: number, siteUrl: string | null | undefined, declaredUrls: string[], signal: AbortSignal, logoUrls: string[], discoverOnDemand: boolean): Promise<FeedIcon | null> {
   const feed = db.prepare<[number], { icon_url: string | null; site_url: string | null; url: string }>(
     "SELECT icon_url, site_url, url FROM feeds WHERE id = ?",
   ).get(feedId);
-  let resolvedDeclared = declaredUrls;
-  const discoveryTarget = siteUrl ?? feed?.site_url ?? feed?.url;
-  if (feed && resolvedDeclared.length === 0 && !feed.icon_url && discoveryTarget) {
-    resolvedDeclared = await discoverIconUrls(discoveryTarget, signal);
-  }
-  for (const url of feed ? candidates({ ...feed, site_url: siteUrl ?? feed.site_url }, resolvedDeclared, logoUrls) : []) {
-    if (signal.aborted) break;
-    try {
-      const { buffer } = await fetchImage(url, MAX_ICON_BYTES, signal);
-      const mime = detectIconType(buffer);
-      if (mime) {
-        const icon = storeFeedIcon(feedId, buffer, mime);
-        db.prepare("UPDATE feeds SET icon_url = ? WHERE id = ?").run(url, feedId);
-        return icon;
+  if (!feed) return null;
+
+  const tryUrls = async (urls: string[]): Promise<FeedIcon | null> => {
+    for (const url of urls) {
+      if (signal.aborted) break;
+      try {
+        const { buffer } = await fetchImage(url, MAX_ICON_BYTES, signal);
+        const mime = detectIconType(buffer);
+        if (mime) {
+          const icon = storeFeedIcon(feedId, buffer, mime);
+          db.prepare("UPDATE feeds SET icon_url = ? WHERE id = ?").run(url, feedId);
+          return icon;
+        }
+      } catch {
+        // Keep the last good icon and try the next candidate.
       }
-    } catch {
-      // Keep the last good icon and try the next candidate.
     }
+    return null;
+  };
+
+  const directCandidates = candidates({ ...feed, site_url: siteUrl ?? feed.site_url }, declaredUrls, logoUrls);
+  const direct = await tryUrls(directCandidates);
+  if (direct) return direct;
+
+  const discoveryTarget = siteUrl ?? feed.site_url ?? feed.url;
+  if (discoverOnDemand && declaredUrls.length === 0 && !feed.icon_url && discoveryTarget && !signal.aborted) {
+    const discovered = (await discoverIconUrls(discoveryTarget, signal)).filter((url) => !directCandidates.includes(url));
+    if (discovered.length > 0) return await tryUrls(discovered);
   }
   return null;
 }
@@ -267,7 +278,7 @@ export async function loadFeedIcon(feedId: number): Promise<FeedIcon | null> {
         ? storeFeedIcon(feedId, row.data, row.mime)
         : { buffer: row.data, mime: row.mime, hash: row.hash };
     } catch {
-      return refreshFeedIcon(feedId);
+      return refreshFeedIcon(feedId, undefined, [], undefined, [], true);
     }
     if (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value!);
     cache.set(feedId, { icon, fetchedAt: Date.now() });
@@ -276,7 +287,7 @@ export async function loadFeedIcon(feedId: number): Promise<FeedIcon | null> {
   // Capacity pressure is temporary, not evidence that the publisher has no icon.
   // Do not poison the 24-hour negative cache when another refresh can try shortly.
   if (!refreshing.has(feedId) && refreshing.size >= readPollSettings().maxWaiters) return null;
-  const icon = await refreshFeedIcon(feedId);
+  const icon = await refreshFeedIcon(feedId, undefined, [], undefined, [], true);
   if (!icon) {
     if (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value!);
     cache.set(feedId, { icon: null, fetchedAt: Date.now() });

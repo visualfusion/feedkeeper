@@ -81,11 +81,32 @@ async function fetchArticleHtml(rawUrl: string, signal: AbortSignal, dispatcher:
       chunks.push(value);
     }
 
-    const html = new TextDecoder().decode(Buffer.concat(chunks, total));
+    const html = decodeHtmlResponse(Buffer.concat(chunks, total), response.headers.get("content-type"));
     return { html, url: safeUrl.toString() };
   }
 
   return null;
+}
+
+function decodeHtmlResponse(buffer: Buffer, contentType: string | null): string {
+  let charset: string | null = null;
+  if (contentType) {
+    const headerMatch = /charset\s*=\s*["']?([^"';\s]+)/i.exec(contentType);
+    if (headerMatch) charset = headerMatch[1].trim();
+  }
+  if (!charset) {
+    const head = buffer.subarray(0, 4096).toString("latin1");
+    const metaMatch = /<meta\s[^>]*charset\s*=\s*["']?\s*([a-z0-9._-]+)/i.exec(head);
+    if (metaMatch) charset = metaMatch[1].trim();
+  }
+  if (charset) {
+    try {
+      return new TextDecoder(charset).decode(buffer);
+    } catch {
+      // Unknown label: fall back to UTF-8.
+    }
+  }
+  return new TextDecoder("utf-8").decode(buffer);
 }
 
 export type ExtractionResult =
