@@ -987,3 +987,35 @@ test("cleanSnippet removes leading Japanese update timestamps and repost notices
     "最新の環境に合わせて内容を更新しました。",
   );
 });
+
+test("cleanReaderHtml removes sidebar headings followed by duration-only lists in DE, EN and JA", () => {
+  const cases = [
+    {
+      label: "de",
+      html: "<article><p>Erster Absatz.</p><div><p>Mehr zum Thema</p><ul><li><p>2 Min</p></li><li><p>4 Min</p></li><li><p>1 Min</p></li></ul></div><p>Zweiter Absatz.</p></article>",
+      heading: "Mehr zum Thema",
+      kept: ["Erster Absatz.", "Zweiter Absatz."],
+      removed: ["2 Min", "4 Min", "1 Min"],
+    },
+    {
+      label: "en",
+      html: "<article><p>First paragraph.</p><div><p>Related articles</p><ul><li>2 min read</li><li>4 min read</li></ul></div><p>Second paragraph.</p></article>",
+      heading: "Related articles",
+      kept: ["First paragraph.", "Second paragraph."],
+      removed: ["2 min read", "4 min read"],
+    },
+    {
+      label: "ja",
+      html: "<article><p>最初の段落です。</p><div><p>関連記事</p><ul><li>2分</li><li>4分</li></ul></div><p>次の段落です。</p></article>",
+      heading: "関連記事",
+      kept: ["最初の段落です。", "次の段落です。"],
+      removed: ["2分", "4分"],
+    },
+  ];
+  for (const row of cases) {
+    const cleaned = cleanReaderHtml(row.html);
+    assert.ok(!cleaned.includes(row.heading), `${row.label}: heading should be removed`);
+    for (const part of row.kept) assert.ok(cleaned.includes(part), `${row.label}: kept text missing`);
+    for (const part of row.removed) assert.ok(!cleaned.includes(part), `${row.label}: duration item should be removed`);
+  }
+});

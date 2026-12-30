@@ -16,6 +16,7 @@ import { loadingPlaceholders } from "./content/noise/loading.js";
 import { trackingPixels } from "./content/noise/pixels.js";
 import { emptyContents } from "./content/noise/emptyContents.js";
 import { pageChrome } from "./content/noise/pageChrome.js";
+import { isDurationOnlyList } from "./content/noise/sidebars.js";
 import { permalinkGlyphs } from "./content/noise/permalinkGlyphs.js";
 import { stateHidden } from "./content/noise/stateHidden.js";
 import { teaserLinks } from "./content/noise/teaserLinks.js";
@@ -464,6 +465,12 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     if (!block.parentNode) continue;
     const text = flat(block.textContent);
     if (!SIDEBAR_HEADINGS.some(pattern => pattern.test(text))) continue;
+    const next = block.nextElementSibling;
+    if (isDurationOnlyList(next)) {
+      next!.remove();
+      drop(block, "empty-section-label");
+      continue;
+    }
     const parent = block.parentElement;
     if (parent && !parent.querySelector("a[href], img, picture, video, iframe") && flat(parent.textContent) === text) {
       drop(parent, "empty-section-label");

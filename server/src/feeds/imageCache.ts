@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { link, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { FeedHttpError } from "./fetcher.js";
+import { FeedHttpError, ResponseTooLargeError } from "./fetcher.js";
 import type { ImageCacheSettings } from "./imageCacheSettings.js";
 import { detectImageType } from "./imageTypes.js";
 import { readPollSettings } from "./pollSettings.js";
@@ -202,7 +202,10 @@ export class ImageCache {
       signal.throwIfAborted();
       const image = await load(signal);
       signal.throwIfAborted();
-      if (image.buffer.length > MAX_IMAGE_BYTES) throw new Error("Image exceeds the allowed size");
+      if (image.buffer.length > MAX_IMAGE_BYTES) {
+        this.rememberNegative(key, "unsupported");
+        return "unsupported";
+      }
       const type = detectImageType(image.buffer);
       if (!type) { this.rememberNegative(key, "unsupported"); return "unsupported"; }
       const result: CachedImage = { buffer: image.buffer, mime: type.mime, path: image.path };
@@ -233,6 +236,10 @@ export class ImageCache {
       }
       return result;
     } catch (error) {
+      if (error instanceof ResponseTooLargeError) {
+        this.rememberNegative(key, "unsupported");
+        return "unsupported";
+      }
       this.counters.errors++;
       if (error instanceof FeedHttpError && (error.status === 404 || error.status === 410)) this.rememberNegative(key, error.status);
       throw error;

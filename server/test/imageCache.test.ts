@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { ImageCache, ImageCacheBusyError } from "../src/feeds/imageCache.js";
 import { readImageCacheSettings } from "../src/feeds/imageCacheSettings.js";
-import { FeedHttpError } from "../src/feeds/fetcher.js";
+import { FeedHttpError, ResponseTooLargeError } from "../src/feeds/fetcher.js";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 const settings = readImageCacheSettings({});
@@ -111,6 +111,13 @@ test("shared image cache", async (t) => {
     assert.equal(await cache.get(1, "svg", image), "unsupported");
     now += 101;
     assert.notEqual(await cache.get(1, "svg", image), "unsupported");
+    let oversizeAttempts = 0;
+    const oversize = async () => { oversizeAttempts++; throw new ResponseTooLargeError(); };
+    assert.equal(await cache.get(1, "oversize-download", oversize), "unsupported");
+    assert.equal(await cache.get(1, "oversize-download", oversize), "unsupported");
+    assert.equal(oversizeAttempts, 1);
+    assert.equal(await cache.get(1, "oversize-buffer", async () => ({ buffer: Buffer.alloc(5 * 1024 * 1024 + 1) })), "unsupported");
+    assert.equal(await cache.get(1, "oversize-buffer", image), "unsupported");
   });
 
   await t.test("restart reuses files, removes orphans and recovers corrupted metadata", async () => {

@@ -7,6 +7,12 @@ import { readPollSettings } from "./pollSettings.js";
 const MAX_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_REDIRECTS = 5;
 
+export class ResponseTooLargeError extends Error {
+  constructor() {
+    super("Feed response exceeds the maximum allowed size");
+  }
+}
+
 export interface FetchedFeed {
   body: string;
   etag?: string;
@@ -214,7 +220,7 @@ async function downloadPublic(
         const contentLength = response.headers.get("content-length");
         if (contentLength && Number(contentLength) > opts.maxBytes) {
           await response.body?.cancel();
-          throw new Error("Feed response exceeds the maximum allowed size");
+          throw new ResponseTooLargeError();
         }
         const reader = response.body?.getReader();
         if (!reader) throw new Error("Feed response had no body");
@@ -226,7 +232,7 @@ async function downloadPublic(
           total += value.byteLength;
           if (total > opts.maxBytes) {
             await reader.cancel();
-            throw new Error("Feed response exceeds the maximum allowed size");
+            throw new ResponseTooLargeError();
           }
           chunks.push(value);
         }
