@@ -1019,3 +1019,16 @@ test("cleanReaderHtml removes sidebar headings followed by duration-only lists i
     for (const part of row.removed) assert.ok(!cleaned.includes(part), `${row.label}: duration item should be removed`);
   }
 });
+
+test("Japanese publish date patterns match only intended separators", () => {
+  assert.equal(cleanSnippet("公開日時: 2026/12/30 10:00 本文が続きます。"), "本文が続きます。");
+  assert.equal(cleanSnippet("公開日時: 2026-12-30 本文が続きます。"), "本文が続きます。");
+  assert.equal(cleanSnippet("公開日時：2026年12月30日 本文が続きます。"), "日 本文が続きます。");
+  assert.equal(cleanSnippet("公開日時: 2026A12B30 本文が続きます。"), "公開日時: 2026A12B30 本文が続きます。");
+
+  const withValidDate = derivedText("<p>公開日時: 2026/12/30</p>" + BODY, null);
+  assert.doesNotMatch(withValidDate, /公開日時/);
+
+  const withInvalidSep = derivedText("<p>公開日時: 2026A12B30</p>" + BODY, null);
+  assert.match(withInvalidSep, /公開日時: 2026A12B30/);
+});
