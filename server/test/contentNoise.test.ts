@@ -869,3 +869,25 @@ test("reddit atom feed layout tables unwrap prose and thumbnails while dropping 
   const normalTable = "<table><tr><td>Metric</td><td>42</td></tr></table>" + BODY;
   assert.match(cleanReaderHtml(normalTable, "Report"), /<table/);
 });
+
+test("derivedText and cleanSnippet remove scrape boilerplate, embeds and keep <br> spacing", () => {
+  const withBr = "<p>Erhaltungszucht<br>Seltener Prinz-Alfred-Hirsch im Kölner Zoo geboren.</p>";
+  assert.equal(derivedText(withBr), "Erhaltungszucht Seltener Prinz-Alfred-Hirsch im Kölner Zoo geboren.");
+
+  const npr = cleanSnippet('Interview on trade policy. Download Embed <iframe src="https://www.npr.org/player/embed/12345"></iframe> More context follows.');
+  assert.equal(npr, "Interview on trade policy. More context follows.");
+
+  assert.equal(cleanSnippet("Sign in to your Polygon.com account Here is the actual game review text."), "Here is the actual game review text.");
+  assert.equal(cleanSnippet("Audio will be available later today. Trade talks resumed in Geneva this morning."), "Trade talks resumed in Geneva this morning.");
+  assert.equal(cleanSnippet("table of contents 40年にわたり続いた研究が新たな局面を迎えた。"), "40年にわたり続いた研究が新たな局面を迎えた。");
+  assert.equal(cleanSnippet("Symbolbild - KI-generiert Künstliche Intelligenz wird im Krankenhaus getestet."), "Künstliche Intelligenz wird im Krankenhaus getestet.");
+  assert.equal(cleanSnippet("Igor Bonifacic for Engadget The latest laptop ships next week with better battery life."), "The latest laptop ships next week with better battery life.");
+  assert.equal(cleanSnippet("by Jess Weatherbed Illustration by Alex Castro / The Verge The feature rolls out today."), "The feature rolls out today.");
+  assert.equal(cleanSnippet("Sheena Vasani writes about tech news, reviews gadgets, and covers gaming. The update launches tomorrow."), "The update launches tomorrow.");
+  assert.equal(cleanSnippet("週刊東洋経済バックナンバー 最新号を読む（1/9号） 7分で読める 公開日時：2026/12/30 09:15 本文が始まる。 ...続きを読む 下に関連記事が続きます あなたにおすすめ"), "本文が始まる。");
+
+  // False-positive guard: normal prose sentences stay intact.
+  const prose = "The team built a tool for engineers to share notes reliably across time zones.";
+  assert.equal(cleanSnippet(prose), prose);
+  assert.equal(cleanSnippet("Accessibility, Testing, Tools and Performance matter for every web app."), "Accessibility, Testing, Tools and Performance matter for every web app.");
+});

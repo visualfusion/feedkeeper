@@ -3,7 +3,7 @@ import Parser from "rss-parser";
 import { normalizePublishedAt } from "./dates.js";
 import { authorLine } from "./author.js";
 import { unwrapRedirectLink } from "./redirectLinks.js";
-import { decodeEntities, deriveTitleFromText, plainTitle } from "./text.js";
+import { decodeEntities, deriveTitleFromText, plainTitle, cleanItemTitle } from "./text.js";
 
 export type FeedMimeType = "application/rss+xml" | "application/feed+json";
 
@@ -574,7 +574,7 @@ function parseJsonFeed(body: string): ParsedFeed {
     const link = itemLink({ link: rawLink, guid: rawId });
     const contentHtml = asNonEmptyString(entry.content_html) ?? null;
     const snippetSource = asNonEmptyString(entry.summary) ?? asNonEmptyString(entry.content_text) ?? contentHtml ?? undefined;
-    const itemTitle = plainTitle(asNonEmptyString(entry.title)) ?? deriveTitleFromText(snippetSource);
+    const itemTitle = cleanItemTitle(asNonEmptyString(entry.title), title) ?? deriveTitleFromText(snippetSource);
 
     const media = extractJsonFeedMedia(entry);
 
@@ -729,9 +729,10 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
   if (artworkUrl && !logos.includes(artworkUrl)) logos.unshift(artworkUrl);
   const websub = extractXmlWebSubLinks(parsed);
 
+  const feedTitle = plainTitle(parsed.title);
   return {
     mimeType: "application/rss+xml",
-    title: plainTitle(parsed.title),
+    title: feedTitle,
     description: decodeEntities(asNonEmptyString(parsed.description)) ?? undefined,
     link: asNonEmptyString(parsed.link),
     icons,
@@ -742,7 +743,7 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
       const mediaDescription = extractXmlMediaDescription(item);
       const rawSnippet = item.contentSnippet ?? item.content ?? mediaDescription;
       const rawHtml = item.contentEncoded ?? item["content:encoded"] ?? item.content ?? null;
-      const itemTitle = plainTitle(item.title) ?? deriveTitleFromText(rawSnippet ?? rawHtml);
+      const itemTitle = cleanItemTitle(item.title, feedTitle) ?? deriveTitleFromText(rawSnippet ?? rawHtml);
       return {
         guid: itemGuid({ ...item, title: itemTitle }),
         title: itemTitle,

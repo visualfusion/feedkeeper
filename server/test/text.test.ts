@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeEntities, deriveTitleFromText, plainTitle, stripHtmlTags } from "../src/feeds/text.js";
+import { cleanItemTitle, decodeEntities, deriveTitleFromText, plainTitle, stripHtmlTags } from "../src/feeds/text.js";
 import { parseFeedBody } from "../src/feeds/feedParser.js";
 
 test("titles lose leftover and double-encoded HTML entities", () => {
@@ -67,4 +67,18 @@ test("items without a title derive a clean headline from their text", async () =
   assert.equal(parsed.items[0]?.title, "Short status update without a title tag.");
   assert.equal(stripHtmlTags("<p>Hello <b>world</b></p>"), "Hello world");
   assert.ok(!stripHtmlTags("<scrip<script>>alert(1)</script>").includes("<script"));
+});
+
+test("item titles strip trailing publisher and single category breadcrumb suffixes", () => {
+  assert.equal(
+    cleanItemTitle("法医学者が明かす“衝撃の実態” | ライフ | 東洋経済オンライン", "東洋経済オンライン"),
+    "法医学者が明かす“衝撃の実態”",
+  );
+  assert.equal(
+    cleanItemTitle("Major policy shift announced - Example News", "Example News"),
+    "Major policy shift announced",
+  );
+  // Short titles and non-matching suffixes stay intact.
+  assert.equal(cleanItemTitle("Apple - Apple", "Apple"), "Apple - Apple");
+  assert.equal(cleanItemTitle("Part 1 | Deep Dive", "Example News"), "Part 1 | Deep Dive");
 });

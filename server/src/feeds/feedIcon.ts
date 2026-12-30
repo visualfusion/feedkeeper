@@ -77,7 +77,7 @@ const MAX_PNG_DIMENSION = 4096;
 const MAX_PNG_PIXELS = 4_194_304;
 const MAX_PNG_INFLATE_BYTES = 16 * 1024 * 1024;
 
-/** Rejects oversized PNGs, decompression bombs, and 8-bit grayscale+alpha or RGBA PNGs whose alpha channel is 0 across every pixel. */
+/** Rejects oversized PNGs, decompression bombs, all-transparent PNGs, and completely white PNGs. */
 function hasVisiblePngPixels(buffer: Buffer): boolean {
   if (buffer.length < 33) return false;
   const width = buffer.readUInt32BE(16);
@@ -88,10 +88,9 @@ function hasVisiblePngPixels(buffer: Buffer): boolean {
   if (width < 1 || height < 1 || width > MAX_PNG_DIMENSION || height > MAX_PNG_DIMENSION || width * height > MAX_PNG_PIXELS) {
     return false;
   }
-  if (colorType === 0 || colorType === 2) return true;
-  if (interlace !== 0 || bitDepth !== 8 || (colorType !== 4 && colorType !== 6)) return true;
+  if (interlace !== 0 || bitDepth !== 8 || (colorType !== 0 && colorType !== 2 && colorType !== 4 && colorType !== 6)) return true;
 
-  const bpp = colorType === 6 ? 4 : 2;
+  const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : 1;
   const stride = width * bpp + 1;
   const expectedBytes = height * stride;
   if (expectedBytes > MAX_PNG_INFLATE_BYTES) return false;
@@ -137,8 +136,22 @@ function hasVisiblePngPixels(buffer: Buffer): boolean {
         }
         curr[i] = val;
       }
-      for (let px = bpp - 1; px < width * bpp; px += bpp) {
-        if (curr[px] > 0) return true;
+      if (colorType === 6) {
+        for (let px = 0; px < width * 4; px += 4) {
+          if (curr[px + 3] > 0 && (curr[px] < 250 || curr[px + 1] < 250 || curr[px + 2] < 250)) return true;
+        }
+      } else if (colorType === 4) {
+        for (let px = 0; px < width * 2; px += 2) {
+          if (curr[px + 1] > 0 && curr[px] < 250) return true;
+        }
+      } else if (colorType === 2) {
+        for (let px = 0; px < width * 3; px += 3) {
+          if (curr[px] < 250 || curr[px + 1] < 250 || curr[px + 2] < 250) return true;
+        }
+      } else {
+        for (let px = 0; px < width; px += 1) {
+          if (curr[px] < 250) return true;
+        }
       }
       prev.set(curr);
     }
@@ -206,7 +219,12 @@ async function refreshIcon(feedId: number, siteUrl: string | null | undefined, d
   const feed = db.prepare<[number], { icon_url: string | null; site_url: string | null; url: string }>(
     "SELECT icon_url, site_url, url FROM feeds WHERE id = ?",
   ).get(feedId);
-  for (const url of feed ? candidates({ ...feed, site_url: siteUrl ?? feed.site_url }, declaredUrls, logoUrls) : []) {
+  let resolvedDeclared = declaredUrls;
+  const discoveryTarget = siteUrl ?? feed?.site_url ?? feed?.url;
+  if (feed && resolvedDeclared.length === 0 && !feed.icon_url && discoveryTarget) {
+    resolvedDeclared = await discoverIconUrls(discoveryTarget, signal);
+  }
+  for (const url of feed ? candidates({ ...feed, site_url: siteUrl ?? feed.site_url }, resolvedDeclared, logoUrls) : []) {
     if (signal.aborted) break;
     try {
       const { buffer } = await fetchImage(url, MAX_ICON_BYTES, signal);

@@ -37,6 +37,29 @@ export function plainTitle(text: string | null | undefined): string | undefined 
   return cleaned || undefined;
 }
 
+const TITLE_SUFFIX_SEPARATORS = /\s+(?:\||｜|-|–|—|::|»)\s+/;
+
+/**
+ * Strips a trailing publisher name (and at most one short category breadcrumb before it,
+ * e.g. `Headline | Lifestyle | Publisher`) when it matches the feed's own title.
+ */
+export function cleanItemTitle(rawTitle: string | null | undefined, feedTitle?: string | null): string | undefined {
+  const cleaned = plainTitle(rawTitle);
+  if (!cleaned) return undefined;
+  const site = plainTitle(feedTitle);
+  if (!site || site.length < 3) return cleaned;
+
+  const escapedSite = site.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const suffixRe = new RegExp(
+    `(?:\\s+(?:\\||｜|-|–|—|::|»)\\s+[^|｜»]{1,24})?\\s+(?:\\||｜|-|–|—|::|»)\\s+${escapedSite}$`,
+    "i",
+  );
+  const match = suffixRe.exec(cleaned);
+  if (!match || !TITLE_SUFFIX_SEPARATORS.test(match[0])) return cleaned;
+  const trimmed = cleaned.slice(0, match.index).trim();
+  return trimmed.length >= 8 ? trimmed : cleaned;
+}
+
 /**
  * Decode HTML entities in plain-text fields such as titles. Some feeds encode twice
  * (`&amp;#8217;`), so decoding repeats until the text stops changing.

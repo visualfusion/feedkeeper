@@ -156,7 +156,7 @@ function stripBylineDate(block: Element): boolean {
   return true;
 }
 /** A whole line that is a reading time: `2 min`, `5 Min. Lesezeit`, `Lesezeit: 3 Minuten`, `4 min read`. */
-const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$/i;
+const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$|^\d{1,3}分で読める$/i;
 
 /** JSON-LD and similar: an object with a schema context or type, standing as text. */
 function isStructuredData(text: string): boolean {
@@ -757,14 +757,23 @@ const CREDIT_PATTERNS: RegExp[] = [
   /\/\s*(Getty Images|Reuters|AP|AFP|dpa|Imago)\s*$/i,
   /\bvia (REUTERS|Reuters|AP|AFP|dpa|Getty Images|Imagen)\s*$/,
   /^Quelle:?\s*\S{0,40}$/i,
+  /^(?:Symbolbild|Archivbild)(?:\s*[-–—:]\s*[^.!?\n]{1,40})?$/i,
+  /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+for\s+[\p{Lu}][\p{L}\p{N}.'’ -]{1,35}$/u,
+  /^by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+Illustration\s+by\s+[^.!?\n]{2,60}$/iu,
 ];
 const HEAD_META_PATTERNS: RegExp[] = [
   /^(Stand|Aktualisiert|Zuletzt aktualisiert|Ver(ö|oe)ffentlicht|Updated|Published|Posted)\b.{0,40}\d/i,
+  /^公開日時\s*[:：]\s*\d{4}[/-年]\d{1,2}[/-月]\d{1,2}/,
   /^von\s+.{2,40}\s[I|]\s+\d{1,2}\.\d{1,2}\.\d{2,4}/i,
   /^(\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}|[A-Z][a-z]{2,8}\.? \d{1,2}, \d{4})([,\s•·|-]+\d{1,2}[:.]\d{2}( Uhr)?)?$/,
   /^\p{L}[\p{L}\p{N} .&-]{0,30}\s(\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}|[A-Z][a-z]{2,8}\.? \d{1,2}, \d{4})([,\s•·|-]+\d{1,2}[:.]\d{2}( Uhr)?)?$/u,
   /^(Kommentare|Kommentieren|Comments|Teilen|Share|Drucken|Print|Merken|Vorlesen)$/i,
   /^(Schlagw(ö|oe)rter|Schlagworte|Tags?|Keywords|Themen)\s*:?\s+[^.!?]{0,160}$/i,
+  /^(?:table\s+of\s+contents|inhaltsverzeichnis|目次)\s*[:：]?$/i,
+  /^Audio\s+will\s+be\s+available\s+later\s+today\.?$/i,
+  /^[\p{Lu}][\p{L}\p{N}/+-]*(?:\s+[\p{L}\p{N}/+-]+){0,2}(?:\s*,\s*[\p{Lu}][\p{L}\p{N}/+-]*(?:\s+[\p{L}\p{N}/+-]+){0,2}){1,5}$/u,
+  /^[^\n]{0,40}バックナンバー\s+最新号を読む/,
+  /^\d{1,3}分で読める$/,
 ];
 const AD_PATTERNS: RegExp[] = [
   /^(Anzeige|Werbung|Advertisement|Advertorial|Sponsored|Gesponsert|Promoted)\s*:?$/i,
@@ -804,7 +813,7 @@ const COMMENT_RULES_HEADING = /^(Regeln für Kommentare|Kommentarregeln|Kommenta
 const CONSENT_WALL_HEADING = /^(?:Weiter mit Werbung|Mit Werbung weitersurfen|Weiterlesen mit Werbung|Zustimmen und weiter(?:lesen)?|Zustimmung erforderlich|Willkommen bei [^.!?]{2,40}!?|Einwilligung zu (?:Cookies|Tracking|Datenverarbeitung)|Cookie[- ]Einstellungen|Datenschutzoptionen|Continue with (?:ads|advertising|personalized advertising)|(?:Accept|Agree) and continue|Welcome to [^.!?]{2,40}!?|Cookie (?:and|&) (?:privacy|tracking) settings|Privacy (?:and|&) cookie policy|広告(?:付き|に同意して)で?続ける|同意して(?:続ける|進む)|.+へようこそ!?|Cookie(?:と|および)プライバシーの?設定)\s*:?$/i;
 const TAG_LABEL = /^(Schlagw(ö|oe)rter|Schlagworte|Tags?|Keywords|Themen|Topics)\s*:?$/i;
 const VIDEO_CARD = /^\d{1,2}:\d{2}(:\d{2})?(?=\D)\s*\S/;
-const SECTION_LABEL = /^(Auch interessant|Das könnte (dich|Sie|euch) (auch )?interessieren|Mehr zum Thema|Lesen Sie auch|Lies auch|Lest auch|Aktuelle News|Weitere (Artikel|Meldungen|News)|Popular Stories|Related (Stories|Articles|Posts|Reading)|More (Stories|from)|Top Stories|Meistgelesen|Topaktuell|Regeln für Kommentare|Kommentare|Comments?)\b\s*:?/i;
+const SECTION_LABEL = /^(Auch interessant|Das könnte (dich|Sie|euch) (auch )?interessieren|Mehr zum Thema|Lesen Sie auch|Lies auch|Lest auch|Aktuelle News|Weitere (Artikel|Meldungen|News)|Popular Stories|Related (Stories|Articles|Posts|Reading)|More (Stories|from)|Top Stories|Meistgelesen|Topaktuell|Regeln für Kommentare|Kommentare|Comments?|下に関連記事が続きます|あなたにおすすめ)\b\s*:?/i;
 
 const MIN_KEPT_CHARACTERS = 150;
 const HEAD_BLOCKS = 6;
@@ -831,9 +840,10 @@ function isLinkOnly(block: Element, text: string): boolean {
 export function derivedText(html: string | null | undefined, title?: string | null, stats: NoiseStats = {}): string {
   if (!html) return "";
   const root = JSDOM.fragment(html);
-  root.querySelectorAll("script, style, noscript, nav, footer").forEach(node => node.remove());
+  root.querySelectorAll("script, style, noscript, nav, footer, iframe").forEach(node => node.remove());
+  root.querySelectorAll("br").forEach(node => node.replaceWith(" "));
   const plain = () => {
-    root.querySelectorAll("p, div, br, li, h1, h2, h3, h4, blockquote").forEach(node => node.append(" "));
+    root.querySelectorAll("p, div, li, h1, h2, h3, h4, h5, h6, blockquote").forEach(node => node.append(" "));
     return flat(root.textContent);
   };
   removeReaderNoise(root, title, stats);
@@ -915,6 +925,30 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   /\s*(Der|Die|Das) Beitrag [^\n]+? (erschien|wurde) zuerst (auf|bei|beim) [^\n]*?\.(?=\s|$)(\s*(Folge uns auch auf|Über unseren Newsletter)[^\n]*?\.(?=\s|$))*/gi,
   /\s*Über unseren Newsletter [^\n]*?\.(?=\s|$)/gi,
   /\s*The post [^\n]+? appeared first on [^\n]*?\.(?=\s|$)/gi,
+  // Raw or escaped iframe embed blocks and trailing "Download Embed" leftovers from audio players.
+  /\s*(?:Download\s+)?(?:Embed\s*)?(?:<iframe\b[^>]*>(?:[\s\S]*?<\/iframe>)?|&lt;iframe\b[\s\S]*?&lt;\/iframe&gt;)/gi,
+  /\s*Download\s+Embed(?=\s|$)/gi,
+  // Generic login/account prompts at the start of a summary or lead.
+  /^(?:Sign|Log)\s+in\s+to\s+your\s+[\w.-]+\s+account\.?\s+(?=\S)/i,
+  /^Melde\s+dich\s+in\s+deinem\s+[\w.-]+[- ]?Konto\s+an\.?\s+(?=\S)/i,
+  // Audio placeholder notices and raw table-of-contents labels at the start.
+  /^Audio\s+will\s+be\s+available\s+later\s+today\.?\s+(?=\S)/i,
+  /^(?:table\s+of\s+contents|inhaltsverzeichnis|目次)\s*[:：]?\s+(?=\S)/i,
+  // Image notices such as "Symbolbild - KI-generiert" before the first sentence.
+  /^(?:Symbolbild|Archivbild)(?:\s*[-–—:]\s*(?:KI-generiert|AI-generated|dpa|imago|Getty))?\s+(?=\S)/i,
+  // Short photo/illustration credits before the lead when prose follows.
+  /^by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+Illustration\s+by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*[\p{Lu}][\p{L}\p{N} .&'-]{2,35}\s+(?=\S)/iu,
+  /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,2}\s+for\s+[\p{Lu}][\p{L}\p{N}.'’-]{2,25}\s+(?=\S)/u,
+  // Short author bio sentence at the very start when actual article text follows.
+  /^[\p{Lu}][\p{L}'’.-]+\s+[\p{Lu}][\p{L}'’.-]+\s+(?:is\s+a\s+|writes\s+about\s+|covers\s+|reports\s+on\s+)[^.!?\n]{10,160}\.\s+(?=\S)/u,
+  /^[\p{Lu}][\p{L}'’.-]+\s+[\p{Lu}][\p{L}'’.-]+\s+(?:schreibt\s+über\s+|berichtet\s+über\s+|ist\s+Redakteur(?:in)?\s+)[^.!?\n]{10,160}\.\s+(?=\S)/u,
+  // Japanese magazine paywall/navigation boilerplate at head and tail.
+  /^[^\n]{0,40}バックナンバー\s+最新号を読む[^)\n）]*[)）]?\s*/u,
+  /\s*\d{1,3}分で読める\s*/gu,
+  /\s*公開日時\s*[:：]\s*\d{4}[/-年]\d{1,2}[/-月]\d{1,2}(?:\s+\d{1,2}:\d{2})?\s*/gu,
+  /\s*(?:\.{2,}|…)?\s*(?:ログインして)?続きを読む[\s\S]*$/u,
+  /\s*下に関連記事が続きます[\s\S]*$/u,
+  /\s*あなたにおすすめ[\s\S]*$/u,
   // "Titel[mehr]": a feed ends its summary with the words of the link to the article.
   // "Source: Apple. Text …": the credit of the picture ahead of the summary.
   /^(Source|Quelle|Image|Photo|Bild|Foto|Credit)s?( credit)?:\s*[^.\n]{1,40}\.\s+(?=\S)/gim,
@@ -962,7 +996,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 6;
+export const LEAD_VERSION = 7;
 const LEAD_LENGTH = 600;
 
 function shorten(text: string, max: number): string {

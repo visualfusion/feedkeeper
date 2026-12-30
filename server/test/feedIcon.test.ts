@@ -7,6 +7,7 @@ import { Resvg } from "@resvg/resvg-js";
 const PNG = new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>').render().asPng();
 const LARGE_PNG = new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="green"/></svg>').render().asPng();
 const BLANK_PNG = new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"></svg>').render().asPng();
+const WHITE_PNG = new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ffffff"/></svg>').render().asPng();
 const ICO = Buffer.alloc(22 + PNG.length);
 ICO.writeUInt16LE(1, 2);
 ICO.writeUInt16LE(1, 4);
@@ -112,10 +113,20 @@ test("feed icons are served through this server to people who may see the feed",
     assert.deepEqual((await loadFeedIcon(feed.id))?.buffer, LARGE_PNG);
 
     // Completely transparent icons are rejected, and /apple-touch-icon.png is tried before /favicon.ico.
+    head = "";
     (await import("../src/feeds/feedIcon.js")).clearIconCache();
     serveBlankFavicon = true;
     db.prepare("UPDATE feeds SET icon_url = NULL, site_url = ? WHERE id = ?").run(base, feed.id);
     assert.equal(await loadFeedIcon(feed.id), null);
+    // All-white PNG icons are also rejected.
+    const { storeFeedIcon: storeForWhite } = await import("../src/feeds/feedIcon.js");
+    assert.throws(() => storeForWhite(feed.id, WHITE_PNG, "image/png"), /Blank transparent icon/);
+    // On-demand loadFeedIcon discovers icons from HTML <head> when icon_url is missing.
+    head = '<link rel="icon" href="/declared.svg">';
+    (await import("../src/feeds/feedIcon.js")).clearIconCache();
+    assert.equal((await loadFeedIcon(feed.id))?.mime, "image/png");
+    head = "";
+    db.prepare("UPDATE feeds SET icon_url = NULL WHERE id = ?").run(feed.id);
     (await import("../src/feeds/feedIcon.js")).clearIconCache();
     serveTouchIcon = true;
     assert.deepEqual((await loadFeedIcon(feed.id))?.buffer, LARGE_PNG);
