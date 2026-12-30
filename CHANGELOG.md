@@ -2,6 +2,13 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.3] - 2026-12-30
+
+### Fixed
+- Skipped `h1`-`h6` headings when deriving plain article leads so differing page titles and inline subheadings do not leak into teasers, and separated consecutive list items without terminal punctuation with a middle dot.
+- Stripped standalone short `Von`/`By` byline blocks, leading German date-time byline heads, `Bildquelle:` caption prefixes, `hide caption` toggles, press/contract release headers, and APOD boilerplate from derived teasers and snippets.
+- Ignored generic publisher fallback images such as `npr_generic_image_300.jpg` and `default-og-image.png` during feed and meta image extraction so articles without real photos stay text-only.
+
 ## [0.67.2] - 2026-12-30
 
 ### Fixed
