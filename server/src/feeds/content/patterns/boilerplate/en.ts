@@ -25,7 +25,7 @@ export const ORPHAN_HEADINGS: readonly RegExp[] = [
 
 /** Footers at the end of the text; they count only in the second half. */
 export const TRAILING: readonly RegExp[] = [
-  /^(?:This (?:article|post)|The post),? .{3,200} (?:first )?appeared (?:first )?on .{2,60}$/i,
+  /^(?:This|The) (?:article|post),? .{3,200} (?:first )?appeared (?:first )?on .{2,60}$/i,
   /^Discuss this (?:article|story|post)\b.{0,40}$/i,
   // MacRumors: the related links under every article.
   /^Related Roundups?:.{0,300}$/i,

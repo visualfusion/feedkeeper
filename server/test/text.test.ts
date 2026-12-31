@@ -82,3 +82,10 @@ test("item titles strip trailing publisher and single category breadcrumb suffix
   assert.equal(cleanItemTitle("Apple - Apple", "Apple"), "Apple - Apple");
   assert.equal(cleanItemTitle("Part 1 | Deep Dive", "Example News"), "Part 1 | Deep Dive");
 });
+
+test("stripHtmlTags removes ruby reading annotations without losing base text", () => {
+  assert.equal(
+    stripHtmlTags("<p><ruby>羽田空港<rt>はねだくうこう</rt></ruby>で<ruby>雪<rp>（</rp><rt>ゆき</rt><rp>）</rp></ruby>が降る</p>"),
+    "羽田空港で雪が降る",
+  );
+});

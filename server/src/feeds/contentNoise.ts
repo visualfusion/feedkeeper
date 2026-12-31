@@ -157,8 +157,49 @@ function stripBylineDate(block: Element): boolean {
   last.data = last.data.replace(BYLINE_DATE_TAIL, "");
   return true;
 }
+
+const TRAILING_APPEARED_FIRST_RE = /(?:^|\s)((?:The|This) (?:article|post) [^\n]{3,200} (?:first appeared|appeared first) on [^\n]{2,60}\.?)$/i;
+
+/** Removes a trailing "The article … appeared first on …" sentence appended inside the last paragraph. */
+function stripTrailingAppearedFirstSentence(block: Element): boolean {
+  const text = flat(block.textContent);
+  const match = TRAILING_APPEARED_FIRST_RE.exec(text);
+  if (!match) return false;
+  const tail = match[1]!;
+  const suffixStart = match.index + (match[0].length - tail.length);
+  if (suffixStart < 12) return false;
+  const doc = block.ownerDocument;
+  const walker = doc.createTreeWalker(block, 4);
+  const textNodes: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) textNodes.push(n as Text);
+  let targetNode: Text | null = null;
+  let targetOffset = -1;
+  for (let i = textNodes.length - 1; i >= 0; i -= 1) {
+    const node = textNodes[i]!;
+    const re = /(?:The|This)\s+(?:article|post)\b/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(node.data)) !== null) {
+      const piece = flat(node.data.slice(m.index));
+      if (piece && (tail.toLowerCase().startsWith(piece.toLowerCase()) || piece.toLowerCase().startsWith(tail.slice(0, 12).toLowerCase()))) {
+        targetNode = node;
+        targetOffset = m.index;
+      }
+    }
+    if (targetNode) break;
+  }
+  if (!targetNode || targetOffset < 0) return false;
+  const range = doc.createRange();
+  range.setStart(targetNode, targetOffset);
+  range.setEnd(block, block.childNodes.length);
+  range.deleteContents();
+  const last = block.lastChild;
+  if (last && last.nodeType === 3) {
+    last.textContent = (last.textContent ?? "").replace(/\s+$/, "");
+  }
+  return true;
+}
 /** A whole line that is a reading time: `2 min`, `5 Min. Lesezeit`, `Lesezeit: 3 Minuten`, `4 min read`. */
-const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$|^\d{1,3}分で読める$|^\d{1,3}分で読めます$|^読了目安\s*\d{1,3}\s*分$/i;
+const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$|^\d{1,3}分で読める$|^\d{1,3}分で読めます$|^読了目安\s*\d{1,3}\s*分$|^مدة القراءة\s*[:：]?\s*\d{1,3}\s*(?:دقيقة|دقائق|دقيقتين|دقيق)\.?$/i;
 const DATE_AND_READING_TIME = new RegExp(`^${DATE_PREFIX}${DATE_PART}${TIME_OF_DAY}\\s*[·•|/–—-]\\s*(?:(?:Lesezeit:?\\s*)?\\d{1,3}\\s*(?:min\\.?|minuten?|minutes?)(?:\\s*(?:Lesezeit|read|lesen))?|\\d{1,3}分で読め(?:る|ます)|読了目安\\s*\\d{1,3}\\s*分)$`, "iu");
 
 /** JSON-LD and similar: an object with a schema context or type, standing as text. */
@@ -221,6 +262,17 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       return links.length === 1 && label.length > 0 && label.length <= 30 && flat(links[0].textContent) === label;
     });
     if (onlyLinks) drop(list, isHead ? "breadcrumb" : "topic-list");
+  }
+
+  // Screen-reader byline metadata lists near the start (e.g. "Author, / Role, ... / reading time").
+  for (const list of [...root.querySelectorAll("ol, ul")]) {
+    if (!root.contains(list) || list.parentElement?.closest("ul, ol")) continue;
+    if (chars.before(list) > 800 || list.querySelector("img, picture, video, audio, iframe")) continue;
+    const leafItems = [...list.querySelectorAll("li")].filter(item => !item.querySelector("ul, ol"));
+    if (leafItems.length === 0) continue;
+    const allShort = leafItems.every(item => flat(item.textContent).length <= 120);
+    const hasBylineMarker = leafItems.some(item => /^(?:Author|Role)\s*[,:]/i.test(flat(item.textContent)));
+    if (allShort && hasBylineMarker) drop(list, "byline");
   }
 
   // Inline breadcrumb trail near the start ("You are here: Home » News » Title" or "Home › News › Title").
@@ -418,7 +470,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     // Trailing empty metadata labels, copyright notices, and feed-plugin footers left at the very end of extracted HTML.
     if (total - chars.before(block) <= 600 && !block.querySelector("img, picture, video, audio")) {
       if (
-        /^(?:The post .+ (?:first appeared|appeared first) on .+|Der Beitrag .+ wurde zuerst (?:auf|bei|beim) .+ veröffentlicht\.?|(?:Copyright\s*)?©\s*[^\n]{2,120}All Rights Reserved\.?)$/i.test(text) ||
+        /^(?:(?:The|This) (?:post|article) .+ (?:first appeared|appeared first) on .+|Der Beitrag .+ wurde zuerst (?:auf|bei|beim) .+ veröffentlicht\.?|(?:Copyright\s*)?©\s*[^\n]{2,120}All Rights Reserved\.?)$/i.test(text) ||
         /^(?:read more here|weiterlesen auf [\w.-]+)$/i.test(text)
       ) {
         drop(block, "tail-chrome");
@@ -427,6 +479,11 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       if (total - chars.before(block) <= 400 && !block.querySelector("a[href]") && /^(?:Details|Last Updated|Location|Related Terms|Share)$/i.test(text)) {
         drop(block, "empty-meta-tail");
         continue;
+      }
+      if (stripTrailingAppearedFirstSentence(block)) {
+        chars.invalidate();
+        stats["tail-chrome"] = (stats["tail-chrome"] ?? 0) + 1;
+        changed = true;
       }
     }
     if (position < 14 && /^(Audiobeitrag|Videobeitrag)\s*>/.test(text) && headline && normalized(text).endsWith(headline)) { drop(block, "title-repeat"); continue; }
@@ -660,9 +717,23 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   // Last, so that orphan headings with surrounding <hr> are handled before boilerplate removes bare headings.
   if (boilerplate.apply(root, stats)) { chars.invalidate(); changed = true; }
   if (markVideoTeasers(root, title, stats)) changed = true;
-  while (root.lastElementChild && root.lastElementChild.tagName === "P" && flat(root.lastElementChild.textContent) === "" && !root.lastElementChild.querySelector("img, picture, video, audio, iframe, a[href]")) {
-    root.lastElementChild.remove();
-    changed = true;
+  for (const anchor of [...root.querySelectorAll("a[href]")]) {
+    if (!root.contains(anchor)) continue;
+    if (flat(anchor.textContent) === "" && !anchor.querySelector("img, picture, svg, video, audio, iframe")) {
+      const parent = anchor.parentNode;
+      anchor.remove();
+      pruneEmpty(parent);
+      changed = true;
+    }
+  }
+  for (const paragraph of [...root.querySelectorAll("p")]) {
+    if (!root.contains(paragraph)) continue;
+    if (flat(paragraph.textContent) === "" && !paragraph.querySelector("img, picture, svg, video, audio, iframe, a[href], hr, br")) {
+      const parent = paragraph.parentNode;
+      paragraph.remove();
+      pruneEmpty(parent);
+      changed = true;
+    }
   }
   return changed;
 }
@@ -958,7 +1029,7 @@ function isLinkOnly(block: Element, text: string): boolean {
 export function derivedText(html: string | null | undefined, title?: string | null, stats: NoiseStats = {}): string {
   if (!html) return "";
   const root = JSDOM.fragment(html);
-  root.querySelectorAll("script, style, noscript, nav, footer, iframe").forEach(node => node.remove());
+  root.querySelectorAll("script, style, noscript, nav, footer, iframe, rt, rp").forEach(node => node.remove());
   root.querySelectorAll("br").forEach(node => node.replaceWith(" "));
   const plain = () => {
     root.querySelectorAll("p, div, li, h1, h2, h3, h4, h5, h6, blockquote").forEach(node => node.append(" "));
@@ -1049,7 +1120,7 @@ export function derivedText(html: string | null | undefined, title?: string | nu
 
 const SNIPPET_LINE_PATTERNS: RegExp[] = [
   /^(Der|Die|Das) Beitrag .+ (erschien|wurde) zuerst\b.*$/i,
-  /^The post .+ (?:first appeared|appeared first) on\b.*$/i,
+  /^(?:The|This) (?:post|article) .+ (?:first appeared|appeared first) on\b.*$/i,
   /^This article, ".+" first appeared on\b.*$/i,
   /^.{3,200}\s+was originally published in\s+.{2,80}\s+on Medium(?:, where people are continuing the conversation[^\n]*)?\.?$/i,
   /^Discuss this article in our forums\.?$/i,
@@ -1069,7 +1140,7 @@ const SNIPPET_LINE_PATTERNS: RegExp[] = [
 const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   /\s*(Der|Die|Das) Beitrag [^\n]+? (erschien|wurde) zuerst (auf|bei|beim) [^\n]*?\.(?=\s|$)(\s*(Folge uns auch auf|Über unseren Newsletter)[^\n]*?\.(?=\s|$))*/gi,
   /\s*Über unseren Newsletter [^\n]*?\.(?=\s|$)/gi,
-  /\s*The post [^\n]+? (?:first appeared|appeared first) on [^\n.]+(?:\.(?=\s|$)|(?=\n|$))/gi,
+  /\s*(?:The|This) (?:post|article) [^\n]+? (?:first appeared|appeared first) on [^\n.]+(?:\.(?=\s|$)|(?=\n|$))/gi,
   /\s*[^\n]{3,200}\s+was originally published in\s+[^\n]{2,80}\s+on Medium(?:, where people are continuing the conversation[^\n.]*)?(?:\.(?=\s|$)|(?=\n|$))/gi,
   /^[–—-]\s*:\s*[^\n]{2,80}?(?:Unsplash|Pixabay|Pexels|Wikimedia|CC[- ]?BY[^\n]{0,20})\s*(?=\p{Lu})/iu,
   // Raw or escaped iframe embed blocks and trailing "Download Embed" leftovers from audio players.
@@ -1187,7 +1258,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 14;
+export const LEAD_VERSION = 15;
 const LEAD_LENGTH = 600;
 
 const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;

@@ -266,3 +266,23 @@ test("MediaRSS nested thumbnail inside media:content is extracted and Vimeo feed
   assert.equal(parsed.items[0]?.imageUrl, "https://i.vimeocdn.com/video/123456_960.jpg");
   assert.equal(detectFeedKind("https://vimeo.com/channels/staffpicks/videos/rss", parsed.items), "video");
 });
+
+test("isAvatarImageUrl skips Gravatar avatars and ruby annotations are stripped only from snippet", async () => {
+  const { isAvatarImageUrl } = await import("../src/feeds/feedParser.js");
+  assert.equal(isAvatarImageUrl("https://1.gravatar.com/avatar/d7f0e4a4?s=96&d=identicon&r=PG"), true);
+  assert.equal(isAvatarImageUrl("https://secure.gravatar.com/avatar/abc123?s=128"), true);
+  assert.equal(isAvatarImageUrl("https://example.test/images/avatar-story.jpg"), false);
+
+  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+  <rss version="2.0"><channel><title>Easy JP</title>
+    <item>
+      <title>テスト記事</title>
+      <link>https://example.test/story/1</link>
+      <description><![CDATA[<p><ruby>羽田空港<rt>はねだくうこう</rt></ruby>で<ruby>訓練<rt>くんれん</rt></ruby>がありました。</p>]]></description>
+    </item>
+  </channel></rss>`;
+  const parsed = await parseFeedBody(rss);
+  const item = parsed.items[0]!;
+  assert.equal(item.contentSnippet, "羽田空港で訓練がありました。");
+  assert.match(item.contentHtml ?? "", /<ruby>羽田空港<rt>はねだくうこう<\/rt><\/ruby>/);
+});

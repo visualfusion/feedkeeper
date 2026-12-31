@@ -1252,3 +1252,42 @@ test("removes html comments, newsletter skip links, trailing follow/copyright li
   const withSummary = BODY + "<h2>Comments</h2><p>Reader discussion summary paragraph inside the article itself.</p>";
   assert.match(cleanReaderHtml(withSummary, "Title"), /<h2>Comments<\/h2>/);
 });
+
+test("inlineCalls leaves mid-sentence subscribe links intact instead of mangling the sentence", () => {
+  const html = BODY + '<div><b><a href="https://example.test/subscribe">Subscribe</a><strong> to Example Media for daily science dispatches, in-depth reporting, interviews, and discoveries from around the world.</strong></b></div>';
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.match(cleaned, /Subscribe.*to Example Media for daily science/i);
+});
+
+test("removes trailing 'The article ... appeared first on ...' footer cleanly while keeping preceding text", () => {
+  const standalone = BODY + "<p>The article <a href=\"https://example.test/story\">Title</a> appeared first on <a href=\"https://example.test\">Example</a>.</p>";
+  assert.doesNotMatch(cleanReaderHtml(standalone, "Title"), /appeared first on/i);
+
+  const appended = BODY + '<p>Support independent arts publishing. The article <a href="https://example.test/story">Title</a> appeared first on <a href="https://example.test">Example</a>.</p>';
+  const cleanedAppended = cleanReaderHtml(appended, "Title");
+  assert.match(cleanedAppended, /Support independent arts publishing\./);
+  assert.doesNotMatch(cleanedAppended, /appeared first on/i);
+
+  const snippet = cleanSnippet("Support independent arts publishing. The article Title appeared first on Example.", "Title");
+  assert.equal(snippet, "Support independent arts publishing.");
+});
+
+test("removes BBC-style byline metadata lists, empty rtl paragraphs and empty nbsp links", () => {
+  const html =
+    '<section><ul><li><ul><li>Author, </li><li>Role, Example Monitoring</li></ul></li><li><p>مدة القراءة: 6 دقائق</p></li></ul></section>' +
+    '<p dir="rtl"></p><p>&nbsp;</p>' +
+    '<p dir="rtl">هذا نص عربي طويل نسبياً يمثل فقرة من المقال يجب أن تبقى سليمة بالكامل داخل القارئ.</p>' +
+    '<p><img src="https://example.test/photo.jpg" alt="Photo"></p>' +
+    '<a href="https://example.test/feed.opml">&nbsp;</a>';
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.doesNotMatch(cleaned, /Author,|Role,|مدة القراءة|feed\.opml|<p dir="rtl"><\/p>|<p>&nbsp;<\/p>/i);
+  assert.match(cleaned, /هذا نص عربي طويل/);
+  assert.match(cleaned, /photo\.jpg/);
+});
+
+test("derivedText strips ruby annotations while cleanReaderHtml preserves them", () => {
+  const html = '<p><ruby>羽田空港<rt>はねだくうこう</rt></ruby>で<ruby>雪<rp>（</rp><rt>ゆき</rt><rp>）</rp></ruby>を片づける訓練がありました。</p>';
+  assert.match(cleanReaderHtml(html, "Title"), /<ruby>羽田空港<rt>はねだくうこう<\/rt><\/ruby>/);
+  const plain = derivedText(html, "Title");
+  assert.equal(plain, "羽田空港で雪を片づける訓練がありました。");
+});

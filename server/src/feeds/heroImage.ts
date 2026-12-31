@@ -36,6 +36,18 @@ export function imageVariant(raw: string): Variant | null {
       .replace(/\.(?:webp|jpeg)$/i, ".jpg");
     return { key: `${url.origin}${normalizedPath}?${rest.toString()}`, width: Number(url.searchParams.get(widthParam)) };
   }
+  const pathWidth = /^(.*)\/(\d{2,4})\/([^/]+(?:\/[^/]+){1,6})$/.exec(path);
+  if (pathWidth) {
+    const width = Number(pathWidth[2]);
+    const rest = pathWidth[3]!;
+    const looksLikeYear = width >= 1990 && width <= 2099 && width !== 2000 && width !== 2048;
+    if (width >= 60 && width <= 2400 && !looksLikeYear) {
+      const normalizedRest = rest
+        .replace(/\.(?:png|jpe?g)\.webp$/i, (match) => match.slice(0, -5))
+        .replace(/\.(?:webp|jpeg)$/i, ".jpg");
+      return { key: `${url.origin}${pathWidth[1]}/_/${normalizedRest}`, width };
+    }
+  }
   return null;
 }
 

@@ -78,3 +78,10 @@ test("signed CDN variants match across signatures and social overlays do not ove
   assert.equal(largerHeroImage(gu700, "<p>Text without img</p>", null, [guOverlay]), null);
 });
 
+test("path-width CDN variants like BBC ichef upgrade while date paths are ignored", () => {
+  const small = "https://ichef.bbci.co.uk/ace/ws/240/cpsprodpb/f199/live/abc.png";
+  const large = "https://ichef.bbci.co.uk/ace/ws/800/cpsprodpb/f199/live/abc.png.webp";
+  assert.equal(largerHeroImage(small, `<img src="${large}">`, null), large);
+  assert.equal(imageVariant("https://example.test/uploads/2026/12/photo.jpg"), null);
+});
+

@@ -127,6 +127,12 @@ function inlineCalls(root: ContentRoot, stats: NoiseStats): boolean {
     const text = flat(link.textContent);
     if (text === "" || text.length > 120 || !BOILERPLATE_ANYWHERE.some(pattern => pattern.test(text))) continue;
     if (parent && flat(parent.textContent).length > SHORT_LINE) continue;
+    const siblings = parent ? [...parent.childNodes] : [];
+    const index = siblings.indexOf(link);
+    const beforeText = index > 0 ? flat(siblings.slice(0, index).map(node => node.textContent ?? "").join("")) : "";
+    const afterText = index >= 0 ? flat(siblings.slice(index + 1).map(node => node.textContent ?? "").join("")) : "";
+    if (beforeText && /[\p{L},;]$/u.test(beforeText)) continue;
+    if (afterText && /^\p{Ll}/u.test(afterText)) continue;
     link.remove();
     count(stats, "boilerplate");
     changed = true;

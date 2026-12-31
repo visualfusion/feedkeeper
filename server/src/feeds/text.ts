@@ -77,13 +77,16 @@ export function decodeEntities(text: string | null | undefined): string | null |
   return current;
 }
 
+/** Ruby reading annotations (`<rt>`, `<rp>`) are helpful in rendered HTML but duplicate words in plain text and snippets. */
+const RUBY_ANNOTATIONS = /<(rt|rp)\b[^>]*>[\s\S]*?<\/\1>/gi;
+
 /** Strips HTML tags cleanly in a loop so nested or malformed markup cannot reconstruct a tag. */
 export function stripHtmlTags(input: string, replacement = ""): string {
   let text = input;
   let previous: string;
   do {
     previous = text;
-    text = text.replace(/<[^>]+>/g, replacement);
+    text = text.replace(RUBY_ANNOTATIONS, "").replace(/<[^>]+>/g, replacement);
   } while (text !== previous);
   return text;
 }
