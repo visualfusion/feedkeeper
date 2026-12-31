@@ -2,6 +2,18 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.7] - 2026-12-31
+
+### Fixed
+- Scanned the full HTML `<head>` up to 1 MB during on-demand feed icon discovery so sites with large inline styles or scripts still expose their icons.
+- Detected German and English ad-consent modals during full-text extraction and kept existing feed content whenever cleaned extracted text drops below 200 characters.
+- Resolved generic `data-*-src` and `data-*-srcset` lazy-loading image attributes during full-text extraction and reader cleanup.
+- Converted Apple Podcasts and Spotify video embed iframes into native audio cards in extracted and reader HTML.
+- Marked YouTube video links and Hacker News discussion items as feed-only so background full-text jobs skip them.
+- Removed `0x0` tracking pixels, raw `<script>`, `<noscript>`, and `<template>` tags, icon-only buttons, empty headings, trailing empty paragraphs, article action toolbars, combined dateline-and-reading-time headers, Google follow prompts, trailing social-follow lines, podcast host privacy footers, and colon-suffixed related-article headings across German, English, and Japanese reader HTML.
+- Upgraded same-host `http://` links, images, enclosures, chapter URLs, and HTML `src`/`href`/`poster`/`srcset` attributes to `https://` when the feed itself uses HTTPS.
+- Ignored rotating `?itok=` image query tokens during feed refresh comparisons so unchanged articles do not overwrite stored content.
+
 ## [0.67.6] - 2026-12-31
 
 ### Changed
