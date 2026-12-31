@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.6] - 2026-12-31
+
+### Changed
+- Updated development dependency `minimatch` from 11.0.10 to 11.0.31 (#113).
+
+### Fixed
+- Removed English and German newsletter intro blocks, inline account login prompts, and Japanese related-article markers from extracted reader content and teasers.
+- Dropped standalone single-word section kickers before article text, separated short subheading blocks without terminal punctuation, and trimmed leftover leading dashes from derived leads.
+- Deduplicated repeated opening paragraphs from 25 characters onward near the start of extracted articles.
+- Stripped Japanese book-excerpt reprint notices, `posted at` datelines, leading media prefixes (`Video`, `Audio`, `Liveticker`), broadcaster follow promos, agency photo captions, and inline reading-time bylines from teasers and reader HTML.
+
 ## [0.67.5] - 2026-12-30
 
 ### Changed
