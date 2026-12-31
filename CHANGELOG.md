@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.8] - 2026-12-31
+
+### Fixed
+- Detected JavaScript bot checks, Anubis challenges, Cloudflare interstitials, and anti-scraper tarpits as `bot_blocked` during full-text extraction and cleared previously cached challenge pages automatically.
+- Removed overlay dialogs and comment login gates before extraction so short linkblog posts keep their original feed text.
+- Extracted nested MediaRSS thumbnails inside `<media:content>` video entries, classified Vimeo feeds as video, marked Vimeo video URLs as feed-only, and ignored generic Vimeo and social icon fallback images.
+- Preserved Atom `<summary>` content for image-only webcomic feeds, turned standalone comic image `title` attributes into visible `<figcaption>` elements and snippets, and stripped HTML tags from JSON Feed fallback snippets.
+- Cleaned Japanese publish-time labels, `SpecialPR` slots, `<br>`-separated copyright lines, textless trailing author headings, Medium cross-post footers, WordPress `first appeared on` suffixes, trailing multi-word `Read more` links, and glued license caption prefixes in reader HTML and derived leads.
+- Stripped publication-and-section prefixes and trailing dashes from feed author lines.
+
 ## [0.67.7] - 2026-12-31
 
 ### Fixed
