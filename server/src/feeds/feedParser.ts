@@ -3,7 +3,7 @@ import Parser from "rss-parser";
 import { normalizePublishedAt } from "./dates.js";
 import { authorLine } from "./author.js";
 import { unwrapRedirectLink } from "./redirectLinks.js";
-import { decodeEntities, deriveTitleFromText, plainTitle, cleanItemTitle } from "./text.js";
+import { decodeEntities, deriveTitleFromText, plainTitle, cleanItemTitle, stripHtmlTags } from "./text.js";
 import { isGenericPlaceholderImageUrl } from "./heroImage.js";
 
 export type FeedMimeType = "application/rss+xml" | "application/feed+json";
@@ -374,10 +374,15 @@ function isBetterMediaCandidate(
 
 function extractMediaImageUrl(source: MediaSource): string | null {
   // 1. media:content (Media RSS)
+  const nestedThumbCandidates: unknown[] = [];
   const mediaContent = source.mediaContent ?? source["media:content"];
   if (mediaContent) {
     let best: { url: string; primary: number; area: number } | null = null;
     for (const entry of asMediaEntries(mediaContent)) {
+      if (isRecord(entry)) {
+        const nestedThumbs = entry["media:thumbnail"] ?? entry.mediaThumbnail;
+        if (nestedThumbs) nestedThumbCandidates.push(...asMediaEntries(nestedThumbs));
+      }
       if (isValidImageUrl(entry)) {
         const cleaned = cleanImageUrl(entry);
         const candidate = { url: cleaned, ...mediaWidthScore(entry, cleaned) };
@@ -401,11 +406,15 @@ function extractMediaImageUrl(source: MediaSource): string | null {
     if (best) return best.url;
   }
 
-  // 2. media:thumbnail
+  // 2. media:thumbnail (top-level or nested inside media:content video entries)
   const mediaThumbnail = source.mediaThumbnail ?? source["media:thumbnail"];
-  if (mediaThumbnail) {
+  const thumbEntries = [
+    ...(mediaThumbnail ? asMediaEntries(mediaThumbnail) : []),
+    ...nestedThumbCandidates,
+  ];
+  if (thumbEntries.length > 0) {
     let best: { url: string; primary: number; area: number } | null = null;
-    for (const entry of asMediaEntries(mediaThumbnail)) {
+    for (const entry of thumbEntries) {
       if (isValidImageUrl(entry)) {
         const cleaned = cleanImageUrl(entry);
         const candidate = { url: cleaned, ...mediaWidthScore(entry, cleaned) };
@@ -575,7 +584,9 @@ function parseJsonFeed(body: string): ParsedFeed {
     const rawLink = asNonEmptyString(entry.url) ?? asNonEmptyString(entry.external_url);
     const link = itemLink({ link: rawLink, guid: rawId });
     const contentHtml = asNonEmptyString(entry.content_html) ?? null;
-    const snippetSource = asNonEmptyString(entry.summary) ?? asNonEmptyString(entry.content_text) ?? contentHtml ?? undefined;
+    const snippetSource = plainSnippetFrom(
+      asNonEmptyString(entry.summary) ?? asNonEmptyString(entry.content_text) ?? contentHtml ?? undefined,
+    );
     const itemTitle = cleanItemTitle(asNonEmptyString(entry.title), title) ?? deriveTitleFromText(snippetSource);
 
     const media = extractJsonFeedMedia(entry);
@@ -584,7 +595,7 @@ function parseJsonFeed(body: string): ParsedFeed {
       guid: itemGuid({ guid: rawId, link, title: itemTitle }),
       title: itemTitle,
       link,
-      contentSnippet: decodeEntities(snippetSource) ?? undefined,
+      contentSnippet: snippetSource,
       contentHtml,
       publishedAt: normalizePublishedAt(asNonEmptyString(entry.date_published) ?? asNonEmptyString(entry.date_modified)) ?? undefined,
       imageUrl: extractJsonFeedImageUrl(entry, contentHtml),
@@ -683,12 +694,45 @@ function extractXmlCommentsUrl(item: CustomItem): string | null {
   return null;
 }
 
-function escapePlainDescriptionHtml(text: string): string {
-  const escaped = text
+function plainSnippetFrom(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  if (/<[a-z!/][^>]*>/i.test(raw)) {
+    const spaced = raw.replace(/<\/?(?:p|div|br|li|blockquote|h[1-6]|tr|td|th|dt|dd|section|article)\b[^>]*>/gi, " ");
+    const stripped = stripHtmlTags(spaced).replace(/\s+/g, " ").trim();
+    return stripped || undefined;
+  }
+  return decodeEntities(raw) ?? undefined;
+}
+
+function escapeHtmlText(text: string): string {
+  return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function enhanceStandaloneComicImage(
+  html: string | null,
+  itemTitle: string | undefined,
+): { html: string | null; caption: string | null } {
+  if (!html || !html.includes("<img")) return { html, caption: null };
+  if (stripHtmlTags(html).trim() !== "") return { html, caption: null };
+  const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
+  if (imgs.length !== 1) return { html, caption: null };
+  const imgTag = imgs[0]![0];
+  const rawCaption = htmlAttribute(imgTag, "title");
+  if (!rawCaption) return { html, caption: null };
+  const caption = decodeEntities(rawCaption)?.trim() ?? "";
+  if (caption.length < 15 || caption === itemTitle?.trim()) return { html, caption: null };
+  return {
+    html: `<figure>${imgTag}<figcaption>${escapeHtmlText(caption)}</figcaption></figure>`,
+    caption,
+  };
+}
+
+function escapePlainDescriptionHtml(text: string): string {
+  const escaped = escapeHtmlText(text);
   return escaped
     .split(/\n{2,}/)
     .map((block) => `<p>${block.trim().replace(/\n/g, "<br>")}</p>`)
@@ -743,15 +787,19 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
     ...websub,
     items: parsed.items.map((item) => {
       const mediaDescription = extractXmlMediaDescription(item);
-      const rawSnippet = item.contentSnippet ?? item.content ?? mediaDescription;
-      const rawHtml = item.contentEncoded ?? item["content:encoded"] ?? item.content ?? null;
-      const itemTitle = cleanItemTitle(item.title, feedTitle) ?? deriveTitleFromText(rawSnippet ?? rawHtml);
+      const rawHtmlBase = item.contentEncoded ?? item["content:encoded"] ?? item.content ?? item.summary ?? null;
+      const itemTitle = cleanItemTitle(item.title, feedTitle) ?? deriveTitleFromText(item.contentSnippet ?? rawHtmlBase ?? mediaDescription);
+      const enhanced = enhanceStandaloneComicImage(rawHtmlBase, itemTitle);
+      const feedSnippet = typeof item.contentSnippet === "string" && item.contentSnippet.trim() !== ""
+        ? item.contentSnippet
+        : undefined;
+      const rawSnippet = feedSnippet ?? plainSnippetFrom(rawHtmlBase ?? undefined) ?? mediaDescription ?? enhanced.caption ?? undefined;
       return {
         guid: itemGuid({ ...item, title: itemTitle }),
         title: itemTitle,
         link: itemLink(item),
         contentSnippet: decodeEntities(rawSnippet) ?? undefined,
-        contentHtml: rawHtml ?? (mediaDescription ? escapePlainDescriptionHtml(mediaDescription) : null),
+        contentHtml: enhanced.html ?? (mediaDescription ? escapePlainDescriptionHtml(mediaDescription) : null),
         publishedAt: normalizePublishedAt(item.isoDate ?? item.pubDate) ?? undefined,
         imageUrl: extractXmlImageUrl(item),
         authors: [item.creator, item.author],
@@ -772,6 +820,16 @@ function isYouTubeUrl(rawUrl: string | null | undefined): boolean {
   }
 }
 
+function isVimeoUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "vimeo.com" || host.endsWith(".vimeo.com");
+  } catch {
+    return false;
+  }
+}
+
 function isVideoEnclosure(enclosureType?: string | null, enclosureUrl?: string | null): boolean {
   const mime = enclosureType?.toLowerCase().split(";")[0]?.trim();
   if (mime && (mime.startsWith("video/") || mime === "application/x-mpegurl" || mime === "application/vnd.apple.mpegurl")) {
@@ -785,13 +843,13 @@ export function detectFeedKind(
   feedUrl: string,
   items: Array<{ link?: string | null; enclosureUrl?: string | null; enclosureType?: string | null }>,
 ): FeedKind {
-  if (isYouTubeUrl(feedUrl)) return "video";
+  if (isYouTubeUrl(feedUrl) || isVimeoUrl(feedUrl)) return "video";
   const sample = items.slice(0, 20);
   if (sample.length === 0) return "article";
   let audioCount = 0;
   let videoCount = 0;
   for (const item of sample) {
-    if (isVideoEnclosure(item.enclosureType, item.enclosureUrl) || isYouTubeUrl(item.link)) {
+    if (isVideoEnclosure(item.enclosureType, item.enclosureUrl) || isYouTubeUrl(item.link) || isVimeoUrl(item.link)) {
       videoCount++;
     } else if (item.enclosureUrl) {
       audioCount++;

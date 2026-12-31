@@ -1,4 +1,4 @@
-import { extractArticle, isCachedConsentSnippet } from "./extractor.js";
+import { extractArticle, isCachedBotChallenge, isCachedCommentLoginGate, isCachedConsentSnippet } from "./extractor.js";
 import { hasUserCapability } from "../auth/capabilities.js";
 import { db } from "../db/index.js";
 import { articleWorkPool, ArticleWorkBusyError, ArticleAccessDeniedError, ArticleHostBusyError } from "./articleWorkPool.js";
@@ -31,13 +31,15 @@ export function cachedFullText(userId: number, itemId: number, force = false): F
   const item = findItemById(itemId);
   const mode = item ? findSubscriptionFullTextMode(userId, item.feed_id) ?? (canAccessItem(userId, itemId) ? "auto" : undefined) : undefined;
   if (!item || !mode) return { ok: false, error: "item_not_found" };
-  if (item.full_content_html && isCachedConsentSnippet(item.full_content_html)) {
+  const isPoisonedCache = (html: string) =>
+    isCachedConsentSnippet(html) || isCachedBotChallenge(html) || isCachedCommentLoginGate(html);
+  if (item.full_content_html && isPoisonedCache(item.full_content_html)) {
     // Repair cached walls before any caller can mistake them for reader content again.
     db.prepare("UPDATE items SET full_content_html = NULL, extraction_status = 'pending', extraction_retry_at = NULL WHERE id = ?").run(itemId);
     refreshLead(itemId);
     item.full_content_html = null;
   }
-  if (!force && item.full_content_html && !isCachedConsentSnippet(item.full_content_html)) {
+  if (!force && item.full_content_html && !isPoisonedCache(item.full_content_html)) {
     return { ok: true, id: item.id, fullContentHtml: item.full_content_html, cached: true };
   }
   if (!item.link) return { ok: false, error: "item_has_no_link" };

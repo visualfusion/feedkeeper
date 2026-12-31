@@ -417,7 +417,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     // Trailing empty metadata labels, copyright notices, and feed-plugin footers left at the very end of extracted HTML.
     if (total - chars.before(block) <= 600 && !block.querySelector("img, picture, video, audio")) {
       if (
-        /^(?:The post .+ appeared first on .+|Der Beitrag .+ wurde zuerst (?:auf|bei|beim) .+ veröffentlicht\.?|Copyright\s*©\s*[^\n]{2,80}All Rights Reserved\.?)$/i.test(text) ||
+        /^(?:The post .+ (?:first appeared|appeared first) on .+|Der Beitrag .+ wurde zuerst (?:auf|bei|beim) .+ veröffentlicht\.?|Copyright\s*©\s*[^\n]{2,80}All Rights Reserved\.?)$/i.test(text) ||
         /^(?:read more here|weiterlesen auf [\w.-]+)$/i.test(text)
       ) {
         drop(block, "tail-chrome");
@@ -437,7 +437,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       // A short category link next to the date ("2026年11月17日 17時54分 AI") is the section chip of the dateline.
       const chips = [...block.querySelectorAll("a")].map(anchor => flat(anchor.textContent));
       const unlinked = chips.length > 0 && chips.every(chip => chip.length <= 30) ? flat(chips.reduce((left, chip) => (chip ? left.replace(chip, "") : left), rest)) : rest;
-      if (/^(news|ニュース|nachrichten|stand|zuletzt aktualisiert|aktualisiert|ver(ö|oe)ffentlicht|updated|published|posted)?\s*[:·|•-]*\s*$/i.test(unlinked)) { drop(block, "dateline"); continue; }
+      if (/^(news|ニュース|公開|更新|配信|nachrichten|stand|zuletzt aktualisiert|aktualisiert|ver(ö|oe)ffentlicht|updated|published|posted)?\s*[:·|•-]*\s*$/i.test(unlinked)) { drop(block, "dateline"); continue; }
     }
     const anchors = block.querySelectorAll("a");
     if (text.length <= 60 && anchors.length === 1 && anchors[0].getAttribute("href")?.startsWith("#") && flat(anchors[0].textContent) === text) {
@@ -507,6 +507,22 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       drop(parent, "empty-section-label");
     } else if (!block.querySelector("a[href], img, picture, video, iframe") && block.nextElementSibling === null) {
       drop(block, "empty-section-label");
+    }
+  }
+
+  // A trailing author heading ("この記事の著者", "About the author", ...) whose sibling holds no text (only an avatar image or nothing).
+  for (const heading of [...root.querySelectorAll("h2, h3, h4")]) {
+    if (!root.contains(heading)) continue;
+    if (total - chars.before(heading) > TAIL_CHARACTERS) continue;
+    if (!/^(?:この記事の著者|著者情報|執筆者|About the author|Über (?:den|die) Autor(?:in)?)\s*[:：]?$/i.test(flat(heading.textContent))) continue;
+    const next = heading.nextElementSibling;
+    if (!next) {
+      drop(heading, "author-bio");
+      continue;
+    }
+    if (flat(next.textContent) === "" && !next.querySelector("video, audio, iframe, p a[href]")) {
+      drop(next, "author-bio");
+      drop(heading, "author-bio");
     }
   }
 
@@ -876,7 +892,7 @@ const COMMENT_PATTERNS: RegExp[] = [
   /\b(let us know|tell us) .{0,40}in the comments\b/i,
   /\bNur angemeldete Benutzer können kommentieren\b/i,
 ];
-const AD_LABEL = /^(Anzeige|Werbung|Advertisement|Advertising|Advertorial|Ads?|Sponsored( content| post)?|Paid (content|post)|Buy\s+PR|Gesponsert|Promoted|広告|広告掲載|スポンサー(?:記事|コンテンツ)?|宣伝|PR)\s*[:：]?$/i;
+const AD_LABEL = /^(Anzeige|Werbung|Advertisement|Advertising|Advertorial|Ads?|Sponsored( content| post)?|Paid (content|post)|Buy\s+PR|Special\s*PR|Gesponsert|Promoted|広告|広告掲載|スポンサー(?:記事|コンテンツ)?|宣伝|PR)\s*[:：]?$/i;
 const AD_SLOT_LABEL = /^(Anzeige|Werbung|Advertisement|Advertising|Ads?|広告|広告掲載|宣伝)\s*[:：]?$/i;
 const PRODUCT_LABEL = /^(Produkthinweis|Produktempfehlung|Product (notice|recommendation)|商品紹介|商品案内|製品紹介)\s*[:：]?$/i;
 const COMMENT_RULES_HEADING = /^(Regeln für Kommentare|Kommentarregeln|Kommentar-Richtlinien|Community[- ]Richtlinien|(Comment(ing)?|Community|Discussion|House) (rules|guidelines|policy|policies)|Rules for comments|Commenting rules)\s*:?$/i;
@@ -1001,8 +1017,9 @@ export function derivedText(html: string | null | undefined, title?: string | nu
 
 const SNIPPET_LINE_PATTERNS: RegExp[] = [
   /^(Der|Die|Das) Beitrag .+ (erschien|wurde) zuerst\b.*$/i,
-  /^The post .+ appeared first on\b.*$/i,
+  /^The post .+ (?:first appeared|appeared first) on\b.*$/i,
   /^This article, ".+" first appeared on\b.*$/i,
+  /^.{3,200}\s+was originally published in\s+.{2,80}\s+on Medium(?:, where people are continuing the conversation[^\n]*)?\.?$/i,
   /^Discuss this article in our forums\.?$/i,
   /^Read (the )?full story( here| at .+)?\.?$/i,
   /^Zum Beitrag:.*$/i,
@@ -1020,7 +1037,9 @@ const SNIPPET_LINE_PATTERNS: RegExp[] = [
 const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   /\s*(Der|Die|Das) Beitrag [^\n]+? (erschien|wurde) zuerst (auf|bei|beim) [^\n]*?\.(?=\s|$)(\s*(Folge uns auch auf|Über unseren Newsletter)[^\n]*?\.(?=\s|$))*/gi,
   /\s*Über unseren Newsletter [^\n]*?\.(?=\s|$)/gi,
-  /\s*The post [^\n]+? appeared first on [^\n]*?\.(?=\s|$)/gi,
+  /\s*The post [^\n]+? (?:first appeared|appeared first) on [^\n.]+(?:\.(?=\s|$)|(?=\n|$))/gi,
+  /\s*[^\n]{3,200}\s+was originally published in\s+[^\n]{2,80}\s+on Medium(?:, where people are continuing the conversation[^\n.]*)?(?:\.(?=\s|$)|(?=\n|$))/gi,
+  /^[–—-]\s*:\s*[^\n]{2,80}?(?:Unsplash|Pixabay|Pexels|Wikimedia|CC[- ]?BY[^\n]{0,20})\s*(?=\p{Lu})/iu,
   // Raw or escaped iframe embed blocks and trailing "Download Embed" leftovers from audio players.
   /\s*(?:Download\s+)?(?:Embed\s*)?(?:<iframe\b[^>]*>(?:[\s\S]*?<\/iframe>)?|&lt;iframe\b[\s\S]*?&lt;\/iframe&gt;)/gi,
   /\s*Download\s+Embed(?=\s|$)/gi,
@@ -1136,7 +1155,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 13;
+export const LEAD_VERSION = 14;
 const LEAD_LENGTH = 600;
 
 const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;

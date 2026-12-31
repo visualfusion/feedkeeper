@@ -40,6 +40,12 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:Images?\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:Want to (?:hear|know|read) (?:about|more)[^.!?]{0,120}\?\s*)?Follow us on (?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Google News)\b[^.!?\n]{0,120}[.!]?(?:\s*\[\s*Read[^\]]*\])?$/i,
   // Podcast host privacy footers (e.g. Acast).
   /^Hosted on [A-Za-z0-9 .-]{2,40}\.\s+See [^\s]{3,80}privacy[^\s]{0,40} for more information\.?$/i,
+  // Medium cross-post footer.
+  /^.{3,200} was originally published in .{2,80} on Medium(?:, where people are continuing the conversation.*)?\.?$/i,
+  // Trailing copyright notice line (keeps adjacent editorial notices intact when separated by <br>).
+  /^Copyright\s*©\s*[^\n]{2,80}All Rights Reserved\.?$/i,
+  // Trailing multi-word teaser link blocks (never bare "More").
+  /^(?:Read more|Continue reading|Read the full (?:story|article))(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

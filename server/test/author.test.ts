@@ -12,6 +12,9 @@ test("an author is the name a feed gives, however the feed writes it", () => {
   assert.equal(authorLine("von Anna Muster", feed), "Anna Muster");
   assert.equal(authorLine("Ben", feed), "Ben");
   assert.equal(authorLine("Anna &amp; Ben Muster", feed), "Anna, Ben Muster");
+  const zeit = { title: "DIE ZEIT | Nachrichten, News, Hintergründe und Debatten", url: "https://newsfeed.zeit.de/index" };
+  assert.equal(authorLine("DIE ZEIT: Wirtschaft - Tina Groll", zeit), "Tina Groll");
+  assert.equal(authorLine("DIE ZEIT: Ausland -", zeit), null);
 });
 
 test("every distinct author is kept, in order", () => {

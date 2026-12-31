@@ -7,11 +7,18 @@ import { parseRetryAfter } from "./fetcher.js";
 import { sourceHost } from "./requestGate.js";
 import { APP_VERSION } from "../version.js";
 import { PLAIN_POLL_USER_AGENT } from "./pollSettings.js";
-import { isConsentContent, isCachedConsentSnippet, type ExtractedArticle } from "./extractorParser.js";
+import {
+  isConsentContent,
+  isCachedConsentSnippet,
+  isBotChallengeContent,
+  isCachedBotChallenge,
+  isCachedCommentLoginGate,
+  type ExtractedArticle,
+} from "./extractorParser.js";
 import { parseArticleInWorker } from "./extractorPool.js";
 
 export type { ExtractedArticle };
-export { isConsentContent, isCachedConsentSnippet };
+export { isConsentContent, isCachedConsentSnippet, isBotChallengeContent, isCachedBotChallenge, isCachedCommentLoginGate };
 
 type ArticleFetch = typeof globalThis.fetch;
 const defaultFetch = undiciFetch as unknown as ArticleFetch;
@@ -155,7 +162,9 @@ async function extractArticleContent(
     if (!fetched) return { status: "failed" };
 
     // Parsing gets its own worker deadline independent of how long the network download took.
-    return await parseArticleInWorker(fetched.html, fetched.url, signal, meta);
+    const parsed = await parseArticleInWorker(fetched.html, fetched.url, signal, meta);
+    if (parsed.status === "bot_blocked") return { status: "bot_blocked", host: sourceHost(fetched.url) };
+    return parsed;
   } catch (error) {
     if (error instanceof ArticleHostBusyError) return { status: "throttled", host: error.host, retryAt: error.retryAt, deferred: true };
     if (error instanceof SsrfBlockedError) throw error;

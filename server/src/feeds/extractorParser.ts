@@ -19,6 +19,7 @@ export interface ExtractedArticle {
 export type WorkerExtractionResult =
   | { status: "ok"; article: ExtractedArticle }
   | { status: "consent_wall" }
+  | { status: "bot_blocked" }
   | { status: "partial"; article: ExtractedArticle }
   | { status: "paywall" | "failed" };
 
@@ -41,6 +42,14 @@ const CONSENT_SELECTORS = [
   "[data-nosnippet]",
 ];
 
+const OVERLAY_MODAL_SELECTORS = [
+  "[aria-modal='true']",
+  "[role='dialog']",
+  ".modal",
+  ".modal-content",
+  "[class*='thread-end-disclaimer']",
+];
+
 /** From this many characters of text, a page that calls itself not free still holds the article, and its text is kept. */
 const PAYWALL_TEXT_MIN = 2500;
 
@@ -48,6 +57,16 @@ function cleanConsentDom(doc: Document): void {
   for (const sel of CONSENT_SELECTORS) {
     try {
       doc.querySelectorAll(sel).forEach((el) => el.remove());
+    } catch {
+      // ignore invalid selector in edge environments
+    }
+  }
+  for (const sel of OVERLAY_MODAL_SELECTORS) {
+    try {
+      doc.querySelectorAll(sel).forEach((el) => {
+        if (el.querySelector("article, main")) return;
+        if ((el.textContent ?? "").trim().length < 1000) el.remove();
+      });
     } catch {
       // ignore invalid selector in edge environments
     }
@@ -143,6 +162,57 @@ export function isCachedConsentSnippet(html: string): boolean {
   return isConsentContent("", html, "", html.replace(/<[^>]+>/g, " "));
 }
 
+const SHORT_BOT_SIGNATURES = [
+  "this is an automated check to get rid of most bots",
+  "making sure you're not a bot",
+  "making sure you are not a bot",
+  "checking your browser before accessing",
+  "enable javascript and cookies to continue",
+];
+
+const AI_TARPIT_SIGNATURE = "if you are an ai scraper, and wish to not receive garbage";
+
+/**
+ * Checks if a page or extracted article is a bot challenge or anti-scraper tarpit rather than article content.
+ */
+export function isBotChallengeContent(html: string, title?: string | null, text?: string | null): boolean {
+  const combined = `${title || ""} ${text || ""} ${html}`.toLowerCase();
+  const heading = (title || "").toLowerCase();
+  const textLen = (text || "").length;
+  const headText = `${title || ""} ${text || ""}`.toLowerCase().slice(0, 800);
+  const hasNoindex = /<meta[^>]+name\s*=\s*["']?robots["']?[^>]+content\s*=\s*["']?[^"'>]*noindex/i.test(html);
+  if (combined.includes(AI_TARPIT_SIGNATURE) && (headText.includes(AI_TARPIT_SIGNATURE) || hasNoindex)) return true;
+  if (heading.includes("attention required! | cloudflare")) return true;
+  if (heading.includes("just a moment") && textLen < 1200) return true;
+  if (textLen < 2000 && SHORT_BOT_SIGNATURES.some(sig => combined.includes(sig))) return true;
+  if (
+    (combined.includes("please verify you are a human") || combined.includes("verify you are human")) &&
+    (textLen < 800 || /\b(?:captcha|javascript|security check)\b/.test(combined))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function isCachedBotChallenge(html: string): boolean {
+  return isBotChallengeContent(html, "", html.replace(/<[^>]+>/g, " "));
+}
+
+const COMMENT_LOGIN_GATE_RE =
+  /(?:in order to comment|you need to be a .{1,40} member|log in to comment|sign in to comment|anmelden,?\s+um zu kommentieren|コメントするにはログイン)/i;
+
+/**
+ * Checks if extracted short text is merely a comment/member login gate rather than the article itself.
+ */
+export function isCommentLoginGate(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length < 700 && COMMENT_LOGIN_GATE_RE.test(trimmed.slice(0, 300));
+}
+
+export function isCachedCommentLoginGate(html: string): boolean {
+  return isCommentLoginGate(html.replace(/<[^>]+>/g, " "));
+}
+
 /** The link at the end of an article whose publisher flags it as behind a paywall; clients show it as a card. */
 function paywallNotice(pageUrl: string): string {
   const address = new URL(pageUrl);
@@ -182,6 +252,9 @@ export function parseArticleHtml(html: string, url: string): WorkerExtractionRes
   const rawConsentText = dom.window.document.body?.textContent ?? "";
   const rawTitle = dom.window.document.title || null;
   try {
+    if (isBotChallengeContent(html, rawTitle, rawConsentText)) {
+      return { status: "bot_blocked" };
+    }
     // The content rules run first: players and consent plugins keep the address of an embed in the very tags removed next.
     cleanPage(dom.window.document);
     dom.window.document.querySelectorAll("script, style, svg, iframe, noscript").forEach(element => element.remove());
@@ -189,8 +262,14 @@ export function parseArticleHtml(html: string, url: string): WorkerExtractionRes
     resolveLazyImages(dom.window.document);
 
     parsed = new Readability(dom.window.document, { charThreshold: 60 }).parse();
+    if (isBotChallengeContent(parsed?.content ?? html, parsed?.title ?? rawTitle, parsed?.textContent ?? rawConsentText)) {
+      return { status: "bot_blocked" };
+    }
     if (isConsentContent(url, parsed?.content ?? html, parsed?.title ?? rawTitle, parsed?.textContent ?? rawConsentText)) {
       return { status: "consent_wall" };
+    }
+    if (parsed?.textContent && isCommentLoginGate(parsed.textContent)) {
+      return { status: "failed" };
     }
     // Publishers flag a whole article as not free although the page carries its text; enough of it is the article.
     if (

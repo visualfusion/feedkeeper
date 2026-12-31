@@ -32,6 +32,8 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:画像\s*©[^●•\n]{1,60}\s*[●•]\s*)?(?:最新記事[^。？?]{0,80}[？?]\s*)?(?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Googleニュース)[^。！？\n]{0,40}でフォロー[^。！？\n]{0,60}[。！!]?$/i,
   // Podcast host privacy footers.
   /^[A-Za-z0-9 .-]{2,40}でホスティングされています。.*プライバシー.*$/i,
+  // Trailing teaser link lines.
+  /^(?:続きを読む|続きはこちら|記事を読む|全文を読む)$/u,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

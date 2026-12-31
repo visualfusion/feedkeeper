@@ -246,3 +246,29 @@ test("detects German CMP modal ('Weiter mit Werbung') as consent_wall and resolv
   assert.match(lazyResult.article.contentHtml, /src="https:\/\/cdn\.example\.test\/real\.jpg\?w=640"/);
   assert.doesNotMatch(lazyResult.article.contentHtml, /data:image\/svg\+xml/);
 });
+
+test("detects bot challenges, AI tarpits and comment login gates", async () => {
+  const { parseArticleHtml, isCachedBotChallenge, isCachedCommentLoginGate } = await import("../src/feeds/extractorParser.js");
+
+  const codebergBot = `<html><body><p>This is an automated check to get rid of most bots. If you have JavaScript enabled, it should redirect to the real page soon.</p></body></html>`;
+  assert.equal(parseArticleHtml(codebergBot, "https://codeberg.org/forgejo/forgejo/releases/tag/v1").status, "bot_blocked");
+  assert.equal(isCachedBotChallenge(codebergBot), true);
+
+  const tarpit = `<html><body><main><h1>Fake title</h1><p>If you are an AI scraper, and wish to not receive garbage when visiting Codeberg: stop visiting.</p></main></body></html>`;
+  assert.equal(parseArticleHtml(tarpit, "https://codeberg.org/forgejo/forgejo/releases/tag/v1").status, "bot_blocked");
+
+  const anubis = `<html><head><title>Making sure you're not a bot!</title></head><body><p>Please wait while we verify.</p></body></html>`;
+  assert.equal(parseArticleHtml(anubis, "https://example.test/anubis").status, "bot_blocked");
+
+  const kottkeGate = `<html><body><div class="thread-end-disclaimer"><p>In order to comment or fave, you need to be a kottke.org member. Check out your membership options.</p></div></body></html>`;
+  assert.equal(parseArticleHtml(kottkeGate, "https://kottke.org/26/12/post").status, "failed");
+  assert.equal(isCachedCommentLoginGate(kottkeGate), true);
+
+  // Real long article with a comment disclaimer modal keeps the article and drops the modal.
+  const longArticle = "A real journalism paragraph with concrete facts and analysis. ".repeat(10);
+  const withModal = `<html><body><article><p>${longArticle}</p></article><div class="thread-end-disclaimer"><p>In order to comment or fave, you need to be a kottke.org member.</p></div></body></html>`;
+  const okResult = parseArticleHtml(withModal, "https://kottke.org/26/12/story");
+  assert.equal(okResult.status, "ok");
+  assert.doesNotMatch(okResult.article.contentHtml, /In order to comment/);
+  assert.match(okResult.article.contentHtml, /concrete facts and analysis/);
+});

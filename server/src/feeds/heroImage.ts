@@ -114,7 +114,7 @@ function imageAddresses(html: string, baseUrl: string | null): string[] {
 }
 
 const GENERIC_PLACEHOLDER_IMAGE_RE =
-  /(?:^|[/._-])(?:npr[_-]generic[_-]image|generic[_-]?image|default[_-]?(?:(?:og|share|social|thumb|thumbnail|hero|article|news|feed)(?:[_-]?image)?|image)|placeholder[_-]?(?:image|hero|thumb)|no[-_]?image|fallback[-_]?image)(?:[_-]\d+)?\.(?:jpe?g|png|webp|gif|avif)$/i;
+  /(?:^|[/._-])(?:npr[_-]generic[_-]image|generic[_-]?image|vimeo[_-]logo(?:[_-][a-z]+)?|(?:twitter|facebook|social)[_-]icon[_-](?:large|default|og)|default[_-]?(?:(?:og|share|social|thumb|thumbnail|hero|article|news|feed)(?:[_-]?image)?|image)|placeholder[_-]?(?:image|hero|thumb)|no[-_]?image|fallback[-_]?image)(?:[_-]\d+)?\.(?:jpe?g|png|webp|gif|avif)$/i;
 
 /** Returns true when an image URL clearly points to a generic publisher fallback/placeholder asset. */
 export function isGenericPlaceholderImageUrl(raw: string | null | undefined): boolean {

@@ -16,7 +16,7 @@ function nameOf(raw: string): string | null {
   else if (/^<?\S+@\S+>?$/.test(text)) return null;
   const withAddress = text.match(/^(.+?)\s*<\S+@\S+>$/);
   if (withAddress) text = withAddress[1].trim();
-  text = text.replace(/^(von|by|text|autor(in)?|author)\s*:?\s+/i, "").trim();
+  text = text.replace(/^(von|by|text|autor(in)?|author)\s*:?\s+/i, "").replace(/^[-–—:|/]+\s*|\s*[-–—:|/]+$/g, "").trim();
   if (!text || /^https?:\/\//i.test(text) || GENERIC_NAMES.test(text)) return null;
   return text;
 }
@@ -35,7 +35,13 @@ export function authorLine(raw: unknown, publication: { title?: string | null; u
   const names: string[] = [];
   for (const value of values) {
     for (const part of (decodeEntities(value) ?? "").split(/\s*(?:;|\s\/\s|\s&\s|\s+und\s+|\s+and\s)\s*/i)) {
-      const name = nameOf(part);
+      let candidate = part;
+      const sectionMatch = /^([^:]{2,60}):\s*[^-–—]{1,60}(?:\s*[-–—]\s*(.*))?$/.exec(candidate.trim());
+      if (sectionMatch && isOwn(key(sectionMatch[1]!))) {
+        candidate = (sectionMatch[2] ?? "").trim();
+        if (!candidate) continue;
+      }
+      const name = nameOf(candidate);
       if (!name || isOwn(key(name)) || names.some(known => key(known) === key(name))) continue;
       names.push(name);
     }

@@ -38,6 +38,8 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:(?:Bilder?|Fotos?)\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:Du möchtest [^.!?]{0,100}\?\s*|Möchtest du [^.!?]{0,100}\?\s*)?(?:Folge|Folgen Sie)\s+uns\s+auf\s+(?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|WhatsApp|Google News)\b[^.!?\n]{0,120}[.!]?(?:\s*\[\s*(?:Weiterlesen|Mehr)\b[^\]]*\])?$/i,
   // Podcast-Hoster-Datenschutz-Fußzeilen (z. B. Acast).
   /^(?:Gehostet|Bereitgestellt) (?:auf|von) [A-Za-z0-9 .-]{2,40}\.\s+(?:Weitere Informationen|Infos) zum Datenschutz unter [^\s]{3,100}\.?$/i,
+  // Abschließende mehrwortige Teaser-Link-Zeilen (niemals bloßes „Mehr“).
+  /^(?:Weiterlesen|Mehr lesen|Zum Artikel|Vollständigen Artikel lesen)(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
 ];
 
 /** Hinweise einer Newsletter-Anmeldebox (Container mit Formular vor Readability oder verwaiste Box danach). */

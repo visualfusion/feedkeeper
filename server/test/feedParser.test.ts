@@ -207,3 +207,62 @@ test("normalizeSameHostHttps upgrades http links and images on hosts known to se
   assert.match(item.contentHtml ?? "", /srcset="https:\/\/podcast\.example\.test\/cover_600\.png 1x, https:\/\/podcast\.example\.test\/cover_1200\.png 2x"/);
   assert.match(item.contentHtml ?? "", /href="http:\/\/other\.example\.test\/ref"/);
 });
+
+test("JSON feed strips HTML tags from fallback contentSnippet", async () => {
+  const body = JSON.stringify({
+    version: "https://jsonfeed.org/version/1.1",
+    title: "Linkblog",
+    home_page_url: "https://example.test/",
+    items: [
+      {
+        id: "1",
+        url: "https://example.test/1",
+        title: "Post",
+        content_html: '<p>Hello <a href="https://other.test">world</a>!</p><blockquote><p>Quoted text.</p></blockquote>',
+      },
+    ],
+  });
+  const parsed = await parseFeedBody(body);
+  assert.equal(parsed.items[0]?.contentSnippet, "Hello world! Quoted text.");
+  assert.match(parsed.items[0]?.contentHtml ?? "", /<p>Hello/);
+});
+
+test("Atom summary comic image preserves image and title caption as figcaption", async () => {
+  const atom = `<?xml version="1.0" encoding="utf-8"?>
+  <feed xmlns="http://www.w3.org/2005/Atom">
+    <title>Comics</title>
+    <entry>
+      <title>Full Control</title>
+      <link href="https://comics.example.test/1/" rel="alternate"/>
+      <id>https://comics.example.test/1/</id>
+      <summary type="html">&lt;img src="https://comics.example.test/1.png" title="Unfortunately, the correlation was exactly zero in the lab." alt="Comic"/&gt;</summary>
+    </entry>
+  </feed>`;
+  const parsed = await parseFeedBody(atom);
+  const item = parsed.items[0]!;
+  assert.equal(item.imageUrl, "https://comics.example.test/1.png");
+  assert.match(item.contentHtml ?? "", /<figure><img src="https:\/\/comics\.example\.test\/1\.png"[^>]*><figcaption>Unfortunately, the correlation was exactly zero in the lab\.<\/figcaption><\/figure>/);
+  assert.equal(item.contentSnippet, "Unfortunately, the correlation was exactly zero in the lab.");
+});
+
+test("MediaRSS nested thumbnail inside media:content is extracted and Vimeo feeds are detected as video", async () => {
+  const { detectFeedKind } = await import("../src/feeds/feedParser.js");
+  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+  <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+    <channel>
+      <title>Vimeo Staff Picks</title>
+      <link>https://vimeo.com/channels/staffpicks/videos</link>
+      <item>
+        <title>Short Film</title>
+        <link>https://vimeo.com/channels/staffpicks/123456789</link>
+        <description>A short film about clouds.</description>
+        <media:content medium="video" duration="120">
+          <media:thumbnail height="540" width="960" url="https://i.vimeocdn.com/video/123456_960.jpg"/>
+        </media:content>
+      </item>
+    </channel>
+  </rss>`;
+  const parsed = await parseFeedBody(rss);
+  assert.equal(parsed.items[0]?.imageUrl, "https://i.vimeocdn.com/video/123456_960.jpg");
+  assert.equal(detectFeedKind("https://vimeo.com/channels/staffpicks/videos/rss", parsed.items), "video");
+});

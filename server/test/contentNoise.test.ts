@@ -1154,10 +1154,40 @@ test("removes generic data-*-src lazy placeholders, dateline with reading time, 
   assert.match(cleaned, /ministry confirmed/);
 });
 
-test("marks YouTube video URLs and Hacker News item URLs as feed_only", async () => {
+test("marks YouTube video URLs, Vimeo video URLs and Hacker News item URLs as feed_only", async () => {
   const { isFeedOnlyItem } = await import("../src/feeds/articleContent.js");
   assert.equal(isFeedOnlyItem({ link: "https://www.youtube.com/watch?v=7FQ-1j0UmYg" }), true);
   assert.equal(isFeedOnlyItem({ link: "https://youtu.be/7FQ-1j0UmYg" }), true);
+  assert.equal(isFeedOnlyItem({ link: "https://vimeo.com/123456789" }), true);
+  assert.equal(isFeedOnlyItem({ link: "https://vimeo.com/channels/staffpicks/123456789" }), true);
   assert.equal(isFeedOnlyItem({ link: "https://news.ycombinator.com/item?id=51130681" }), true);
   assert.equal(isFeedOnlyItem({ link: "https://example.com/articles/story" }), false);
+});
+
+test("cleans ITmedia chrome, Medium footers, Quanta first-appeared, trailing Read More and netzpolitik license prefix", () => {
+  const itmedia =
+    '<div><p>公開 <time datetime="2026-12-24T08:49:52">2026年12月24日 08時49分</time></p><p>[ITmedia]</p></div>' +
+    BODY +
+    '<p>Copyright © ITmedia, Inc. All Rights Reserved.<br>本記事は制作段階でChatGPT等の生成系AIサービスを利用していますが、文責は編集部に帰属します。</p>' +
+    '<div><p>SpecialPR</p></div>' +
+    '<h2>この記事の著者</h2><div><p><img src="https://image.itmedia.co.jp/author/100720/logo.jpg" alt="岡田有花" width="180" height="180"></p></div>';
+  const cleanedItmedia = cleanReaderHtml(itmedia, "Title");
+  assert.doesNotMatch(cleanedItmedia, /2026年12月24日|SpecialPR|Copyright © ITmedia|この記事の著者/);
+  assert.match(cleanedItmedia, /本記事は制作段階でChatGPT/);
+  assert.match(cleanedItmedia, /ministry confirmed/);
+
+  const mediumHtml = BODY + '<p><a href="https://example.test/post">Fact-Checking</a> was originally published in Netflix TechBlog on Medium, where people are continuing the conversation by highlighting and responding to this story.</p>';
+  assert.doesNotMatch(cleanReaderHtml(mediumHtml), /was originally published in/);
+
+  const nasaHtml = BODY + '<p><a href="https://www.nasa.gov/image-article/example/">Read More</a></p>';
+  assert.doesNotMatch(cleanReaderHtml(nasaHtml), /Read More/);
+
+  assert.equal(
+    cleanSnippet("A breakthrough year in math. The post The Year Mathematics Changed Forever first appeared on Quanta Magazine"),
+    "A breakthrough year in math.",
+  );
+  assert.equal(
+    cleanSnippet("–   : Andreas Rasmussen - UnsplashWir haben unser Spendenziel erreicht!"),
+    "Wir haben unser Spendenziel erreicht!",
+  );
 });
