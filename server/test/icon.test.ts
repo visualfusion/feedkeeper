@@ -41,3 +41,10 @@ test("scalable icons win, all declared dimensions count, and URLs are decoded an
   ]);
   assert.equal(pickIconUrl('<link rel="icon" href="/small.png" sizes="32x32"><link rel="apple-touch-icon" href="/touch.png">', "https://example.test/"), "https://example.test/touch.png");
 });
+
+test("pickIconUrls scans large HTML heads beyond 200 KB of inline styles", () => {
+  const padding = "<style>" + "body{color:#000}".repeat(16_000) + "</style>";
+  const html = `<html><head>${padding}<link rel="icon" href="https://example.test/assets/favicon.ico"></head><body></body></html>`;
+  assert.ok(html.indexOf("</head>") > 250_000);
+  assert.equal(pickIconUrl(html, "https://example.test/"), "https://example.test/assets/favicon.ico");
+});

@@ -12,7 +12,7 @@ interface IconCandidate { url: string; vector: boolean; size: number }
 
 function headLinks(html: string): string[] {
   const end = html.search(/<\/head>/i);
-  return html.slice(0, end === -1 ? 200_000 : Math.min(end, 200_000)).match(/<link\b[^>]*>/gi) ?? [];
+  return html.slice(0, end === -1 ? 512_000 : Math.min(end, 1_000_000)).match(/<link\b[^>]*>/gi) ?? [];
 }
 
 function httpUrl(href: string, baseUrl: string): string | null {
