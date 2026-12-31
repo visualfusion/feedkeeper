@@ -191,10 +191,11 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   if (emptyContents.apply(root, stats)) changed = true;
   if (sidebars.apply(root, stats)) { chars.invalidate(); changed = true; }
 
-  // Icon-only buttons and empty headings left behind by feeds/accordions carry no readable text.
+  // Non-functional UI buttons and empty headings left behind by feeds/accordions carry no story content.
   for (const button of [...root.querySelectorAll("button")]) {
-    if (!button.parentNode) continue;
-    if (flat(button.textContent) === "") drop(button, "empty-button");
+    if (!button.parentNode || button.querySelector("img, picture, video, audio, a[href]")) continue;
+    const text = flat(button.textContent);
+    if (text.length <= 60) drop(button, text === "" ? "empty-button" : "ui-button");
   }
   for (const heading of [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")]) {
     if (!heading.parentNode) continue;

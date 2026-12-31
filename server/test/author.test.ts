@@ -15,6 +15,13 @@ test("an author is the name a feed gives, however the feed writes it", () => {
   const zeit = { title: "DIE ZEIT | Nachrichten, News, Hintergründe und Debatten", url: "https://newsfeed.zeit.de/index" };
   assert.equal(authorLine("DIE ZEIT: Wirtschaft - Tina Groll", zeit), "Tina Groll");
   assert.equal(authorLine("DIE ZEIT: Ausland -", zeit), null);
+  const zeitWirtschaft = { title: "ZEIT Wirtschaft", url: "https://newsfeed.zeit.de/wirtschaft/index" };
+  assert.equal(authorLine("DIE ZEIT: Wirtschaft - Tina Groll", zeitWirtschaft), "Tina Groll");
+  assert.equal(
+    authorLine("DIE ZEIT: Geldanlage - Nadia Zeissig, Celine Schäfer, Anja Stehle", zeitWirtschaft),
+    "Nadia Zeissig, Celine Schäfer, Anja Stehle",
+  );
+  assert.equal(authorLine("Gastbeitrag: Wirtschaft - Tina Groll", zeitWirtschaft), "Gastbeitrag: Wirtschaft - Tina Groll");
 });
 
 test("every distinct author is kept, in order", () => {

@@ -1191,3 +1191,33 @@ test("cleans ITmedia chrome, Medium footers, Quanta first-appeared, trailing Rea
     "Wir haben unser Spendenziel erreicht!",
   );
 });
+
+test("removes short UI toggle buttons without media or links and keeps longer or linked buttons", () => {
+  const html =
+    '<button type="button">APOD<svg viewBox="0 0 12 12"><path d="M0 0h12v12H0z"/></svg></button>' +
+    BODY +
+    '<button type="button"><a href="https://example.test/doc">Open documentation</a></button>' +
+    '<button type="button">This button unexpectedly wraps a long paragraph of readable story text that must stay intact.</button>';
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.doesNotMatch(cleaned, />APOD</);
+  assert.match(cleaned, /Open documentation/);
+  assert.match(cleaned, /long paragraph of readable story text/);
+});
+
+test("removes trailing Read full article and standalone comment links in the second half only", () => {
+  const early =
+    "<p>Opening paragraph with plenty of story context so the following link sits inside the first half of the article.</p>" +
+    '<p><a href="https://example.test/story#comments">Comments</a></p>' +
+    BODY +
+    BODY +
+    '<p><a href="https://example.test/story">Read full article</a></p>' +
+    '<p><a href="https://example.test/story#comments">Comments</a></p>' +
+    '<p><a href="https://example.test/story#comments">Kommentare</a></p>' +
+    '<p><a href="https://example.test/story#comments">コメントを見る</a></p>';
+  const cleaned = cleanReaderHtml(early, "Title");
+  assert.equal((cleaned.match(/>Comments</g) ?? []).length, 1, "early comment link stays");
+  assert.doesNotMatch(cleaned, /Read full article|Kommentare|コメントを見る/);
+
+  const unlinked = BODY + "<h2>Comments</h2><p>Reader discussion summary paragraph inside the article itself.</p>";
+  assert.match(cleanReaderHtml(unlinked, "Title"), /<h2>Comments<\/h2>/);
+});

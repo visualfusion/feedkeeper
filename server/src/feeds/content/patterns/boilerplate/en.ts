@@ -45,7 +45,7 @@ export const TRAILING: readonly RegExp[] = [
   // Trailing copyright notice line (keeps adjacent editorial notices intact when separated by <br>).
   /^Copyright\s*©\s*[^\n]{2,80}All Rights Reserved\.?$/i,
   // Trailing multi-word teaser link blocks (never bare "More").
-  /^(?:Read more|Continue reading|Read the full (?:story|article))(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
+  /^(?:Read more|Continue reading|Read (?:the )?full (?:story|article))(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

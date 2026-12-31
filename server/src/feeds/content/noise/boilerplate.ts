@@ -7,6 +7,8 @@ const NESTED = "p, div, li, ul, ol, h2, h3, h4, h5, h6";
 const AFTER_SHARE = 0.5;
 /** A list after a removed box ("Follow topics and authors …") that holds names, or nothing at all, belongs to the box. */
 const LIST_ITEM_LIMIT = 60;
+/** Standalone trailing links that only point to a site's comment section (DE/EN/JA). */
+const TRAILING_COMMENT_LINK = /^(?:comments?|view comments?|read comments?|leave a comment|kommentare?|zu den kommentaren|kommentar(?:e)? (?:schreiben|lesen)|コメント(?:を見る|する)?)$/i;
 
 function textBefore(root: ContentRoot, node: Node): number {
   const range = root.ownerDocument?.createRange() ?? (root as Document).createRange();
@@ -69,10 +71,13 @@ export const boilerplate: ContentRule = {
       const text = flat(block.textContent);
       if (text === "" || text.length > 400) continue;
       const anywhere = BOILERPLATE_ANYWHERE.some(pattern => pattern.test(text));
-      const trailing = !anywhere && total > 0 && textBefore(root, block) / total >= AFTER_SHARE && BOILERPLATE_TRAILING.some(pattern => pattern.test(text));
+      const inSecondHalf = total > 0 && textBefore(root, block) / total >= AFTER_SHARE;
+      const links = block.querySelectorAll("a[href]");
+      const trailingCommentLink = !anywhere && inSecondHalf && links.length === 1 && flat(links[0]!.textContent) === text && TRAILING_COMMENT_LINK.test(text);
+      const trailing = !anywhere && inSecondHalf && (trailingCommentLink || BOILERPLATE_TRAILING.some(pattern => pattern.test(text)));
       if (!anywhere && !trailing) continue;
       // An orphan heading is only dropped when it has no list following it; headings with a list belong to the story/sidebar pass.
-      const isOrphanHeading = trailing && BOILERPLATE_ORPHAN_HEADINGS.some(pattern => pattern.test(text));
+      const isOrphanHeading = trailing && !trailingCommentLink && BOILERPLATE_ORPHAN_HEADINGS.some(pattern => pattern.test(text));
       if (isOrphanHeading && followingNameList(block)) continue;
       const parent = block.parentNode;
       if (!isOrphanHeading) followingNameList(block)?.remove();
