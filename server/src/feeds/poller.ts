@@ -69,8 +69,30 @@ async function refreshYouTubeShowMetadata(feedId: number, siteUrl: string, signa
  * Checks the feed's icon when it is due. The check starts right away but is not awaited, has its own deadline, and cannot retry or
  * fail a committed feed; downloads join the shared request limit as background work.
  */
+const PROXY_ICON_HOSTS = new Set(["feeds.feedburner.com", "feedproxy.google.com", "news.google.com"]);
+
+function resolveIconSiteUrl(siteUrl: string | null | undefined, parsed: ParsedFeed | null): string | null | undefined {
+  const isProxy = (raw: string | null | undefined) => {
+    if (!raw) return true;
+    try { return PROXY_ICON_HOSTS.has(new URL(raw).hostname.toLowerCase()); }
+    catch { return true; }
+  };
+  if (siteUrl && !isProxy(siteUrl)) return siteUrl;
+  for (const item of parsed?.items ?? []) {
+    if (!item.link || isProxy(item.link)) continue;
+    try {
+      const parsedLink = new URL(item.link);
+      if (parsedLink.protocol === "https:" || parsedLink.protocol === "http:") return parsedLink.origin;
+    } catch {
+      // Try next item link.
+    }
+  }
+  return siteUrl;
+}
+
 function scheduleIconMaintenance(feed: Feed, parsed: ParsedFeed | null): void {
   const siteUrl = parsed?.link || feed.site_url;
+  const iconSiteUrl = resolveIconSiteUrl(siteUrl, parsed);
   const isSocialAvatarFeed = isBlueskyFeedUrl(feed.url) || isMastodonFeedUrl(feed.url);
   const hasStoredIcon = Boolean(getFeedIconHash(feed.id));
   const avatarUpgrade = Boolean(isSocialAvatarFeed && parsed?.icons[0] && (!hasStoredIcon || feed.icon_url !== parsed.icons[0]));
@@ -85,11 +107,11 @@ function scheduleIconMaintenance(feed: Feed, parsed: ParsedFeed | null): void {
         await refreshYouTubeShowMetadata(feed.id, siteUrl, signal).catch(() => {});
       }
       if (iconDue) {
-        const feedUrls = parsed ? resolveFeedIconUrls(parsed, siteUrl || feed.url) : { icons: [], logos: [] };
-        const htmlUrls = isSocialAvatarFeed && feedUrls.icons.length > 0 ? [] : (siteUrl ? await discoverIconUrls(siteUrl, signal) : []);
+        const feedUrls = parsed ? resolveFeedIconUrls(parsed, iconSiteUrl || feed.url) : { icons: [], logos: [] };
+        const htmlUrls = isSocialAvatarFeed && feedUrls.icons.length > 0 ? [] : (iconSiteUrl ? await discoverIconUrls(iconSiteUrl, signal) : []);
         signal.throwIfAborted();
         const orderedIcons = isSocialAvatarFeed ? [...feedUrls.icons, ...htmlUrls] : [...htmlUrls, ...feedUrls.icons];
-        await refreshFeedIcon(feed.id, siteUrl, orderedIcons, signal, feedUrls.logos);
+        await refreshFeedIcon(feed.id, iconSiteUrl, orderedIcons, signal, feedUrls.logos);
       }
     } catch { /* Keep the successful poll; icon failures are best effort. */ }
   })();

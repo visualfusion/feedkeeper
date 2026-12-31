@@ -7,6 +7,11 @@ const PARAGRAPH_HEADINGS = "p";
 const AFTER_SHARE = 0.5;
 const MIN_LINKS = 2;
 const DURATION_ONLY_ITEM = /^\d{1,3}\s*(?:Min\.?|min(?:utes?)?(?:\s+read)?|Sek\.?|sec|分|秒)$/i;
+const LEADING_DECORATION = /^[・•▪■▶▸◆◇●○‣\s]+/;
+
+function headingLabel(element: Element): string {
+  return flat(element.textContent).replace(LEADING_DECORATION, "");
+}
 
 export function isDurationOnlyList(element: Element | null): boolean {
   if (!element || (element.tagName !== "UL" && element.tagName !== "OL")) return false;
@@ -73,7 +78,7 @@ export const sidebars: ContentRule = {
     const total = flat(root.textContent).length;
     if (total === 0) return changed;
     for (const heading of [...root.querySelectorAll(HEADINGS)]) {
-      if (!root.contains(heading) || !SIDEBAR_HEADINGS.some(pattern => pattern.test(flat(heading.textContent)))) continue;
+      if (!root.contains(heading) || !SIDEBAR_HEADINGS.some(pattern => pattern.test(headingLabel(heading)))) continue;
       const anchor = sectionAnchor(heading);
       const section = sectionOf(anchor, level(heading));
       const links = section.reduce((sum, element) => sum + element.querySelectorAll("a[href]").length + (element.matches("a[href]") ? 1 : 0), 0);
@@ -84,7 +89,7 @@ export const sidebars: ContentRule = {
       changed = true;
     }
     for (const heading of [...root.querySelectorAll(PARAGRAPH_HEADINGS)]) {
-      if (!root.contains(heading) || !SIDEBAR_HEADINGS.some(pattern => pattern.test(flat(heading.textContent)))) continue;
+      if (!root.contains(heading) || !SIDEBAR_HEADINGS.some(pattern => pattern.test(headingLabel(heading)))) continue;
       const anchor = sectionAnchor(heading);
       const next = anchor.nextElementSibling;
       if (!next || (next.tagName !== "UL" && next.tagName !== "OL")) continue;

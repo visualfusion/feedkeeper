@@ -193,8 +193,19 @@ export function hackerNewsItemId(rawUrl: string | null | undefined): string | nu
   }
 }
 
+function isGoogleNewsUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    return parsed.hostname.toLowerCase() === "news.google.com";
+  } catch {
+    return false;
+  }
+}
+
 export function isFeedOnlyItem(item: { link?: string | null; enclosure_url?: string | null }): boolean {
-  return Boolean(item.enclosure_url) || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link) || isYouTubeVideoUrl(item.link) || isVimeoVideoUrl(item.link) || hackerNewsItemId(item.link) !== null;
+  return Boolean(item.enclosure_url) || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link) || isYouTubeVideoUrl(item.link) || isVimeoVideoUrl(item.link) || isGoogleNewsUrl(item.link) || hackerNewsItemId(item.link) !== null;
 }
 
 export function contentMetadata(item: Item) {

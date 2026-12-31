@@ -206,10 +206,7 @@ async function downloadPublic(
         if (!response.ok) {
           let retryAt = parseRetryAfter(response.headers.get("retry-after"));
           if (response.status === 429 || response.status === 503) {
-            const fallbackDelay = response.status === 429
-              ? settings.rateLimitCooldownMs
-              : settings.retryBaseMs * (0.5 + Math.random() * 0.5);
-            retryAt = Math.max(retryAt ?? 0, rateLimitUntil ?? 0, Date.now() + fallbackDelay);
+            retryAt = Math.max(retryAt ?? 0, rateLimitUntil ?? 0, Date.now() + settings.rateLimitCooldownMs);
             feedRequests.defer(host, retryAt);
           }
           await response.body?.cancel();

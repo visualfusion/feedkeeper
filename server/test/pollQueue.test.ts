@@ -301,3 +301,36 @@ test("request gate: hosts with a policy run one request at a time with a gap bet
   assert.ok(starts[1] - starts[0] >= 1_900 && starts[2] - starts[1] >= 1_900, `gaps were ${starts[1] - starts[0]} and ${starts[2] - starts[1]} ms`);
   gate.stop();
 });
+
+test("poll settings and fetcher: YouTube uses conservative host policy and HTTP 503 applies full cooldown", async () => {
+  const { hostPolicy } = await import("../src/feeds/pollSettings.js");
+  assert.deepEqual(hostPolicy("www.youtube.com"), { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 });
+  assert.deepEqual(hostPolicy("youtube.com"), { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 });
+
+  const { createServer } = await import("node:http");
+  const { fetchFeed } = await import("../src/feeds/fetcher.js");
+  const prevPrivate = process.env.ALLOW_PRIVATE_FEEDS;
+  const prevCooldown = process.env.POLL_RATE_LIMIT_COOLDOWN_MS;
+  process.env.ALLOW_PRIVATE_FEEDS = "true";
+  process.env.POLL_RATE_LIMIT_COOLDOWN_MS = "15000";
+  const server = createServer((_req, res) => { res.writeHead(503).end("Service Unavailable"); });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as { port: number }).port;
+  try {
+    db.exec("DELETE FROM feed_poll_hosts");
+    const started = Date.now();
+    await assert.rejects(() => fetchFeed(`http://127.0.0.1:${port}/feed.xml`), (err: unknown) => {
+      assert.ok(err instanceof FeedHttpError);
+      assert.equal(err.status, 503);
+      assert.ok((err.retryAt ?? 0) >= started + 14_000, `expected 503 retryAt >= 14s, got ${(err.retryAt ?? 0) - started}ms`);
+      return true;
+    });
+    const cooldown = db.prepare<[string], { retry_at: number }>("SELECT retry_at FROM feed_poll_hosts WHERE host = ?").get("127.0.0.1");
+    assert.ok((cooldown?.retry_at ?? 0) >= started + 14_000);
+  } finally {
+    db.exec("DELETE FROM feed_poll_hosts");
+    server.close();
+    if (prevPrivate === undefined) delete process.env.ALLOW_PRIVATE_FEEDS; else process.env.ALLOW_PRIVATE_FEEDS = prevPrivate;
+    if (prevCooldown === undefined) delete process.env.POLL_RATE_LIMIT_COOLDOWN_MS; else process.env.POLL_RATE_LIMIT_COOLDOWN_MS = prevCooldown;
+  }
+});

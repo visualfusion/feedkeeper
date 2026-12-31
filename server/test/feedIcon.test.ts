@@ -184,6 +184,38 @@ test("feed icons are served through this server to people who may see the feed",
     assert.throws(() => storeFeedIcon(feed.id, oversizedPng, "image/png"), /Blank transparent icon/);
     const bombPng = makePng(16, 16, deflateSync(Buffer.alloc(100_000, 0xff)));
     assert.throws(() => storeFeedIcon(feed.id, bombPng, "image/png"), /Blank transparent icon/);
+
+    // Proxy feeds (e.g. FeedBurner) fall back to the publisher's article origin for icon discovery.
+    head = "";
+    const proxyFeedId = Number(
+      db.prepare("INSERT INTO feeds (url, site_url, icon_url) VALUES (?, ?, NULL)")
+        .run("https://feeds.feedburner.com/example-proxy", "https://feeds.feedburner.com/example-proxy").lastInsertRowid,
+    );
+    db.prepare("INSERT INTO items (feed_id, guid, title, link, published_at) VALUES (?, ?, ?, ?, ?)")
+      .run(proxyFeedId, "proxy-item-1", "Story", `${base}/articles/1`, "2026-12-31T10:00:00Z");
+    assert.equal((await loadFeedIcon(proxyFeedId))?.mime, "image/png");
+    assert.deepEqual((await loadFeedIcon(proxyFeedId))?.buffer, PNG);
+
+    // /favicon.svg and /favicon.png are probed when /apple-touch-icon.png and /favicon.ico are absent.
+    const svgOnlyServer = createServer((req, res) => {
+      if (req.url === "/favicon.svg") {
+        return res.writeHead(200, { "content-type": "image/svg+xml" }).end('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="teal"/></svg>');
+      }
+      return res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => svgOnlyServer.listen(0, "127.0.0.1", resolve));
+    const svgBase = `http://127.0.0.1:${(svgOnlyServer.address() as AddressInfo).port}`;
+    try {
+      const svgFeedId = Number(
+        db.prepare("INSERT INTO feeds (url, site_url, icon_url) VALUES (?, ?, NULL)")
+          .run(`${svgBase}/rss.xml`, svgBase).lastInsertRowid,
+      );
+      const svgIcon = await loadFeedIcon(svgFeedId);
+      assert.equal(svgIcon?.mime, "image/png");
+      assert.equal(svgIcon?.buffer.readUInt32BE(16), 512);
+    } finally {
+      svgOnlyServer.close();
+    }
   } finally {
     await (await import("../src/feeds/poller.js")).stopPollingScheduler();
     server.close();

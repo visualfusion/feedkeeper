@@ -260,7 +260,7 @@ test("a poll returns once the feed is stored; the icon check runs afterwards", a
     while (!siteDone) { assert.ok(Date.now() < end, "the icon check still runs"); await sleep(10); }
     assert.ok(siteDone > answered);
     assert.ok(db.prepare("SELECT icon_checked_at FROM feeds WHERE id = ?").get(f.id)!.icon_checked_at, "the check is recorded");
-    await sleep(50);
+    await poller.settleIconChecks();
   } finally { await close(source); }
 });
 

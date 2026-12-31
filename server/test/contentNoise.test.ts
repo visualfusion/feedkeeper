@@ -1160,6 +1160,7 @@ test("marks YouTube video URLs, Vimeo video URLs and Hacker News item URLs as fe
   assert.equal(isFeedOnlyItem({ link: "https://youtu.be/7FQ-1j0UmYg" }), true);
   assert.equal(isFeedOnlyItem({ link: "https://vimeo.com/123456789" }), true);
   assert.equal(isFeedOnlyItem({ link: "https://vimeo.com/channels/staffpicks/123456789" }), true);
+  assert.equal(isFeedOnlyItem({ link: "https://news.google.com/rss/articles/CBMiTEST123" }), true);
   assert.equal(isFeedOnlyItem({ link: "https://news.ycombinator.com/item?id=51130681" }), true);
   assert.equal(isFeedOnlyItem({ link: "https://example.com/articles/story" }), false);
 });
@@ -1190,6 +1191,18 @@ test("cleans ITmedia chrome, Medium footers, Quanta first-appeared, trailing Rea
     cleanSnippet("–   : Andreas Rasmussen - UnsplashWir haben unser Spendenziel erreicht!"),
     "Wir haben unser Spendenziel erreicht!",
   );
+});
+
+test("removes GIGAZINE related content list with leading bullet in paragraph heading", () => {
+  const html =
+    BODY +
+    "<div><p><b>・関連コンテンツ</b></p><ul>" +
+    '<li><p><a href="https://gigazine.net/news/20250918-a/"><img src="https://i.gzn.jp/img/a.jpg" alt=""></a></p></li>' +
+    '<li><p><a href="https://gigazine.net/news/20210416-b/"><img src="https://i.gzn.jp/img/b.jpg" alt=""></a></p></li>' +
+    "</ul></div>";
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.match(cleaned, /ministry confirmed/);
+  assert.doesNotMatch(cleaned, /関連コンテンツ|i\.gzn\.jp\/img\/a\.jpg|i\.gzn\.jp\/img\/b\.jpg/);
 });
 
 test("removes short UI toggle buttons without media or links and keeps longer or linked buttons", () => {

@@ -55,16 +55,53 @@ export function canAccessFeed(userId: number, feedId: number): boolean {
  * Declared icons first, then the stored one, then the well-known files of the site, and last the feed's own logo (`<image>` of an RSS channel):
  * a channel logo is often a wide or transparent banner and no icon, so it only serves when the site offers nothing better.
  */
-function candidates(feed: { icon_url: string | null; site_url: string | null; url: string }, declaredUrls: string[], logoUrls: string[]): string[] {
+const FEED_PROXY_HOSTS = new Set(["feeds.feedburner.com", "feedproxy.google.com", "news.google.com"]);
+
+function isFeedProxyUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    return FEED_PROXY_HOSTS.has(new URL(rawUrl).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function fallbackArticleOrigin(feedId: number): string | null {
+  const rows = db.prepare<[number], { link: string }>(
+    "SELECT link FROM items WHERE feed_id = ? AND link IS NOT NULL AND link != '' ORDER BY published_at DESC, id DESC LIMIT 5",
+  ).all(feedId);
+  for (const row of rows) {
+    try {
+      const parsed = new URL(row.link);
+      if ((parsed.protocol === "https:" || parsed.protocol === "http:") && !FEED_PROXY_HOSTS.has(parsed.hostname.toLowerCase())) {
+        return parsed.origin;
+      }
+    } catch {
+      // Try the next stored item link.
+    }
+  }
+  return null;
+}
+
+function candidates(
+  feed: { icon_url: string | null; site_url: string | null; url: string },
+  declaredUrls: string[],
+  logoUrls: string[],
+  fallbackOrigin?: string | null,
+): string[] {
   const urls = new Set<string>(declaredUrls);
   if (feed.icon_url && !logoUrls.includes(feed.icon_url)) urls.add(feed.icon_url);
-  for (const source of [feed.site_url, feed.url]) {
+  const origins = new Set<string>();
+  for (const source of [feed.site_url, fallbackOrigin, feed.url]) {
+    if (!source || isFeedProxyUrl(source)) continue;
     try {
-      if (source) {
-        const origin = new URL(source).origin;
-        urls.add(`${origin}/apple-touch-icon.png`);
-        urls.add(`${origin}/favicon.ico`);
-      }
+      const origin = new URL(source).origin;
+      if (origins.has(origin)) continue;
+      origins.add(origin);
+      urls.add(`${origin}/apple-touch-icon.png`);
+      urls.add(`${origin}/favicon.svg`);
+      urls.add(`${origin}/favicon.png`);
+      urls.add(`${origin}/favicon.ico`);
     } catch {
       // Try the next source.
     }
@@ -240,14 +277,33 @@ async function refreshIcon(feedId: number, siteUrl: string | null | undefined, d
     return null;
   };
 
-  const directCandidates = candidates({ ...feed, site_url: siteUrl ?? feed.site_url }, declaredUrls, logoUrls);
+  const articleOrigin = fallbackArticleOrigin(feedId);
+  const directCandidates = candidates({ ...feed, site_url: siteUrl ?? feed.site_url }, declaredUrls, logoUrls, articleOrigin);
   const direct = await tryUrls(directCandidates);
   if (direct) return direct;
 
-  const discoveryTarget = siteUrl ?? feed.site_url ?? feed.url;
-  if (discoverOnDemand && declaredUrls.length === 0 && !feed.icon_url && discoveryTarget && !signal.aborted) {
-    const discovered = (await discoverIconUrls(discoveryTarget, signal)).filter((url) => !directCandidates.includes(url));
-    if (discovered.length > 0) return await tryUrls(discovered);
+  if (discoverOnDemand && declaredUrls.length === 0 && !feed.icon_url && !signal.aborted) {
+    const discoveryTargets: string[] = [];
+    const seenOrigins = new Set<string>();
+    for (const target of [siteUrl ?? feed.site_url, articleOrigin, feed.url]) {
+      if (!target || isFeedProxyUrl(target)) continue;
+      try {
+        const origin = new URL(target).origin;
+        if (seenOrigins.has(origin)) continue;
+        seenOrigins.add(origin);
+        discoveryTargets.push(target);
+      } catch {
+        // Ignore invalid URLs.
+      }
+    }
+    for (const target of discoveryTargets) {
+      if (signal.aborted) break;
+      const discovered = (await discoverIconUrls(target, signal)).filter((url) => !directCandidates.includes(url));
+      if (discovered.length > 0) {
+        const icon = await tryUrls(discovered);
+        if (icon) return icon;
+      }
+    }
   }
   return null;
 }
