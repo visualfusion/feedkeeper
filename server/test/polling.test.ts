@@ -446,6 +446,22 @@ test("stored unsupported platform URLs fail immediately without network or retry
   assert.equal(repo.findFeedById(feed.id)!.last_error, "feedly_feeds_unsupported");
 });
 
+test("orderItemsForInsertion inserts oldest items first so newest entries lead sortByAdded", async () => {
+  const ordered = poller.orderItemsForInsertion([
+    { guid: "newest", title: "Episode 280", publishedAt: "2026-12-11T20:34:37.000Z" },
+    { guid: "middle", title: "Episode 115", publishedAt: "2022-12-31T01:57:00.000Z" },
+    { guid: "oldest", title: "Episode 68", publishedAt: "2021-12-31T20:08:54.000Z" },
+  ]);
+  assert.deepEqual(ordered.map((item) => item.guid), ["oldest", "middle", "newest"]);
+
+  const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('order-test@example.test','x','O')").run().lastInsertRowid);
+  const feed = repo.createFeed("https://order.example.test/feed.xml", 15);
+  repo.subscribe(owner, feed.id, null, null);
+  await repo.upsertItemsBatched(feed.id, ordered);
+  const listed = repo.listItemsForUser(owner, { feedId: feed.id, limit: 10, sortByAdded: true });
+  assert.deepEqual(listed.map((item) => item.guid), ["newest", "middle", "oldest"]);
+});
+
 test("scheduler plus manual triggers insert and notify once; conditional 304 preserves content and validators", async () => {
   let hits = 0; let notices = 0;
   const source = createServer((req, res) => {

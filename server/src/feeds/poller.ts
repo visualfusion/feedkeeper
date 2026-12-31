@@ -204,6 +204,23 @@ async function tryDiscoverReplacementFromHtml(
   return null;
 }
 
+/** Orders feed items oldest-first for batch insertion so newest articles receive the highest id and latest created_at. */
+export function orderItemsForInsertion<T extends { publishedAt?: string | null }>(items: readonly T[]): T[] {
+  return items
+    .map((item, index) => ({
+      item,
+      index,
+      time: item.publishedAt ? Date.parse(item.publishedAt) : Number.NaN,
+    }))
+    .sort((a, b) => {
+      const aValid = Number.isFinite(a.time);
+      const bValid = Number.isFinite(b.time);
+      if (aValid && bValid && a.time !== b.time) return a.time - b.time;
+      return b.index - a.index;
+    })
+    .map((entry) => entry.item);
+}
+
 /** One attempt; the queue owns retries, admission, single-flight and the total deadline. */
 async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean): Promise<PollResult> {
   try {
@@ -303,7 +320,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   const replacementUrl = discoveredReplacementUrl ?? (fetched?.permanentRedirectUrl && !isUrlBlocked(fetched.permanentRedirectUrl)
     ? fetched.permanentRedirectUrl
     : undefined);
-  const count = items ? await upsertItemsBatched(feed.id, items, { signal }) : 0;
+  const count = items ? await upsertItemsBatched(feed.id, orderItemsForInsertion(items), { signal }) : 0;
   signal.throwIfAborted();
   if (!feedHasActiveSubscriber(feed.id)) return { newItems: 0, error: "feed_poll_not_allowed" };
   // No await in this transaction. Feed health/validators and job completion become visible together.

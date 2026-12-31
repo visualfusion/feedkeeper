@@ -11,6 +11,7 @@ import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { createPublicDispatcher } from "./ssrfGuard.js";
 import { detectFeedKind, formatFeedAuthor } from "./feedParser.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
+import { orderItemsForInsertion } from "./poller.js";
 import { findFeedById, listSubscriberIds, updateFeedAfterPoll, upsertItemsBatched, type Feed } from "./repository.js";
 import { readPollSettings } from "./pollSettings.js";
 
@@ -312,7 +313,7 @@ websubPublicRouter.post(
         const feedKind = detectFeedKind(current.url, items);
         const nowIso = new Date().toISOString();
 
-        const count = await upsertItemsBatched(feed.id, items);
+        const count = await upsertItemsBatched(feed.id, orderItemsForInsertion(items));
         return db.transaction(() => {
           updateFeedAfterPoll(feed.id, {
             title: parsed.title,
