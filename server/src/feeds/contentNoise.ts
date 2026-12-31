@@ -953,7 +953,7 @@ export function derivedText(html: string | null | undefined, title?: string | nu
 
   const kept = entries.filter((_, index) => !dropped.has(index) && (cutAt < 0 || index < cutAt));
   // Drop a standalone single-word section/kicker label when it is the very first block and prose follows.
-  const LEADING_KICKER_ONLY = /^(?:Hintergrund|Marktbericht|Analyse|Kommentar|Interview|Gastbeitrag|Einordnung|Faktencheck|Presseschau|science|politics|economy|tech|opinion|analysis|review|news|解説|分析|特集|速報)$/iu;
+  const LEADING_KICKER_ONLY = /^(?:Hintergrund|Marktbericht|Analyse|Kommentar|Interview|Gastbeitrag|Einordnung|Faktencheck|Presseschau|science|politics|economy|tech|opinion|analysis|review|news|offbeat|解説|分析|特集|速報)$/iu;
   if (kept.length > 1 && LEADING_KICKER_ONLY.test(kept[0]!.text)) {
     kept.shift();
   }
@@ -1015,6 +1015,16 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   /\s*[\w.-]+アカウントにログイン(?:してください)?[。.]?/gu,
   // Leading standalone German section/kicker word before prose.
   /^(?:Hintergrund|Marktbericht|Analyse|Kommentar|Interview|Gastbeitrag|Einordnung|Faktencheck|Presseschau)\s+(?=\p{Lu}[\p{L}]+(?:\s+\p{Ll}|\s+\p{Lu}))/u,
+  // Leading standalone media prefix ("Video", "Audio", "Liveticker") before prose.
+  /^(?:Video|Audio|Liveticker)\s+(?=\p{Lu}[\p{L}]+(?:\s+\p{Ll}|\s+\p{Lu}))/u,
+  // Leading section/kicker tag separated by a dash (e.g. "offbeat — ").
+  /^(?:science|politics|economy|tech|opinion|analysis|review|news|offbeat)\s+[—–-]\s+(?=\S)/i,
+  // Leading photo caption ending with an agency credit (incl. duplicated Getty credit) before " — ".
+  /^(?!.*?\b(?:hide|toggle)\s+caption\b)[^\n]{15,260}\/(?:Getty Images(?:\s+North America)?|AP|Reuters|AFP|dpa|Shutterstock|Imago|Alamy)[^\n—]{0,80}\s+[—–-]\s+(?=\S)/i,
+  // Leading broadcaster follow-station promo sentence (e.g. NPR member stations).
+  /^(?:[—–-]\s+)?For\s+all\s+the\s+latest\s+news,\s+follow\s+[^.\n]{5,120}\.\s+(?=\S)/i,
+  // Inline byline + English month date + reading time (e.g. "thomai tsimpou December 30, 2026 11 min — ").
+  /(?<=^|\s)[\p{L}'’-]+(?:\s+[\p{L}'’-]+){1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},\s+\d{4}\s+\d{1,2}\s+min(?:\s+read)?\s*(?:[—–-]\s*)?/giu,
   // Inline Japanese related-article marker.
   /\s*[（(]関連記事[）)]\s*/gu,
   // Japanese book-excerpt / reprint notice and English "posted at" dateline.
@@ -1101,11 +1111,12 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
     .replace(/^\s*\d+\s+points?\s+by\s+\S+.*?(?:\|\s*(?:hide|past|favorite|flag|discuss|\d+\s+comments?)\s*)+\s*/is, "")
     .replace(/(?:^|\s)(?:(?:Article URL|Comments URL):\s*https?:\/\/\S+|Points:\s*\d+(?:\s+#\s*Comments:\s*\d+)?|#\s*Comments:\s*\d+)/gi, "")
     .replace(/\s*(?:Consider applying for YC['’]s\b|Guidelines\s*\|\s*FAQ\s*\|\s*Lists\b).*$/is, "")
+    .replace(/^(?:[—–-]\s+)+/, "")
     .trim();
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 12;
+export const LEAD_VERSION = 13;
 const LEAD_LENGTH = 600;
 
 const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;

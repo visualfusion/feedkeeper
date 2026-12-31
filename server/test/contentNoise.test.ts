@@ -1101,3 +1101,21 @@ test("Japanese book-excerpt reprint notices and posted-at datelines are removed"
   assert.doesNotMatch(cleanedDateline, /posted at 16:10 JST/);
   assert.match(cleanedDateline, /ministry confirmed/);
 });
+
+test("leading em-dash, media prefixes, section tags, agency captions, follow promos, and inline reading-time bylines are stripped", () => {
+  assert.equal(cleanSnippet("— Das in den Niederlanden ausgesprochene Verkaufsverbot."), "Das in den Niederlanden ausgesprochene Verkaufsverbot.");
+  assert.equal(cleanSnippet("Video Die Towers aus Hamburg gewinnen am 14. Spieltag."), "Die Towers aus Hamburg gewinnen am 14. Spieltag.");
+  assert.equal(cleanSnippet("offbeat — BORK!BORK!BORK! Chrome wants Windows services."), "BORK!BORK!BORK! Chrome wants Windows services.");
+  assert.equal(
+    cleanSnippet("In an aerial view, Zorro Ranch is shown outside Santa Fe. Roberto E. Rosales/Getty Images North AmericaRoberto E. Rosales/Getty Images North America — Years after the probe began."),
+    "Years after the probe began.",
+  );
+  assert.equal(
+    cleanSnippet("— For all the latest news, follow NPR member stations, LAist and KQED in California. The New Years holiday could be memorable."),
+    "The New Years holiday could be memorable.",
+  );
+  assert.equal(
+    cleanSnippet("communal bathing in japan. thomai tsimpou December 30, 2026 11 min — Yuval Zohar talks about public space."),
+    "communal bathing in japan. Yuval Zohar talks about public space.",
+  );
+});
