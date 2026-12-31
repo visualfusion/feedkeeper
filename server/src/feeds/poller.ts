@@ -1,7 +1,8 @@
 import type { Server } from "node:http";
 import { FeedHttpError, fetchFeed } from "./fetcher.js";
-import { discoverFeeds } from "./discovery.js";
-import { isHostBlocked } from "./blockedHosts.js";
+import { discoverFeeds, extractFeedsFromHtml } from "./discovery.js";
+import { assertPublicFeedUrl, isHostBlocked } from "./blockedHosts.js";
+import { fediverseFeedCandidate, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
 import { discoverIconUrls, iconCheckDue } from "./icon.js";
 import { getFeedIconHash, refreshFeedIcon } from "./feedIcon.js";
 import { enqueueNewItemNotifications, startPushOutbox, stopPushOutbox } from "../pushOutbox.js";
@@ -18,7 +19,7 @@ import {
   type Feed,
 } from "./repository.js";
 import { db } from "../db/index.js";
-import { configurePollHostCooldowns, PollQueue, type PollResult } from "./pollQueue.js";
+import { configurePollHostCooldowns, PollQueue, UnsupportedFeedPlatformError, type PollResult } from "./pollQueue.js";
 import { feedRequests, PollDeferredError, sourceHost } from "./requestGate.js";
 import { readPollSettings } from "./pollSettings.js";
 import { detectFeedKind, formatFeedAuthor, itemGuid, itemLink, normalizeSameHostHttps, resolveFeedIconUrls, type ParsedFeed } from "./feedParser.js";
@@ -149,8 +150,68 @@ async function trySuggestReplacementForGoneFeed(feed: Feed, signal?: AbortSignal
   }
 }
 
+const MAX_HTML_HEAL_CANDIDATES = 3;
+
+async function tryDiscoverReplacementFromHtml(
+  feed: Feed,
+  html: string,
+  baseUrl: string,
+  signal: AbortSignal,
+  priority: "interactive" | "background",
+): Promise<{ url: string; fetched: Awaited<ReturnType<typeof fetchFeed>>; parsed: ParsedFeed } | null> {
+  if (signal.aborted) return null;
+  let parsedBase: URL;
+  try {
+    parsedBase = new URL(baseUrl);
+  } catch {
+    return null;
+  }
+  const rawCandidates = [
+    youtubeChannelFeedFromHtml(html, parsedBase),
+    ...extractFeedsFromHtml(html, baseUrl).map((entry) => entry.url),
+    fediverseFeedCandidate(parsedBase),
+  ].filter((candidate): candidate is string => Boolean(candidate));
+
+  const seen = new Set<string>([feed.url]);
+  const candidates: string[] = [];
+  for (const candidate of rawCandidates) {
+    if (seen.has(candidate)) continue;
+    seen.add(candidate);
+    if (isUrlBlocked(candidate)) continue;
+    try {
+      if (unsupportedPlatformReason(new URL(candidate))) continue;
+    } catch {
+      continue;
+    }
+    candidates.push(candidate);
+    if (candidates.length >= MAX_HTML_HEAL_CANDIDATES) break;
+  }
+
+  for (const candidate of candidates) {
+    if (signal.aborted) return null;
+    try {
+      const validated = (await assertPublicFeedUrl(candidate)).toString();
+      const candFetched = await fetchFeed(validated, { signal, priority });
+      if (candFetched.notModified || !candFetched.body) continue;
+      const candParsed = await parseFeedBodyAdaptive(candFetched.body, signal);
+      if (candParsed.title || candParsed.description || candParsed.items.length > 0) {
+        return { url: candFetched.finalUrl || validated, fetched: candFetched, parsed: candParsed };
+      }
+    } catch {
+      // Try next candidate.
+    }
+  }
+  return null;
+}
+
 /** One attempt; the queue owns retries, admission, single-flight and the total deadline. */
 async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean): Promise<PollResult> {
+  try {
+    const unsupported = unsupportedPlatformReason(new URL(feed.url));
+    if (unsupported) throw new UnsupportedFeedPlatformError(unsupported);
+  } catch (error) {
+    if (error instanceof UnsupportedFeedPlatformError) throw error;
+  }
   // Backfill show artwork and description once for feeds created before 0.47.0 even if the server returns 304 for cached validators.
   const needsShowBackfill = !feed.artwork_url && !feed.description;
   const priority = interactive ? "interactive" : "background";
@@ -158,6 +219,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   const mastodonTarget = bskyTarget ? null : parseMastodonTarget(feed.url);
   let fetched: Awaited<ReturnType<typeof fetchFeed>> | null = null;
   let parsed: ParsedFeed | null = null;
+  let discoveredReplacementUrl: string | undefined;
 
   if (bskyTarget) {
     try {
@@ -185,12 +247,36 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
         priority,
       });
     } catch (error) {
-      if (error instanceof FeedHttpError && error.status === 410) {
+      if (error instanceof FeedHttpError && (error.status === 410 || (error.status === 404 && !feed.last_success_at))) {
         await trySuggestReplacementForGoneFeed(feed, signal);
       }
       throw error;
     }
-    parsed = fetched.notModified ? null : await parseFeedBodyAdaptive(fetched.body, signal);
+    if (fetched.notModified) {
+      parsed = null;
+    } else {
+      try {
+        parsed = await parseFeedBodyAdaptive(fetched.body, signal);
+      } catch (parseError) {
+        if (!feed.last_success_at && fetched.body) {
+          const healed = await tryDiscoverReplacementFromHtml(feed, fetched.body, fetched.finalUrl || feed.url, signal, priority);
+          if (healed) {
+            const collision = findFeedByUrl(healed.url);
+            if (collision && collision.id !== feed.id) {
+              setFeedSuggestedUrl(feed.id, healed.url);
+              throw parseError;
+            }
+            discoveredReplacementUrl = healed.url;
+            fetched = healed.fetched;
+            parsed = healed.parsed;
+          } else {
+            throw parseError;
+          }
+        } else {
+          throw parseError;
+        }
+      }
+    }
   }
   signal.throwIfAborted();
   const current = findFeedById(feed.id);
@@ -214,22 +300,22 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
     chaptersUrl: item.chaptersUrl,
     commentsUrl: item.commentsUrl,
   }));
-  const permanentRedirect = fetched?.permanentRedirectUrl && !isUrlBlocked(fetched.permanentRedirectUrl)
+  const replacementUrl = discoveredReplacementUrl ?? (fetched?.permanentRedirectUrl && !isUrlBlocked(fetched.permanentRedirectUrl)
     ? fetched.permanentRedirectUrl
-    : undefined;
+    : undefined);
   const count = items ? await upsertItemsBatched(feed.id, items, { signal }) : 0;
   signal.throwIfAborted();
   if (!feedHasActiveSubscriber(feed.id)) return { newItems: 0, error: "feed_poll_not_allowed" };
   // No await in this transaction. Feed health/validators and job completion become visible together.
   const newItems = db.transaction(() => {
     let effectiveFeed = current;
-    if (permanentRedirect) {
-      const collision = findFeedByUrl(permanentRedirect);
+    if (replacementUrl) {
+      const collision = findFeedByUrl(replacementUrl);
       if (!collision) {
-        replaceFeedUrl(feed.id, permanentRedirect);
-        effectiveFeed = { ...current, url: permanentRedirect };
+        replaceFeedUrl(feed.id, replacementUrl);
+        effectiveFeed = { ...current, url: replacementUrl };
       } else if (collision.id !== feed.id) {
-        setFeedSuggestedUrl(feed.id, permanentRedirect);
+        setFeedSuggestedUrl(feed.id, replacementUrl);
       }
     }
     const detectedKind = parsed ? detectFeedKind(effectiveFeed.url, parsed.items) : undefined;

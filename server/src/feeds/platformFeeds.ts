@@ -16,14 +16,53 @@ const GITHUB_RESERVED = new Set([
 const YOUTUBE_CHANNEL_ID = /^UC[A-Za-z0-9_-]{10,64}$/;
 const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
-export type UnsupportedPlatform = "x" | "reddit";
+export type UnsupportedPlatform = "x" | "reddit" | "feedly";
 
-/** Returns why a host cannot be subscribed directly because it blocks public feeds/APIs. */
+export function unsupportedPlatformErrorCode(platform: UnsupportedPlatform): string {
+  switch (platform) {
+    case "x":
+      return "x_feeds_unsupported";
+    case "reddit":
+      return "reddit_feeds_unsupported";
+    case "feedly":
+      return "feedly_feeds_unsupported";
+  }
+}
+
+/** Returns why a host cannot be subscribed directly because it blocks public feeds/APIs or is a proprietary reader URL. */
 export function unsupportedPlatformReason(url: URL): UnsupportedPlatform | null {
   const host = url.hostname.toLowerCase();
   if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com")) return "x";
   if (host === "reddit.com" || host.endsWith(".reddit.com")) return "reddit";
+  if ((host === "feedly.com" || host === "www.feedly.com" || host === "cloud.feedly.com") && /^\/(?:web|i|v3)(?:\/|$)/i.test(url.pathname)) return "feedly";
   return null;
+}
+
+/**
+ * Deterministically rewrites known platform page URLs to their canonical feed URL without network I/O.
+ * Returns null for URLs that already look like direct feeds or do not match a safe rewrite pattern.
+ */
+export function canonicalPlatformFeedUrl(url: URL): string | null {
+  if (/\.(?:xml|rss|atom|json)$/i.test(url.pathname) || /\/(?:feed|rss)\/?$/i.test(url.pathname) || /\/feeds\/videos\.xml$/i.test(url.pathname)) {
+    return null;
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www|old|new|m)\./, "");
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (host.endsWith(".substack.com") && host !== "substack.com" && segments.length > 0) {
+    return null;
+  }
+  if (host === "github.com") {
+    const allowed = segments.length <= 2 || (segments.length === 3 && (segments[2] === "releases" || segments[2] === "commits"));
+    if (!allowed) return null;
+  }
+  if (host === "codeberg.org" && segments.length > 2) {
+    return null;
+  }
+  if (host === "medium.com" && segments.length !== 1) {
+    return null;
+  }
+  const candidate = platformFeedCandidates(url)[0];
+  return candidate && candidate !== url.toString() ? candidate : null;
 }
 
 export function platformFeedCandidates(url: URL): string[] {

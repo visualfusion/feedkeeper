@@ -27,7 +27,7 @@ import { pollFeed, probeFeed } from "./poller.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 
 import { discoverFeeds } from "./discovery.js";
-import { unsupportedPlatformReason } from "./platformFeeds.js";
+import { unsupportedPlatformErrorCode, unsupportedPlatformReason } from "./platformFeeds.js";
 
 export class FeedError extends Error {}
 export class NoFeedsFoundError extends FeedError {
@@ -47,8 +47,7 @@ export class MultipleFeedsFoundError extends FeedError {
 async function resolveFeedUrl(inputUrl: string): Promise<{ url: string }> {
   const validated = await assertPublicFeedUrl(inputUrl.trim());
   const unsupported = unsupportedPlatformReason(validated);
-  if (unsupported === "x") throw new FeedError("x_feeds_unsupported");
-  if (unsupported === "reddit") throw new FeedError("reddit_feeds_unsupported");
+  if (unsupported) throw new FeedError(unsupportedPlatformErrorCode(unsupported));
   const targetUrl = validated.toString();
   // A known shared feed needs no second discovery download beside its queued poll.
   if (findFeedByUrl(targetUrl)) return { url: targetUrl };

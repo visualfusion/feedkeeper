@@ -401,6 +401,51 @@ test("HTTP 429 without Retry-After applies POLL_RATE_LIMIT_COOLDOWN_MS (default 
   }
 });
 
+test("first poll heals neverSucceeded HTML page via alternate link and suggests on collision", async () => {
+  const source = createServer((req, res) => {
+    if (req.url === "/page" || req.url === "/page-collision") {
+      return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><html><head><link rel="alternate" type="application/rss+xml" href="/real.xml" title="Real Feed"></head><body>Hello</body></html>');
+    }
+    if (req.url === "/real.xml") {
+      return res.writeHead(200, { "content-type": "application/rss+xml" }).end('<rss version="2.0"><channel><title>Real Feed</title><item><guid>r1</guid><title>Healed Story</title></item></channel></rss>');
+    }
+    return res.writeHead(404).end();
+  });
+  const baseUrl = await listen(source);
+  try {
+    const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('heal@example.test','x','H')").run().lastInsertRowid);
+    const healedFeed = repo.createFeed(`${baseUrl}/page`, 15);
+    repo.subscribe(owner, healedFeed.id, null, null);
+    const res1 = await poller.pollFeed(healedFeed);
+    assert.equal(res1.error, null);
+    assert.equal(res1.newItems, 1);
+    const updated = repo.findFeedById(healedFeed.id)!;
+    assert.equal(updated.url, `${baseUrl}/real.xml`);
+    assert.equal(db.prepare("SELECT title FROM items WHERE feed_id = ?").get(healedFeed.id)!.title, "Healed Story");
+
+    const collisionFeed = repo.createFeed(`${baseUrl}/page-collision`, 15);
+    repo.subscribe(owner, collisionFeed.id, null, null);
+    const res2 = await poller.pollFeed(collisionFeed);
+    assert.equal(res2.error, "feed_invalid_or_unavailable");
+    const untouched = repo.findFeedById(collisionFeed.id)!;
+    assert.equal(untouched.url, `${baseUrl}/page-collision`);
+    assert.equal(untouched.suggested_url, `${baseUrl}/real.xml`);
+  } finally {
+    await close(source);
+  }
+});
+
+test("stored unsupported platform URLs fail immediately without network or retry job", async () => {
+  const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('feedly-skip@example.test','x','F')").run().lastInsertRowid);
+  const feed = repo.createFeed("https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5", 15);
+  repo.subscribe(owner, feed.id, null, null);
+  const result = await poller.pollFeed(feed);
+  assert.equal(result.error, "feedly_feeds_unsupported");
+  assert.equal(result.deferred, undefined);
+  assert.equal(db.prepare("SELECT 1 FROM feed_poll_jobs WHERE feed_id = ?").get(feed.id), undefined);
+  assert.equal(repo.findFeedById(feed.id)!.last_error, "feedly_feeds_unsupported");
+});
+
 test("scheduler plus manual triggers insert and notify once; conditional 304 preserves content and validators", async () => {
   let hits = 0; let notices = 0;
   const source = createServer((req, res) => {
@@ -482,4 +527,11 @@ test("POLL_USER_AGENT defaults to a browser-shaped FeedKeeper agent and validate
     if (previous === undefined) delete process.env.POLL_USER_AGENT;
     else process.env.POLL_USER_AGENT = previous;
   }
+});
+
+test("errorBackoffMs caps recovered feeds at 24h and neverSucceeded feeds at 7 days", async () => {
+  const { errorBackoffMs } = await import("../src/feeds/pollQueue.js");
+  assert.equal(errorBackoffMs(15, 20, false), 24 * 60 * 60_000);
+  assert.equal(errorBackoffMs(15, 20, true), 7 * 24 * 60 * 60_000);
+  assert.equal(errorBackoffMs(15, 3, true), 15 * 60_000);
 });

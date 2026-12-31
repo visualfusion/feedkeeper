@@ -15,7 +15,7 @@ import {
 } from "./repository.js";
 import { SsrfBlockedError, normalizeUrlCandidate } from "./ssrfGuard.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
-import { unsupportedPlatformReason } from "./platformFeeds.js";
+import { canonicalPlatformFeedUrl, unsupportedPlatformErrorCode, unsupportedPlatformReason } from "./platformFeeds.js";
 import { requestFeedPoll } from "./poller.js";
 import { decodeEntities, plainTitle } from "./text.js";
 
@@ -282,19 +282,23 @@ export async function importOpmlFeeds(userId: number, xmlContent: string): Promi
 
     const parsedUrl = new URL(candidateUrl);
     const unsupported = unsupportedPlatformReason(parsedUrl);
-    if (unsupported === "x" || unsupported === "reddit") {
-      return { ok: false, url: item.url, reason: unsupported === "x" ? "x_feeds_unsupported" : "reddit_feeds_unsupported" };
+    if (unsupported) {
+      return { ok: false, url: item.url, reason: unsupportedPlatformErrorCode(unsupported) };
     }
 
+    const rewritten = canonicalPlatformFeedUrl(parsedUrl);
+    const effectiveUrl = rewritten ? new URL(rewritten) : parsedUrl;
+    const effectiveString = effectiveUrl.toString();
+
     try {
-      const hostKey = `${parsedUrl.protocol}//${parsedUrl.host}`;
+      const hostKey = `${effectiveUrl.protocol}//${effectiveUrl.host}`;
       let pendingHost = hostChecks.get(hostKey);
       if (!pendingHost) {
-        pendingHost = assertPublicFeedUrl(candidateUrl).then(() => undefined);
+        pendingHost = assertPublicFeedUrl(effectiveString).then(() => undefined);
         hostChecks.set(hostKey, pendingHost);
       }
       await pendingHost;
-      return { ok: true, entry: { item, normalizedUrl: parsedUrl.toString() } };
+      return { ok: true, entry: { item, normalizedUrl: effectiveString } };
     } catch (error) {
       const reason = error instanceof SsrfBlockedError ? error.message : "url_validation_failed";
       return { ok: false, url: item.url, reason };

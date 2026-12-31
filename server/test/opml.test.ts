@@ -159,17 +159,19 @@ test("importOpmlFeeds rejects unsupported Reddit and X URLs without creating sub
         '<outline text="Reddit HTML" xmlUrl="https://www.reddit.com/r/africangrey"/>' +
         '<outline text="X" xmlUrl="https://x.com/example"/>' +
         '<outline text="Twitter" xmlUrl="https://twitter.com/example"/>' +
+        '<outline text="Feedly pseudo" xmlUrl="https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5"/>' +
       "</outline>",
     );
 
     const result = await importOpmlFeeds(userId, opmlInput);
     assert.equal(result.imported, 0);
-    assert.equal(result.failed, 4);
+    assert.equal(result.failed, 5);
     assert.deepEqual(result.errors, [
       { url: "https://reddit.com/r/tinnitus.rss", reason: "reddit_feeds_unsupported" },
       { url: "https://www.reddit.com/r/africangrey", reason: "reddit_feeds_unsupported" },
       { url: "https://x.com/example", reason: "x_feeds_unsupported" },
       { url: "https://twitter.com/example", reason: "x_feeds_unsupported" },
+      { url: "https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5", reason: "feedly_feeds_unsupported" },
     ]);
     const subs = listSubscriptionsForUser(userId).filter((s) => !s.is_system_inbox);
     assert.equal(subs.length, 0);
