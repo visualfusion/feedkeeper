@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.12] - 2026-12-31
+
+### Security
+- Blocked `.onion`, `.i2p`, `.internal`, and `.home.arpa` hostnames in the SSRF guard before performing DNS lookups.
+
 ## [0.67.11] - 2026-12-31
 
 ### Fixed
