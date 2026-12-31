@@ -123,11 +123,10 @@ function inlineCalls(root: ContentRoot, stats: NoiseStats): boolean {
   let changed = false;
   for (const link of [...root.querySelectorAll("a[href]")]) {
     const parent = link.parentElement;
-    if (!parent || !root.contains(link) || link.querySelector("img, picture, video, audio, iframe")) continue;
+    if (!root.contains(link) || link.querySelector("img, picture, video, audio, iframe")) continue;
     const text = flat(link.textContent);
     if (text === "" || text.length > 120 || !BOILERPLATE_ANYWHERE.some(pattern => pattern.test(text))) continue;
-    const line = flat(parent.textContent);
-    if (line.length > SHORT_LINE) continue;
+    if (parent && flat(parent.textContent).length > SHORT_LINE) continue;
     link.remove();
     count(stats, "boilerplate");
     changed = true;

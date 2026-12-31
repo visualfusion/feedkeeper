@@ -15,6 +15,7 @@ export const ANYWHERE: readonly RegExp[] = [
   /^(?:View (?:this email |it )?in (?:your )?browser|Subscribe(?: now| here| to [^.!?]{1,80})?|Share(?: this (?:post|article|story))?|Unsubscribe(?: here)?|Get the app|Leave a comment)\.?$/i,
   /^Forwarded this email\?(?:\s+Subscribe[^.!?]{0,80}\.?)?$/i,
   /^You(?:'re| are) receiving this (?:email )?because you subscribed to [^.!?]{1,80}\.?$/i,
+  /^(?:skip past|after)\s+newsletter\s+promotion\.?$/i,
 ];
 
 /** Orphaned recommendation headings without a following list. */
@@ -37,13 +38,13 @@ export const TRAILING: readonly RegExp[] = [
   // Calls at the end of an article to follow on Google News or download the app.
   /^(?:Want more [^.!?]{2,50}\?\s*)?(?:Then\s+)?follow\s+[^.!?]{2,50}\s+on\s+Google(?:\s+News|\s+Discover)?(?:\s+or\s+(?:get|download)\s+our\s+app)?\.?$/i,
   // Social follow prompts at the end of an article.
-  /^(?:Images?\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:Want to (?:hear|know|read) (?:about|more)[^.!?]{0,120}\?\s*)?Follow us on (?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Google News)\b[^.!?\n]{0,120}[.!]?(?:\s*\[\s*Read[^\]]*\])?$/i,
+  /^(?:Images?\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:(?:Want to (?:hear|know|read) (?:about|more)[^.!?]{0,120}\?|Found this (?:article|story|post) interesting\?)\s*)?Follow us on (?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Google News|LinkedIn)\b[^.!?\n]{0,140}[.!]?(?:\s*\[\s*Read[^\]]*\])?$/i,
   // Podcast host privacy footers (e.g. Acast).
   /^Hosted on [A-Za-z0-9 .-]{2,40}\.\s+See [^\s]{3,80}privacy[^\s]{0,40} for more information\.?$/i,
   // Medium cross-post footer.
   /^.{3,200} was originally published in .{2,80} on Medium(?:, where people are continuing the conversation.*)?\.?$/i,
   // Trailing copyright notice line (keeps adjacent editorial notices intact when separated by <br>).
-  /^Copyright\s*©\s*[^\n]{2,80}All Rights Reserved\.?$/i,
+  /^(?:Copyright\s*)?©\s*[^\n]{2,120}All Rights Reserved\.?$/i,
   // Trailing multi-word teaser link blocks (never bare "More").
   /^(?:Read more|Continue reading|Read (?:the )?full (?:story|article))(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
 ];

@@ -42,6 +42,8 @@ test("generic publisher fallback images are ignored while editorial photos stay"
   assert.equal(isGenericPlaceholderImageUrl("https://example.test/img/placeholder_hero.webp"), true);
   assert.equal(isGenericPlaceholderImageUrl("https://f.vimeocdn.com/cms/images/vimeo-logo-black.png"), true);
   assert.equal(isGenericPlaceholderImageUrl("https://a.fsdn.com/sd/twitter_icon_large.png"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://daringfireball.net/graphics/df-wide-card.png"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/wide-landscape.jpg"), false);
   assert.equal(isGenericPlaceholderImageUrl("https://example.test/2026/12/logo-design.jpg"), false);
   assert.equal(isGenericPlaceholderImageUrl("https://example.test/2026/12/spacex-launch-1200x800.jpg"), false);
 });

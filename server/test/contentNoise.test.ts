@@ -1221,3 +1221,21 @@ test("removes trailing Read full article and standalone comment links in the sec
   const unlinked = BODY + "<h2>Comments</h2><p>Reader discussion summary paragraph inside the article itself.</p>";
   assert.match(cleanReaderHtml(unlinked, "Title"), /<h2>Comments<\/h2>/);
 });
+
+test("removes html comments, newsletter skip links, trailing follow/copyright lines, tag rows and orphan comments heading", () => {
+  const html =
+    '<a href="#EmailSignup-skip-link-12">skip past newsletter promotion</a>' +
+    '<p id="EmailSignup-skip-link-12">after newsletter promotion</p>' +
+    BODY +
+    '<!-- <script type="text/javascript">var _gaq = _gaq || [];</script> --><!---->' +
+    "<p>Found this article interesting? Follow us on Google News, Twitter and LinkedIn to read more exclusive content we post.</p>" +
+    "<p>© 2001-2026 Ziff Davis, LLC., a Ziff Davis company. All Rights Reserved.</p>" +
+    '<p><a rel="tag" href="https://example.test/tag/cocoa/">Cocoa</a> <a rel="tag" href="https://example.test/tag/ios/">iOS</a></p>' +
+    "<h2><a></a>Comments</h2>";
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.doesNotMatch(cleaned, /<!--|<script|newsletter promotion|Found this article interesting|Ziff Davis|tag\/cocoa|Comments/i);
+  assert.match(cleaned, /ministry confirmed/);
+
+  const withSummary = BODY + "<h2>Comments</h2><p>Reader discussion summary paragraph inside the article itself.</p>";
+  assert.match(cleanReaderHtml(withSummary, "Title"), /<h2>Comments<\/h2>/);
+});

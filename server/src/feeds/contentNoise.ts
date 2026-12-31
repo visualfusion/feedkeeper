@@ -418,7 +418,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     // Trailing empty metadata labels, copyright notices, and feed-plugin footers left at the very end of extracted HTML.
     if (total - chars.before(block) <= 600 && !block.querySelector("img, picture, video, audio")) {
       if (
-        /^(?:The post .+ (?:first appeared|appeared first) on .+|Der Beitrag .+ wurde zuerst (?:auf|bei|beim) .+ veröffentlicht\.?|Copyright\s*©\s*[^\n]{2,80}All Rights Reserved\.?)$/i.test(text) ||
+        /^(?:The post .+ (?:first appeared|appeared first) on .+|Der Beitrag .+ wurde zuerst (?:auf|bei|beim) .+ veröffentlicht\.?|(?:Copyright\s*)?©\s*[^\n]{2,120}All Rights Reserved\.?)$/i.test(text) ||
         /^(?:read more here|weiterlesen auf [\w.-]+)$/i.test(text)
       ) {
         drop(block, "tail-chrome");
@@ -575,6 +575,30 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     }
   }
 
+  // Trailing comment-section headings with no text or media following anywhere after them.
+  for (const heading of [...root.querySelectorAll("h2, h3, h4")]) {
+    if (!root.contains(heading) || total - chars.before(heading) > TAIL_CHARACTERS) continue;
+    if (!/^(?:Comments?|Kommentare?|コメント)\s*[:：]?$/i.test(flat(heading.textContent))) continue;
+    const afterRange = root.ownerDocument.createRange();
+    afterRange.setStartAfter(heading);
+    afterRange.setEndAfter(root.lastChild ?? heading);
+    if (flat(afterRange.toString()) !== "") continue;
+    const fragment = afterRange.cloneContents();
+    if (fragment.querySelector("img, picture, video, audio, iframe, table, pre, ul, ol")) continue;
+    drop(heading, "orphan-heading");
+  }
+
+  // Trailing bare tag rows (`<p><a rel="tag">Cocoa</a> <a rel="tag">iOS</a></p>`).
+  for (const block of [...root.querySelectorAll("p, div")]) {
+    if (!root.contains(block) || total - chars.before(block) > TAIL_CHARACTERS) continue;
+    if (block.querySelector("p, div, ul, ol, h1, h2, h3, h4, h5, h6, table, blockquote, img, picture, video, audio, iframe")) continue;
+    const tagLinks = [...block.querySelectorAll("a[rel~='tag']")];
+    if (tagLinks.length < 2 || tagLinks.length !== block.querySelectorAll("a").length) continue;
+    let rest = flat(block.textContent);
+    for (const link of tagLinks) rest = rest.replace(flat(link.textContent), "");
+    if (/^[\s,|·•/–—#:-]*$/.test(rest)) drop(block, "topic-list");
+  }
+
   // An ad label whose ad is not there (a script fills it): sponsored content itself stays, the label above nothing goes.
   const labelled = leafBlocks(root);
   labelled.forEach((block, index) => {
@@ -672,6 +696,13 @@ function wrapChildren(element: Element, tag: "strong" | "em"): void {
  */
 function removeTypography(root: DocumentFragment, stats: NoiseStats): boolean {
   let changed = false;
+  const comments: Node[] = [];
+  const commentWalker = root.ownerDocument.createTreeWalker(root, 128);
+  for (let node = commentWalker.nextNode(); node; node = commentWalker.nextNode()) comments.push(node);
+  for (const node of comments) {
+    node.parentNode?.removeChild(node);
+    changed = true;
+  }
   root.querySelectorAll("script, noscript, template, style, link[rel~='stylesheet'], picture > source").forEach(node => { node.remove(); changed = true; });
   const targets = new Set([...root.querySelectorAll("a[href^='#']")].map(anchor => (anchor.getAttribute("href") ?? "").slice(1)));
   for (const element of [...root.querySelectorAll("*")]) {
