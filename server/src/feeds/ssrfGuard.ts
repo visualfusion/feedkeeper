@@ -44,6 +44,19 @@ function assertPublicAddresses(addresses: Array<{ address: string }>, url: strin
   }
 }
 
+export function isBlockedHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/\.$/, "");
+  return (
+    lower === "localhost" ||
+    lower.endsWith(".localhost") ||
+    lower.endsWith(".local") ||
+    lower.endsWith(".internal") ||
+    lower.endsWith(".home.arpa") ||
+    lower.endsWith(".onion") ||
+    lower.endsWith(".i2p")
+  );
+}
+
 export async function assertPublicHttpUrl(rawUrl: string): Promise<URL> {
   let url: URL;
   try {
@@ -63,7 +76,7 @@ export async function assertPublicHttpUrl(rawUrl: string): Promise<URL> {
   if (ipaddr.isValid(hostname)) {
     if (!isPublicIp(hostname)) throw new SsrfBlockedError(rawUrl);
   } else {
-    if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) {
+    if (isBlockedHostname(hostname)) {
       throw new SsrfBlockedError(rawUrl);
     }
     assertPublicAddresses(await lookup(hostname, { all: true }), rawUrl);
@@ -75,6 +88,10 @@ export async function assertPublicHttpUrl(rawUrl: string): Promise<URL> {
 // Validate the address actually used by the socket. A DNS answer can change
 // between URL validation and connection, so the preflight check alone is insufficient.
 const guardedLookup: LookupFunction = (hostname, options, callback) => {
+  if (isBlockedHostname(hostname)) {
+    callback(new SsrfBlockedError(hostname), "");
+    return;
+  }
   lookup(hostname, { ...options, all: true })
     .then((addresses) => {
       try {
@@ -95,7 +112,7 @@ export function createPublicDispatcher(): Agent {
     connect(options, callback) {
       // Node's net.connect skips `lookup` for IP literals; guard them explicitly before dialing.
       const host = options.hostname.replace(/^\[|\]$/g, "");
-      if (ipaddr.isValid(host) && !isPublicIp(host)) {
+      if ((ipaddr.isValid(host) && !isPublicIp(host)) || isBlockedHostname(host)) {
         callback(new SsrfBlockedError(host), null);
         return;
       }
