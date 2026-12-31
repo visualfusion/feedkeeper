@@ -2,6 +2,13 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.10] - 2026-12-31
+
+### Fixed
+- Removed short UI toggle buttons without media or links from reader HTML while keeping buttons that wrap links or prose.
+- Removed trailing `Read full article` links and standalone comment links in the second half of reader articles across German, English, and Japanese.
+- Matched publication prefixes in feed author lines after stripping leading articles and comparing the feed hostname brand.
+
 ## [0.67.9] - 2026-12-31
 
 ### Fixed
