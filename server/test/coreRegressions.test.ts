@@ -250,4 +250,30 @@ test("feed metadata, retained articles, folder retries and account permissions",
     }
     assert.deepEqual(sync.listChanges(owner, before).changes, []);
   });
+
+  await t.test("MCP refresh_feed serializes deferred retryAt as an ISO string matching outputSchema", async () => {
+    const backoffFeed = repo.createFeed("https://backoff.example.test/rss.xml", 15);
+    repo.subscribe(owner, backoffFeed.id);
+    const futureMs = Date.now() + 3_600_000;
+    db.prepare("INSERT INTO feed_poll_jobs (feed_id, host, enqueued_at, available_at) VALUES (?, ?, ?, ?)")
+      .run(backoffFeed.id, "backoff.example.test", Date.now(), futureMs);
+    const { createMcpServerForUser } = await import("../src/mcp/server.js");
+    const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+    const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcp = createMcpServerForUser(owner, "write");
+    const client = new Client({ name: "refresh-retry-regression", version: "1" });
+    await mcp.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const response = await client.callTool({ name: "refresh_feed", arguments: { feedId: backoffFeed.id } });
+      assert.notEqual(response.isError, true);
+      const structured = response.structuredContent as { deferred: boolean; retryAt: string | null };
+      assert.equal(structured.deferred, true);
+      assert.equal(structured.retryAt, new Date(futureMs).toISOString());
+    } finally {
+      await client.close();
+      await mcp.close();
+    }
+  });
 });

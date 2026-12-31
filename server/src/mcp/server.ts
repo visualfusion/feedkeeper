@@ -788,7 +788,7 @@ export function createMcpServerForUser(userId: number, scope: TokenScope): McpSe
           newItems: result.newItems,
           error: result.error,
           deferred: result.deferred ?? false,
-          retryAt: result.retryAt,
+          retryAt: result.retryAt !== undefined && Number.isFinite(result.retryAt) ? new Date(result.retryAt).toISOString() : null,
           feed: updated,
         });
       } catch (error) {
