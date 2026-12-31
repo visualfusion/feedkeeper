@@ -352,6 +352,17 @@ test("fetchFeed retries HTTP 403 once with PLAIN_POLL_USER_AGENT unless POLL_USE
       (err: unknown) => err instanceof FeedHttpError && err.status === 403,
     );
     assert.deepEqual(seenAgents, [DEFAULT_POLL_USER_AGENT, PLAIN_POLL_USER_AGENT]);
+
+    // 4. Compatible Mozilla/5.0 POLL_USER_AGENT overrides still derive a plain fallback UA on HTTP 403.
+    rejectAll = false;
+    seenAgents.length = 0;
+    process.env.POLL_USER_AGENT = "Mozilla/5.0 (compatible; FeedKeeper/1.0; +https://example.test/bot)";
+    const fetchedOverride = await fetchFeed(url);
+    assert.match(fetchedOverride.body, /<title>Guardian<\/title>/);
+    assert.deepEqual(seenAgents, [
+      "Mozilla/5.0 (compatible; FeedKeeper/1.0; +https://example.test/bot)",
+      "FeedKeeper/1.0 (+https://example.test/bot)",
+    ]);
   } finally {
     if (previous === undefined) delete process.env.POLL_USER_AGENT;
     else process.env.POLL_USER_AGENT = previous;
