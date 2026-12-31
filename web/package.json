@@ -1,6 +1,6 @@
 {
   "name": "@feedkeeper/web",
-  "version": "0.67.8",
+  "version": "0.67.9",
   "private": true,
   "type": "module",
   "scripts": {

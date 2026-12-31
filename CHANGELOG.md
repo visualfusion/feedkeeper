@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.9] - 2026-12-31
+
+### Fixed
+- Moved the Hacker News item URL parser out of the database-backed discussions module so extractor worker threads no longer load server config or SQLite on startup.
+
 ## [0.67.8] - 2026-12-31
 
 ### Fixed
