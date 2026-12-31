@@ -5,6 +5,7 @@ import {
   applePodcastId,
   fediverseFeedCandidate,
   feedUrlFromAppleLookup,
+  peerTubeFeedFromHtml,
   platformFeedCandidates,
   unsupportedPlatformReason,
   youtubeChannelFeedFromHtml,
@@ -47,6 +48,56 @@ test("platform pages lead to their feed address", () => {
   assert.deepEqual(candidates("https://codeberg.org/forgejo/forgejo"), ["https://codeberg.org/forgejo/forgejo/releases.rss"]);
 
   assert.deepEqual(candidates("https://example.org/r/apple"), []);
+});
+
+test("GitLab.com project and release pages keep the whole namespace", () => {
+  assert.deepEqual(candidates("https://gitlab.com/gitlab-org/gitlab"), ["https://gitlab.com/gitlab-org/gitlab/-/releases.atom"]);
+  assert.deepEqual(candidates("https://gitlab.com/team/tools/reader.v2/-/releases/?page=2#latest"), [
+    "https://gitlab.com/team/tools/reader.v2/-/releases.atom",
+  ]);
+  for (const path of [
+    "team", "users/sign_in", "explore/projects", "groups/team", "team/new", "team//repo", "team/a%2Fb",
+    "team/repo.atom", "team/repo/-/releases.atom", "team/repo/-/issues/5", "team/repo/tree/main",
+  ]) {
+    assert.deepEqual(candidates(`https://gitlab.com/${path}`), [], path);
+  }
+  assert.deepEqual(candidates("https://gitlab.example.org/team/repo"), []);
+  assert.deepEqual(candidates("https://old.gitlab.com/team/repo"), []);
+});
+
+test("DEV profiles exclude site pages, articles and direct feeds", () => {
+  assert.deepEqual(candidates("https://dev.to/reader_42/?ref=home"), ["https://dev.to/feed/reader_42"]);
+  for (const path of ["", "feed", "feed/reader", "search", "Tags", "t/webdev", "pod", "security", "reader/an-article", "bad%2Fname", "a.b"]) {
+    assert.deepEqual(candidates(`https://dev.to/${path}`), [], path);
+  }
+  assert.deepEqual(candidates("https://dev.to.example.org/reader"), []);
+});
+
+test("Hashnode publication roots use a single hosted subdomain", () => {
+  assert.deepEqual(candidates("https://my-blog.hashnode.dev/?ref=home"), ["https://my-blog.hashnode.dev/rss.xml"]);
+  assert.deepEqual(candidates("https://my-blog.hashnode.dev/rss.xml"), []);
+  assert.deepEqual(candidates("https://hashnode.com/@writer"), []);
+  assert.deepEqual(candidates("https://hashnode.dev/"), []);
+  assert.deepEqual(candidates("https://www.hashnode.dev/"), []);
+  assert.deepEqual(candidates("https://other.my-blog.hashnode.dev/"), []);
+  assert.deepEqual(candidates("https://my-blog.hashnode.dev.example.org/"), []);
+});
+
+test("PeerTube profiles need a platform marker and a local channel or account name", () => {
+  const tag = '<meta content="PeerTube" property="og:platform" />';
+  const origin = "https://videos.example.org:8443";
+  const feed = (path: string) => peerTubeFeedFromHtml(tag, new URL(path, origin));
+  assert.equal(feed("/c/news_2/videos?sort=recent"), `${origin}/feeds/videos.xml?videoChannelName=news_2`);
+  assert.equal(feed("/video-channels/news_2/"), `${origin}/feeds/videos.xml?videoChannelName=news_2`);
+  assert.equal(feed("/a/alice.w"), `${origin}/feeds/videos.xml?accountName=alice.w`);
+  assert.equal(feed("/accounts/alice/video-channels"), `${origin}/feeds/videos.xml?accountName=alice`);
+  for (const path of ["/a/", "/a/peertube", "/a/alice@remote.example", "/c/x%26y", "/c/demo/other", "/w/123", "/feeds/videos.xml"]) {
+    assert.equal(feed(path), null, path);
+  }
+  const channel = new URL("/c/demo", origin);
+  assert.deepEqual(platformFeedCandidates(channel), []);
+  assert.equal(peerTubeFeedFromHtml('<meta property="og:site_name" content="PeerTube">', channel), null);
+  assert.equal(peerTubeFeedFromHtml('<meta property="og:platform"><meta content="PeerTube">', channel), null);
 });
 
 test("fediverse and YouTube handle helpers extract feed candidates", () => {

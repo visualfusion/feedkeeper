@@ -25,6 +25,11 @@ test("discovery ignores self-referencing feed links and finds feeds on overview 
       }));
       case "/@alice": return html("<div>Mastodon SPA shell</div>");
       case "/@alice.rss": return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("Alice"));
+      case "/a/alice": case "/c/demo":
+        return html('<meta property="og:platform" content="PeerTube"><link rel="alternate" type="application/rss+xml" href="/feeds/videos.xml">');
+      case "/feeds/videos.xml": return res.end(rss("Whole instance"));
+      case "/feeds/videos.xml?accountName=alice": return res.end(rss("Alice videos"));
+      case "/feeds/videos.xml?videoChannelName=demo": return html("not a feed");
       default: return res.writeHead(404).end();
     }
   });
@@ -54,6 +59,9 @@ test("discovery ignores self-referencing feed links and finds feeds on overview 
     assert.deepEqual(await discoverFeeds(`${base}/json-site`), [{ url: `${base}/sub/feed.json`, title: "JSON News", type: "application/feed+json" }]);
     assert.deepEqual(await discoverFeeds(`${base}/sub/feed.json`), [{ url: `${base}/sub/feed.json`, title: "JSON News", type: "application/feed+json" }]);
     assert.deepEqual(await discoverFeeds(`${base}/@alice`), [{ url: `${base}/@alice.rss`, title: "Alice", type: "application/rss+xml" }]);
+    // PeerTube account pages advertise the entire instance. Prefer a valid scoped feed, falling back if it is not a feed.
+    assert.deepEqual(await discoverFeeds(`${base}/a/alice`), [{ url: `${base}/feeds/videos.xml?accountName=alice`, title: "Alice videos", type: "application/rss+xml" }]);
+    assert.deepEqual(await discoverFeeds(`${base}/c/demo`), [{ url: `${base}/feeds/videos.xml`, title: "Whole instance", type: "application/rss+xml" }]);
     // Arbitrary JSON without a JSON Feed version must not be treated as a feed.
     assert.deepEqual(await discoverFeeds(`${plainBase}/api.json`), []);
 

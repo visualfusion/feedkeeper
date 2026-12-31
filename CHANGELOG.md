@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [Unreleased]
+
+### Added
+- Discover release feeds from GitLab.com projects and find feeds for DEV profiles, Hashnode publications and PeerTube channels and accounts.
+
 ## [0.67.13] - 2026-12-31
 
 ### Changed

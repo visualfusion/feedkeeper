@@ -1,7 +1,7 @@
 import { fetchFeed } from "./fetcher.js";
 import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { decodeEntities, stripHtmlTags } from "./text.js";
-import { applePodcastCountry, applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, platformFeedCandidates, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
+import { applePodcastCountry, applePodcastId, fediverseFeedCandidate, feedUrlFromAppleLookup, peerTubeFeedFromHtml, platformFeedCandidates, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { fetchBlueskyFeed, isBlueskyFeedUrl } from "./bluesky.js";
 import { fetchMastodonFeed, isMastodonFeedUrl } from "./mastodon.js";
@@ -169,6 +169,13 @@ export async function discoverFeeds(inputUrl: string, options: DiscoverOptions =
 
   // 2. Feeds announced or linked on the page.
   if (page.html) {
+    // PeerTube can advertise the entire instance even on an individual account page.
+    const peerTube = peerTubeFeedFromHtml(page.html.slice(0, MAX_HTML_SCAN_CHARS), new URL(page.finalUrl));
+    if (peerTube) {
+      const candidate = await parseFeedAt(peerTube, options);
+      if (candidate.feed) return [candidate.feed];
+    }
+
     const fromPage = await keepRealFeeds(extractFeedsFromHtml(page.html, page.finalUrl), page.finalUrl, options);
     if (fromPage.length > 0) return fromPage;
     if (signal?.aborted) return [];
