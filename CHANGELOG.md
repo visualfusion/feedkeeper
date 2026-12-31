@@ -2,6 +2,11 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.14] - 2026-12-31
+
+### Fixed
+- Derived the plain HTTP 403 fallback user agent from `Mozilla/5.0 (compatible; ...)` `POLL_USER_AGENT` overrides instead of disabling the fallback when `POLL_USER_AGENT` is set.
+
 ## [0.67.13] - 2026-12-31
 
 ### Changed
