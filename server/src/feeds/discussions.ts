@@ -1,6 +1,9 @@
 import { JSDOM } from "jsdom";
 import { fetchFeed } from "./fetcher.js";
 import { findItemForUser } from "./repository.js";
+import { hackerNewsItemId } from "./articleContent.js";
+
+export { hackerNewsItemId };
 
 export interface DiscussionComment {
   id: string;
@@ -28,22 +31,6 @@ const discussionCache = new Map<string, { expiresAt: number; discussion: Discuss
 
 const ALLOWED_TAGS = new Set(["P", "A", "I", "EM", "B", "STRONG", "CODE", "PRE", "BLOCKQUOTE", "BR", "UL", "OL", "LI"]);
 const DROPPED_TAGS = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "FORM", "INPUT", "BUTTON"]);
-
-export function hackerNewsItemId(rawUrl: string | null | undefined): string | null {
-  if (typeof rawUrl !== "string") return null;
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    if (parsed.hostname.toLowerCase() !== "news.ycombinator.com") return null;
-    if (parsed.pathname !== "/item") return null;
-    const id = parsed.searchParams.get("id");
-    return id && /^\d+$/.test(id) ? id : null;
-  } catch {
-    return null;
-  }
-}
 
 function sanitizeHref(raw: string | null): string | null {
   if (!raw) return null;

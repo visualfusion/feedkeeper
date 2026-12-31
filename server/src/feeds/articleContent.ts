@@ -5,7 +5,6 @@ import { decodeEntities } from "./text.js";
 import { isVideoTeaser } from "./content/noise/videoTeasers.js";
 import { isBlueskyPostUrl } from "./bluesky.js";
 import { isMastodonPostUrl } from "./mastodon.js";
-import { hackerNewsItemId } from "./discussions.js";
 import { cleanReaderHtml, cleanSnippet, derivedText } from "./contentNoise.js";
 import { cleanReaderHtmlInWorker, type ReaderHtmlTaskItem } from "./extractorPool.js";
 
@@ -175,6 +174,22 @@ function isVimeoVideoUrl(rawUrl: string | null | undefined): boolean {
     return /^\/\d+$/.test(parsed.pathname) || /^\/channels\/[^/]+\/\d+$/.test(parsed.pathname);
   } catch {
     return false;
+  }
+}
+
+export function hackerNewsItemId(rawUrl: string | null | undefined): string | null {
+  if (typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (parsed.hostname.toLowerCase() !== "news.ycombinator.com") return null;
+    if (parsed.pathname !== "/item") return null;
+    const id = parsed.searchParams.get("id");
+    return id && /^\d+$/.test(id) ? id : null;
+  } catch {
+    return null;
   }
 }
 

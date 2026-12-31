@@ -14,7 +14,7 @@ test("the native API manages subscriptions, folders, keywords and articles", asy
     const host = `http://${req.headers.host}`;
     const item = (n: number) => `<item><guid>g${n}</guid><title>Story ${n}</title><link>${host}/story${n}</link><pubDate>Thu, 01 Oct 2026 0${n}:00:00 GMT</pubDate><description>&lt;p&gt;Teaser ${n} zirconium&lt;/p&gt;&lt;img src="${host}/pic${n}.png"&gt;</description></item>`;
     if (req.url === "/feed.xml") return res.writeHead(200, { "content-type": "application/rss+xml" }).end(`<?xml version="1.0"?><rss version="2.0"><channel><title>Daily</title><link>${host}/</link>${[1, 2, 3].map(item).join("")}</channel></rss>`);
-    if (/^\/story\d$/.test(req.url ?? "")) return res.writeHead(200, { "content-type": "text/html" }).end(`<html><head><title>Story</title></head><body><article><h1>Story</h1>${"<p>Long full text about zirconium and other things worth reading.</p>".repeat(12)}</article></body></html>`);
+    if (/^\/story\d$/.test(req.url ?? "")) return res.writeHead(200, { "content-type": "text/html" }).end(`<html><head><title>Story</title></head><body><article><h1>Story</h1>${Array.from({ length: 12 }, (_, i) => `<p>Paragraph ${i + 1}: long full text about zirconium and other things worth reading.</p>`).join("")}</article></body></html>`);
     if (/^\/pic\d\.png$/.test(req.url ?? "")) return res.writeHead(200, { "content-type": "image/png" }).end(PNG);
     return res.writeHead(404).end();
   });
