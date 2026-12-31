@@ -21,7 +21,7 @@ import { db } from "../db/index.js";
 import { configurePollHostCooldowns, PollQueue, type PollResult } from "./pollQueue.js";
 import { feedRequests, PollDeferredError, sourceHost } from "./requestGate.js";
 import { readPollSettings } from "./pollSettings.js";
-import { detectFeedKind, formatFeedAuthor, itemGuid, itemLink, resolveFeedIconUrls, type ParsedFeed } from "./feedParser.js";
+import { detectFeedKind, formatFeedAuthor, itemGuid, itemLink, normalizeSameHostHttps, resolveFeedIconUrls, type ParsedFeed } from "./feedParser.js";
 import { parseFeedBodyAdaptive } from "./extractorPool.js";
 import { fetchBlueskyFeed, isBlueskyFeedUrl, parseBlueskyTarget } from "./bluesky.js";
 import { fetchMastodonFeed, isMastodonFeedUrl, parseMastodonTarget } from "./mastodon.js";
@@ -176,7 +176,8 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
   // Recheck hosted capabilities after network I/O, before committing or sending notifications.
   if (!feedHasActiveSubscriber(feed.id)) return { newItems: 0, error: "feed_poll_not_allowed" };
   const maxItems = readPollSettings().maxItemsPerPoll;
-  const items = parsed?.items.slice(0, maxItems).map(item => ({
+  const normalizedParsed = parsed ? normalizeSameHostHttps(parsed, feed.url, current.site_url) : null;
+  const items = normalizedParsed?.items.slice(0, maxItems).map(item => ({
     guid: item.guid,
     title: item.title,
     link: item.link,
@@ -211,11 +212,11 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
     }
     const detectedKind = parsed ? detectFeedKind(effectiveFeed.url, parsed.items) : undefined;
     updateFeedAfterPoll(feed.id, {
-      ...(parsed ? {
-        title: parsed.title,
-        siteUrl: parsed.link,
-        description: parsed.description,
-        artworkUrl: parsed.artworkUrl,
+      ...(normalizedParsed ? {
+        title: normalizedParsed.title,
+        siteUrl: normalizedParsed.link,
+        description: normalizedParsed.description,
+        artworkUrl: normalizedParsed.artworkUrl,
         detectedKind,
         etag: fetched?.etag ?? undefined,
         lastModified: fetched?.lastModified ?? undefined,

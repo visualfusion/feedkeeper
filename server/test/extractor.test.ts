@@ -233,3 +233,16 @@ test("article extraction decodes Shift_JIS pages without mojibake", async () => 
   assert.ok(extracted.textContent.includes("日本語"), `expected decoded Japanese, got: ${extracted.textContent.slice(0, 80)}`);
   assert.ok(!extracted.textContent.includes("\uFFFD"), "unexpected replacement character");
 });
+
+test("detects German CMP modal ('Weiter mit Werbung') as consent_wall and resolves data-sco-src lazy images", async () => {
+  const { parseArticleHtml } = await import("../src/feeds/extractorParser.js");
+  const cmpHtml = `<html><body><div id="cmp-modal"><h2>Willkommen bei Example!</h2><h3>Weiter mit Werbung</h3><p>Wie gewohnt mit personalisierter Werbung, Werbespots und Tracking. In den Datenschutzoptionen kannst du deine Auswahl ändern.</p></div></body></html>`;
+  const cmpResult = parseArticleHtml(cmpHtml, "https://example.test/video");
+  assert.equal(cmpResult.status, "consent_wall");
+
+  const lazyHtml = `<html><body><article><p>${"A real story paragraph with plenty of readable content. ".repeat(8)}</p><img src="data:image/svg+xml;base64,PHN2Zz4=" data-sco-src="https://cdn.example.test/real.jpg?w=640" alt="Real"></article></body></html>`;
+  const lazyResult = parseArticleHtml(lazyHtml, "https://example.test/story");
+  assert.equal(lazyResult.status, "ok");
+  assert.match(lazyResult.article.contentHtml, /src="https:\/\/cdn\.example\.test\/real\.jpg\?w=640"/);
+  assert.doesNotMatch(lazyResult.article.contentHtml, /data:image\/svg\+xml/);
+});

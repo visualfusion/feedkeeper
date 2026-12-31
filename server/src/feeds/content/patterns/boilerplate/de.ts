@@ -8,6 +8,9 @@ export const ANYWHERE: readonly RegExp[] = [
   /^(?:Wähle|Wählen Sie|Füge|Fügen Sie) [^.!?]{2,50} (?:als |bei Google als )?(?:bevorzugte|bevorzugten|bevorzugter)\b[^.!?]{0,80}\.?$/i,
   // „Als bevorzugte Quelle bei Google hinzufügen“, ohne den Namen der Seite.
   /^Als bevorzugte[nr]? (?:Google-)?Quelle (?:bei Google )?(?:hinzufügen|auswählen|wählen)$/i,
+  // „Füge X bei Google hinzu:“ / „X bei Google hinzufügen:“
+  /^(?:Füge|Fügen Sie) [^.!?]{1,40} (?:bei|zu) Google hinzu:?$/i,
+  /^[^.!?]{1,40} bei Google hinzufügen:?$/i,
   // „★ ifun.de bei Google bevorzugen ★“ und ähnliche Bitten, die Seite als bevorzugte Quelle zu wählen.
   /^★?\s*[^★!?]{2,40} bei Google bevorzugen\s*★?$/i,
   // Texte von Download-Schaltflächen, deren Grafik nicht mehr da ist.
@@ -31,6 +34,10 @@ export const TRAILING: readonly RegExp[] = [
   ...ORPHAN_HEADINGS,
   // Aufrufe am Artikelende, der Seite bei Google News zu folgen oder die App herunterzuladen.
   /^(?:Noch mehr [^.!?]{2,50}\?\s*)?(?:Dann\s+)?(?:folge|folgen Sie)\s+[^.!?]{2,50}\s+(?:bei|auf)\s+Google(?:\s+News|\s+Discover)?(?:\s+oder\s+(?:hol|holen Sie)\s+(?:dir|sich)\s+unsere\s+App)?\.?$/i,
+  // Social-Follow-Aufrufe am Artikelende.
+  /^(?:(?:Bilder?|Fotos?)\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:Du möchtest [^.!?]{0,100}\?\s*|Möchtest du [^.!?]{0,100}\?\s*)?(?:Folge|Folgen Sie)\s+uns\s+auf\s+(?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|WhatsApp|Google News)\b[^.!?\n]{0,120}[.!]?(?:\s*\[\s*(?:Weiterlesen|Mehr)\b[^\]]*\])?$/i,
+  // Podcast-Hoster-Datenschutz-Fußzeilen (z. B. Acast).
+  /^(?:Gehostet|Bereitgestellt) (?:auf|von) [A-Za-z0-9 .-]{2,40}\.\s+(?:Weitere Informationen|Infos) zum Datenschutz unter [^\s]{3,100}\.?$/i,
 ];
 
 /** Hinweise einer Newsletter-Anmeldebox (Container mit Formular vor Readability oder verwaiste Box danach). */

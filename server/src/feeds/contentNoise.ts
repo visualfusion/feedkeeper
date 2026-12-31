@@ -16,7 +16,8 @@ import { loadingPlaceholders } from "./content/noise/loading.js";
 import { trackingPixels } from "./content/noise/pixels.js";
 import { emptyContents } from "./content/noise/emptyContents.js";
 import { pageChrome } from "./content/noise/pageChrome.js";
-import { isDurationOnlyList } from "./content/noise/sidebars.js";
+import { boilerplate } from "./content/noise/boilerplate.js";
+import { isDurationOnlyList, sidebars } from "./content/noise/sidebars.js";
 import { permalinkGlyphs } from "./content/noise/permalinkGlyphs.js";
 import { stateHidden } from "./content/noise/stateHidden.js";
 import { teaserLinks } from "./content/noise/teaserLinks.js";
@@ -157,7 +158,8 @@ function stripBylineDate(block: Element): boolean {
   return true;
 }
 /** A whole line that is a reading time: `2 min`, `5 Min. Lesezeit`, `Lesezeit: 3 Minuten`, `4 min read`. */
-const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$|^\d{1,3}分で読める$/i;
+const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$|^\d{1,3}分で読める$|^\d{1,3}分で読めます$|^読了目安\s*\d{1,3}\s*分$/i;
+const DATE_AND_READING_TIME = new RegExp(`^${DATE_PREFIX}${DATE_PART}${TIME_OF_DAY}\\s*[·•|/–—-]\\s*(?:(?:Lesezeit:?\\s*)?\\d{1,3}\\s*(?:min\\.?|minuten?|minutes?)(?:\\s*(?:Lesezeit|read|lesen))?|\\d{1,3}分で読め(?:る|ます)|読了目安\\s*\\d{1,3}\\s*分)$`, "iu");
 
 /** JSON-LD and similar: an object with a schema context or type, standing as text. */
 function isStructuredData(text: string): boolean {
@@ -187,6 +189,19 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   if (pageChrome.apply(root, stats)) changed = true;
   if (stateHidden.apply(root, stats)) changed = true;
   if (emptyContents.apply(root, stats)) changed = true;
+  if (sidebars.apply(root, stats)) { chars.invalidate(); changed = true; }
+
+  // Icon-only buttons and empty headings left behind by feeds/accordions carry no readable text.
+  for (const button of [...root.querySelectorAll("button")]) {
+    if (!button.parentNode) continue;
+    if (flat(button.textContent) === "") drop(button, "empty-button");
+  }
+  for (const heading of [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")]) {
+    if (!heading.parentNode) continue;
+    if (flat(heading.textContent) === "" && !heading.querySelector("img, picture, video, audio, a[href]")) {
+      drop(heading, "empty-heading");
+    }
+  }
 
   for (const selector of BREADCRUMB_MARKERS) {
     try { root.querySelectorAll(selector).forEach(element => drop(element, "breadcrumb")); } catch { /* selector unsupported by the DOM */ }
@@ -353,8 +368,8 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
         pastStart = true;
       } else {
         if (isEmptyBylineMetadata(text)) { drop(block, "byline"); continue; }
-        if (text.length <= 60) {
-          if (DATE_ONLY.test(text) || NUMERIC_DATELINE.test(text) || RELATIVE_AGES.some(pattern => pattern.test(text))) { drop(block, "dateline"); continue; }
+        if (text.length <= 80) {
+          if (DATE_ONLY.test(text) || DATE_AND_READING_TIME.test(text) || NUMERIC_DATELINE.test(text) || RELATIVE_AGES.some(pattern => pattern.test(text))) { drop(block, "dateline"); continue; }
           if (READING_TIME_ONLY.test(text)) { drop(block, "reading-time"); continue; }
           if (SECTION_KICKERS.some(pattern => pattern.test(text))) { drop(block, "section-kicker"); continue; }
           // The page number of a one-page article ("1 / 1") belongs to the publisher's pager, not to the story.
@@ -601,8 +616,13 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       for (const item of matched) drop(item, "consent-placeholder");
     }
   });
-  // Last, so that nothing above takes the card for a repeated headline.
+  // Last, so that orphan headings with surrounding <hr> are handled before boilerplate removes bare headings.
+  if (boilerplate.apply(root, stats)) { chars.invalidate(); changed = true; }
   if (markVideoTeasers(root, title, stats)) changed = true;
+  while (root.lastElementChild && root.lastElementChild.tagName === "P" && flat(root.lastElementChild.textContent) === "" && !root.lastElementChild.querySelector("img, picture, video, audio, iframe, a[href]")) {
+    root.lastElementChild.remove();
+    changed = true;
+  }
   return changed;
 }
 
@@ -635,7 +655,7 @@ function wrapChildren(element: Element, tag: "strong" | "em"): void {
  */
 function removeTypography(root: DocumentFragment, stats: NoiseStats): boolean {
   let changed = false;
-  root.querySelectorAll("style, link[rel~='stylesheet'], picture > source").forEach(node => { node.remove(); changed = true; });
+  root.querySelectorAll("script, noscript, template, style, link[rel~='stylesheet'], picture > source").forEach(node => { node.remove(); changed = true; });
   const targets = new Set([...root.querySelectorAll("a[href^='#']")].map(anchor => (anchor.getAttribute("href") ?? "").slice(1)));
   for (const element of [...root.querySelectorAll("*")]) {
     const style = element.getAttribute("style") ?? "";

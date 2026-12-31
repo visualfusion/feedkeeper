@@ -5,6 +5,7 @@ import { decodeEntities } from "./text.js";
 import { isVideoTeaser } from "./content/noise/videoTeasers.js";
 import { isBlueskyPostUrl } from "./bluesky.js";
 import { isMastodonPostUrl } from "./mastodon.js";
+import { hackerNewsItemId } from "./discussions.js";
 import { cleanReaderHtml, cleanSnippet, derivedText } from "./contentNoise.js";
 import { cleanReaderHtmlInWorker, type ReaderHtmlTaskItem } from "./extractorPool.js";
 
@@ -147,8 +148,25 @@ export async function warmReaderHtmlForResponse(
   }
 }
 
+function isYouTubeVideoUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase().replace(/^(?:www|m|mobile)\./, "");
+    if (host === "youtu.be") return parsed.pathname.length > 1;
+    if (host !== "youtube.com") return false;
+    return (
+      (parsed.pathname === "/watch" && Boolean(parsed.searchParams.get("v"))) ||
+      /^\/(?:shorts|live)\/[\w-]{6,}/.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function isFeedOnlyItem(item: { link?: string | null; enclosure_url?: string | null }): boolean {
-  return Boolean(item.enclosure_url) || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link);
+  return Boolean(item.enclosure_url) || isBlueskyPostUrl(item.link) || isMastodonPostUrl(item.link) || isYouTubeVideoUrl(item.link) || hackerNewsItemId(item.link) !== null;
 }
 
 export function contentMetadata(item: Item) {

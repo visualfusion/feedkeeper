@@ -85,7 +85,7 @@
         "https://spotify.link/*"
       ],
       "item_paths": [
-        "^/(?:track|album|playlist|episode|show|artist)/[A-Za-z0-9]+/?$"
+        "^/(?:track|album|playlist|episode|show|artist)/[A-Za-z0-9]+(?:/video)?/?$"
       ]
     },
     {

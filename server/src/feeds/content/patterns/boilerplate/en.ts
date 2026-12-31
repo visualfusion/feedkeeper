@@ -5,6 +5,7 @@
 export const ANYWHERE: readonly RegExp[] = [
   // Calls to follow the site on Google or elsewhere.
   /^(?:Follow us|Follow [^.!?]{2,40}) on Google(?: News| Discover)?$/i,
+  /^Add [^.!?]{1,40} (?:on|to) Google:?$/i,
   /^Add(?: [^.!?]{2,50})? as a preferred (?:source|publisher)(?: on Google)?[^.!?]{0,80}\.?$/i,
   // The text of download buttons whose picture is gone.
   /^(?:Download on the (?:App|Mac App) Store|Get it on Google Play|Available on Google Play|[^.!?]{2,40} (?:for Android )?on Google Play)$/i,
@@ -35,6 +36,10 @@ export const TRAILING: readonly RegExp[] = [
   ...ORPHAN_HEADINGS,
   // Calls at the end of an article to follow on Google News or download the app.
   /^(?:Want more [^.!?]{2,50}\?\s*)?(?:Then\s+)?follow\s+[^.!?]{2,50}\s+on\s+Google(?:\s+News|\s+Discover)?(?:\s+or\s+(?:get|download)\s+our\s+app)?\.?$/i,
+  // Social follow prompts at the end of an article.
+  /^(?:Images?\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:Want to (?:hear|know|read) (?:about|more)[^.!?]{0,120}\?\s*)?Follow us on (?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Google News)\b[^.!?\n]{0,120}[.!]?(?:\s*\[\s*Read[^\]]*\])?$/i,
+  // Podcast host privacy footers (e.g. Acast).
+  /^Hosted on [A-Za-z0-9 .-]{2,40}\.\s+See [^\s]{3,80}privacy[^\s]{0,40} for more information\.?$/i,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

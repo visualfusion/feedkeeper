@@ -375,6 +375,18 @@ export interface UpsertItemInput {
   precomputedLead?: PreparedLead;
 }
 
+const EPHEMERAL_IMAGE_TOKEN = /(\?|&amp;|&)itok=[A-Za-z0-9_-]+(&amp;|&)?/g;
+
+/** Removes rotating image-style tokens (e.g. Drupal `itok`) so comparing otherwise identical URLs or HTML avoids revision churn. */
+export function stripEphemeralImageTokens(value: string | null): string | null {
+  if (!value || !value.includes("itok=")) return value;
+  return value.replace(EPHEMERAL_IMAGE_TOKEN, (_match, prefix: string, suffix: string | undefined) => {
+    if (prefix === "?" && suffix) return "?";
+    if ((prefix === "&" || prefix === "&amp;") && suffix) return prefix;
+    return "";
+  });
+}
+
 function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => number {
   const insert = db.prepare(
     `INSERT INTO items (feed_id, guid, title, link, content_snippet, content_html, published_at, image_url, author, enclosure_url, enclosure_type, enclosure_duration_seconds, chapters_url, comments_url, extraction_status)
@@ -483,12 +495,22 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
         const previousIsLegacyBskyCdn = Boolean(previous.image_url && /^https:\/\/cdn\.bsky\.app\/img\//i.test(previous.image_url));
         const reusablePreviousImage = previous.image_url && !isAvatarImageUrl(previous.image_url) && !previousImageIsLegacyYouTubeSwf && !previousIsLegacyBskyCdn ? previous.image_url : null;
         const preferredImage = preferLargerImage(reusablePreviousImage, row.imageUrl);
-        const nextImage = largerHeroImage(preferredImage, retained, row.link ?? previous.link ?? null) ?? preferredImage;
+        const candidateImage = largerHeroImage(preferredImage, retained, row.link ?? previous.link ?? null) ?? preferredImage;
+        const onlyImageTokenChanged = Boolean(
+          candidateImage && previous.image_url && candidateImage !== previous.image_url &&
+          stripEphemeralImageTokens(candidateImage) === stripEphemeralImageTokens(previous.image_url),
+        );
+        const nextImage = onlyImageTokenChanged ? previous.image_url : candidateImage;
+        const onlyHtmlTokenChanged = Boolean(
+          retained && previous.content_html && retained !== previous.content_html &&
+          stripEphemeralImageTokens(retained) === stripEphemeralImageTokens(previous.content_html),
+        );
+        const stableContent = onlyHtmlTokenChanged ? previous.content_html : retained;
 
         const changed = (row.title !== undefined && row.title !== previous.title) ||
           (row.link !== undefined && row.link !== previous.link) ||
           (!keptPrevious && row.contentSnippet !== undefined && row.contentSnippet !== previous.content_snippet) ||
-          (retained !== null && retained !== previous.content_html) ||
+          (stableContent !== null && stableContent !== previous.content_html) ||
           (row.publishedAt !== undefined && row.publishedAt !== null && row.publishedAt !== previous.published_at) ||
           (nextImage !== null && nextImage !== previous.image_url) ||
           (row.author !== undefined && row.author !== null && row.author !== previous.author) ||
@@ -499,12 +521,12 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
           (row.commentsUrl !== undefined && row.commentsUrl !== null && row.commentsUrl !== previous.comments_url);
         if (changed) {
           update.run(
-            row.title ?? null, row.link ?? null, nextSnippet, retained, row.publishedAt ?? null, nextImage, row.author ?? null,
+            row.title ?? null, row.link ?? null, nextSnippet, stableContent, row.publishedAt ?? null, nextImage, row.author ?? null,
             row.enclosureUrl ?? null, row.enclosureType ?? null, row.enclosureDurationSeconds ?? null, row.chaptersUrl ?? null,
             row.commentsUrl ?? null,
             previous.id,
           );
-          const leadChanged = (retained !== null && retained !== previous.content_html) ||
+          const leadChanged = (stableContent !== null && stableContent !== previous.content_html) ||
             (row.link !== undefined && row.link !== previous.link) ||
             (row.title !== undefined && row.title !== previous.title) ||
             (!keptPrevious && row.contentSnippet !== undefined && row.contentSnippet !== previous.content_snippet);

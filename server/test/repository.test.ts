@@ -217,3 +217,23 @@ test("item state changes require a feed subscription", async () => {
 
   db.close();
 });
+
+test("stripEphemeralImageTokens ignores rotating Drupal itok parameters without altering other query params", async () => {
+  const { stripEphemeralImageTokens } = await import("../src/feeds/repository.js");
+  assert.equal(
+    stripEphemeralImageTokens("https://example.test/image.jpg?itok=AAA111"),
+    "https://example.test/image.jpg",
+  );
+  assert.equal(
+    stripEphemeralImageTokens("https://example.test/image.jpg?itok=BBB222&w=640"),
+    "https://example.test/image.jpg?w=640",
+  );
+  assert.equal(
+    stripEphemeralImageTokens("https://example.test/image.jpg?w=640&itok=CCC333"),
+    "https://example.test/image.jpg?w=640",
+  );
+  assert.equal(
+    stripEphemeralImageTokens('<img src="https://example.test/image.jpg?w=640&amp;itok=DDD444&amp;h=360">'),
+    '<img src="https://example.test/image.jpg?w=640&amp;h=360">',
+  );
+});

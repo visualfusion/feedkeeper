@@ -24,10 +24,11 @@ test("the reader loses breadcrumbs, dateline and jump links but keeps what a pub
   assert.doesNotMatch(cleaned, /<ol/);
   assert.doesNotMatch(cleaned, /Stand:/);
   assert.doesNotMatch(cleaned, /#id-Comments/);
-  for (const kept of ["Uns auf Google folgen", "Anzeige", "Affiliate-Link", "© dpa", "Newsletter informiert", "ministry confirmed"]) {
+  assert.doesNotMatch(cleaned, /Uns auf Google folgen/);
+  for (const kept of ["Anzeige", "Affiliate-Link", "© dpa", "Newsletter informiert", "ministry confirmed"]) {
     assert.ok(cleaned.includes(kept), `reader should keep: ${kept}`);
   }
-  assert.deepEqual(stats, { breadcrumb: 1, dateline: 1, "section-chip": 1 }, "the jump link is a short link before the text");
+  assert.deepEqual(stats, { breadcrumb: 1, dateline: 1, "section-chip": 1, boilerplate: 1 }, "the jump link is a short link before the text");
 });
 
 test("a headline repeated at the start of the body and player leftovers are removed from the reader", () => {
@@ -71,7 +72,7 @@ test("derived text drops credits, calls to action, advertising and recommendatio
   for (const dropped of ["Bildquelle", "Hurry", "bevorzugte Google-Quelle", "Threads", "© dpa", "Another story", "Sales Manager", "Science 14.10.2026"]) {
     assert.ok(!text.includes(dropped), `derived text should drop: ${dropped}`);
   }
-  assert.ok(stats["recommendations"] >= 1 && stats["advertising"] >= 1 && stats["call-to-action"] >= 2 && stats["credit"] >= 1);
+  assert.ok(stats["recommendations"] >= 1 && stats["advertising"] >= 1 && stats["call-to-action"] >= 1 && stats["boilerplate"] >= 1 && stats["credit"] >= 1);
 });
 
 test("a label in the middle of an article only removes its own links", () => {
@@ -218,9 +219,10 @@ test("a link that holds one badge in two colour schemes keeps its label as text 
   const html = BODY + '<ul><li><a href="https://amzn.to/x">Affiliate item</a></li></ul>' + badge + '<p><em>FTC: We use income earning auto affiliate links.</em></p>';
   const cleaned = cleanReaderHtml(html, "Title", stats);
   assert.doesNotMatch(cleaned, /badge-(dark|light)\.png/);
-  assert.match(cleaned, /<a [^>]*href="https:\/\/google\.com\/preferences\/source[^"]*"[^>]*>Add Example as a preferred source on Google<\/a>/);
+  assert.doesNotMatch(cleaned, /Add Example as a preferred source on Google/);
   for (const kept of ["Affiliate item", "FTC: We use income earning", "ministry confirmed"]) assert.match(cleaned, new RegExp(kept));
   assert.equal(stats["image-variants"], 1);
+  assert.equal(stats["boilerplate"], 1);
 });
 
 test("links with one image, with different images or with text next to the images stay as they are", () => {
@@ -1118,4 +1120,44 @@ test("leading em-dash, media prefixes, section tags, agency captions, follow pro
     cleanSnippet("communal bathing in japan. thomai tsimpou December 30, 2026 11 min — Yuval Zohar talks about public space."),
     "communal bathing in japan. Yuval Zohar talks about public space.",
   );
+});
+
+test("removes 0x0 tracking pixels, raw scripts, icon-only buttons, empty headings and UI toolbars", () => {
+  const html =
+    '<p>Intro paragraph with real story text for testing cleanup rules cleanly.</p>' +
+    '<img src="https://tracker.example/piwik.php?idsite=1" width="0" height="0" alt="">' +
+    '<script async src="//www.instagram.com/embed.js"></script>' +
+    '<button type="button"><svg viewBox="0 0 12 12"><path d="M0 0h12v12H0z"/></svg></button>' +
+    '<h3></h3>' +
+    '<ul><li><a href="#">Font Size</a><ul><li>S</li><li>M</li><li>L</li></ul></li><li>Print</li></ul>' +
+    '<ul><li>merken</li><li>teilen</li><li>E-Mail</li></ul>' +
+    '<ul><li>文字サイズ</li><li>印刷</li><li>共有</li></ul>' +
+    '<p>Actual body sentence that must stay intact in the reader output.</p><p></p>';
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.doesNotMatch(cleaned, /piwik\.php|<script|<button|<h3|Font Size|Print|merken|teilen|文字サイズ|印刷/);
+  assert.match(cleaned, /Intro paragraph with real story text/);
+  assert.match(cleaned, /Actual body sentence that must stay intact/);
+});
+
+test("removes generic data-*-src lazy placeholders, dateline with reading time, Google add/Acast/follow footers and related colon headings", () => {
+  const html =
+    '<p><time datetime="2026-12-26">26. Dezember 2026</time> · 2 Min. Lesezeit</p>' +
+    '<p><img src="data:image/svg+xml;base64,PHN2Zz4=" data-sco-src="https://cdn.example/photo.jpg" alt="Photo"></p>' +
+    BODY +
+    '<p>Add Example on Google:</p>' +
+    '<p>Hosted on Acast. See acast.com/privacy for more information.</p>' +
+    '<p>Auch interessant:</p><ul><li><a href="https://example.test/1">One</a></li><li><a href="https://example.test/2">Two</a></li></ul>' +
+    '<p>Images ©Example ● Want to hear about Example’s latest articles? Follow us on Facebook and Twitter!</p>';
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.match(cleaned, /src="https:\/\/cdn\.example\/photo\.jpg"/);
+  assert.doesNotMatch(cleaned, /data:image\/svg\+xml|2 Min\. Lesezeit|Add Example on Google|Hosted on Acast|Auch interessant|Follow us on Facebook/);
+  assert.match(cleaned, /ministry confirmed/);
+});
+
+test("marks YouTube video URLs and Hacker News item URLs as feed_only", async () => {
+  const { isFeedOnlyItem } = await import("../src/feeds/articleContent.js");
+  assert.equal(isFeedOnlyItem({ link: "https://www.youtube.com/watch?v=7FQ-1j0UmYg" }), true);
+  assert.equal(isFeedOnlyItem({ link: "https://youtu.be/7FQ-1j0UmYg" }), true);
+  assert.equal(isFeedOnlyItem({ link: "https://news.ycombinator.com/item?id=51130681" }), true);
+  assert.equal(isFeedOnlyItem({ link: "https://example.com/articles/story" }), false);
 });

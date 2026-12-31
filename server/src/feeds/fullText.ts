@@ -4,7 +4,7 @@ import { db } from "../db/index.js";
 import { articleWorkPool, ArticleWorkBusyError, ArticleAccessDeniedError, ArticleHostBusyError } from "./articleWorkPool.js";
 import { requestFullText, authorizedFullTextRequester } from "./fullTextQueue.js";
 import { SsrfBlockedError } from "./ssrfGuard.js";
-import { improvesContent, isFeedOnlyItem } from "./articleContent.js";
+import { articleText, improvesContent, isFeedOnlyItem, readerHtml } from "./articleContent.js";
 import { refreshLead } from "./lead.js";
 import { canAccessItem, findItemById, findSubscriptionFullTextMode, updateItemFullContent } from "./repository.js";
 import { clearFullTextBlocks, recordFullTextBlock } from "./fullTextBackoff.js";
@@ -84,6 +84,14 @@ export async function executeFullText(userId: number, itemId: number, force: boo
     }
     const current = findItemById(itemId);
     if (!current || current.link !== item.link) return { ok: false, error: "item_not_found" };
+    const cleanedHtml = readerHtml(result.article.contentHtml, current.title, current.author, current.link) ?? result.article.contentHtml;
+    const cleanedLen = articleText(cleanedHtml).length;
+    const rawTextLen = result.article.plainTextLength ?? articleText(result.article.contentHtml).length;
+    if (cleanedLen < 200) {
+      const status = rawTextLen >= 200 && cleanedLen < 50 ? "consent_wall" : "partial";
+      recordAttempt(itemId, status);
+      return { ok: false, error: status };
+    }
     if (improvesContent(current, result.article.contentHtml, result.article.plainTextLength)) {
       db.transaction(() => {
         updateItemFullContent(itemId, result.article.contentHtml, result.article.preparedLead, result.article.imageUrl);

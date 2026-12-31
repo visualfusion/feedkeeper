@@ -26,7 +26,18 @@ export function socialFrameTarget(source: string): { platform: SocialPlatform; u
   if (host === "tiktok.com" && /^\/embed\/(?:v\d\/)?(\d+)/.test(address.pathname)) {
     return { platform: find("TikTok"), url: `https://www.tiktok.com/video/${/(\d+)/.exec(address.pathname)?.[1]}` };
   }
-  if (host === "open.spotify.com") return socialPost(source.replace("/embed/", "/"));
+  if (host === "open.spotify.com") {
+    const normalized = source.replace("/embed/", "/").replace(/\/video(?=[/?#]|$)/, "");
+    return socialPost(normalized);
+  }
+  if (host === "embed.podcasts.apple.com" && /^https?:$/.test(address.protocol) && address.pathname.includes("/podcast/")) {
+    const episodeId = address.searchParams.get("i");
+    const query = episodeId && /^\d+$/.test(episodeId) ? `?i=${episodeId}` : "";
+    return {
+      platform: { name: "Apple Podcasts", host: /podcasts\.apple\.com$/i, post: /.*/, kind: "audio" },
+      url: `https://podcasts.apple.com${address.pathname}${query}`,
+    };
+  }
   if (host === "w.soundcloud.com") {
     const inner = address.searchParams.get("url");
     return inner ? socialPost(inner) : null;

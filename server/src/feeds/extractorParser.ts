@@ -2,7 +2,7 @@ import { Readability } from "@mozilla/readability";
 import { JSDOM } from "jsdom";
 import { cleanPage } from "./content/index.js";
 import { isGenericPlaceholderImageUrl } from "./heroImage.js";
-import { SCRIPT_IMAGE_SOURCE } from "./imageSources.js";
+import { lazyImageSourceFromElement, lazySrcsetFromElement, SCRIPT_IMAGE_SOURCE } from "./imageSources.js";
 
 export interface ExtractedArticle {
   title: string | null;
@@ -25,6 +25,7 @@ export type WorkerExtractionResult =
 const CONSENT_SELECTORS = [
   "#onetrust-consent-sdk",
   "#cmpbox",
+  "#cmp-modal",
   "#usercentrics-root",
   "[id*='sp_message_container']",
   "[class*='cookie-banner']",
@@ -63,24 +64,24 @@ function isSafeSource(value: string | null): value is string {
 function resolveLazyImages(doc: Document): void {
   const images = doc.querySelectorAll("img");
   for (const img of images) {
-    const lazySrc =
-      img.getAttribute("data-lazy-src") ||
-      img.getAttribute("data-src") ||
-      img.getAttribute("data-original") ||
-      img.getAttribute("data-actualsrc");
     const src = img.getAttribute("src");
-    if (isSafeSource(lazySrc) && (!src || src.startsWith("data:") || src.length < 10 || SCRIPT_IMAGE_SOURCE.test(src))) {
-      img.setAttribute("src", encodeURI(lazySrc.trim()));
+    if (!src || src.startsWith("data:") || src.length < 10 || SCRIPT_IMAGE_SOURCE.test(src)) {
+      const lazySrc = lazyImageSourceFromElement(img);
+      if (isSafeSource(lazySrc)) {
+        img.setAttribute("src", encodeURI(lazySrc.trim()));
+      }
     }
-    const lazySrcset = img.getAttribute("data-lazy-srcset") || img.getAttribute("data-srcset");
     const srcset = img.getAttribute("srcset");
-    if (isSafeSource(lazySrcset) && (!srcset || srcset.startsWith("data:"))) {
-      img.setAttribute("srcset", encodeURI(lazySrcset.trim()));
+    if (!srcset || srcset.startsWith("data:")) {
+      const lazySrcset = lazySrcsetFromElement(img);
+      if (isSafeSource(lazySrcset)) {
+        img.setAttribute("srcset", encodeURI(lazySrcset.trim()));
+      }
     }
   }
   const sources = doc.querySelectorAll("source");
   for (const source of sources) {
-    const lazySrcset = source.getAttribute("data-lazy-srcset") || source.getAttribute("data-srcset");
+    const lazySrcset = lazySrcsetFromElement(source);
     if (isSafeSource(lazySrcset)) {
       source.setAttribute("srcset", encodeURI(lazySrcset.trim()));
     }
@@ -110,8 +111,14 @@ export function isConsentContent(finalUrl: string, html: string, title?: string 
     "einwilligung verwalten",
     "werbung und tracking, indem sie",
     "zustimmen & weiter",
+    "weiter mit werbung",
+    "mit personalisierter werbung",
+    "werbespots und tracking",
+    "datenschutzoptionen",
     "bevor sie fortfahren",
     "accept all cookies",
+    "continue with ads",
+    "personalized ads and tracking",
     "cookie-einstellungen",
     "alle cookies akzeptieren",
     "cookies akzeptieren",
@@ -124,7 +131,9 @@ export function isConsentContent(finalUrl: string, html: string, title?: string 
   if (hits.length === 0) return false;
   const heading = (title || "").toLowerCase();
   if (strongSignatures.some(sig => heading.includes(sig))) return true;
-  return (text || "").length < 1200 && hits.length >= 2 && hits.some(sig => headText.includes(sig));
+  const textLen = (text || "").length;
+  const hasHeadHit = hits.some(sig => headText.includes(sig));
+  return hasHeadHit && ((textLen < 1200 && hits.length >= 2) || (textLen < 2500 && hits.length >= 3));
 }
 
 /**
@@ -170,6 +179,8 @@ export function parseArticleHtml(html: string, url: string): WorkerExtractionRes
   let parsed;
   const metaImageUrl = extractMetaImageUrl(dom.window.document, url);
   const paywalled = /"isAccessibleForFree"\s*:\s*(?:false|"false")/i.test(html);
+  const rawConsentText = dom.window.document.body?.textContent ?? "";
+  const rawTitle = dom.window.document.title || null;
   try {
     // The content rules run first: players and consent plugins keep the address of an embed in the very tags removed next.
     cleanPage(dom.window.document);
@@ -178,7 +189,7 @@ export function parseArticleHtml(html: string, url: string): WorkerExtractionRes
     resolveLazyImages(dom.window.document);
 
     parsed = new Readability(dom.window.document, { charThreshold: 60 }).parse();
-    if (isConsentContent(url, parsed?.content ?? html, parsed?.title, parsed?.textContent)) {
+    if (isConsentContent(url, parsed?.content ?? html, parsed?.title ?? rawTitle, parsed?.textContent ?? rawConsentText)) {
       return { status: "consent_wall" };
     }
     // Publishers flag a whole article as not free although the page carries its text; enough of it is the article.

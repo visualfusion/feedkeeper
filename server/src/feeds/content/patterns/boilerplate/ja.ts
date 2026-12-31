@@ -5,6 +5,7 @@
 export const ANYWHERE: readonly RegExp[] = [
   // Calls to follow the site on Google or elsewhere.
   /^(?:Google(?: ニュース)?でフォロー(?:する)?|Google ニュースで[^.!?。]{2,40}をフォロー)$/i,
+  /^Google(?:ニュース)?に[^.!?。]{1,40}を追加[：:]?$/i,
   /^(?:Googleで)?[^.!?。]{0,40}優先(?:ソース|的なソース)(?:として|に)(?:追加|設定)(?:する)?[^.!?。]{0,60}[。.]?$/i,
   // The text of download buttons whose picture is gone.
   /^(?:App Storeからダウンロード|Google Playで手に入れよう|Google Playで入手|App Storeでダウンロード|Google Playで[^.!?。]{2,40}を入手)$/i,
@@ -27,6 +28,10 @@ export const TRAILING: readonly RegExp[] = [
   ...ORPHAN_HEADINGS,
   // Calls at the end of an article to follow on Google News or download the app.
   /^(?:さらに[^.!?。]{2,40}[？?]\s*)?(?:Google(?:ニュース|ディスカバー)?で[^.!?。]{2,40}をフォロー(?:するか、公式アプリを入手)?|公式アプリを入手)[。.]?$/i,
+  // Social follow prompts at the end of an article.
+  /^(?:画像\s*©[^●•\n]{1,60}\s*[●•]\s*)?(?:最新記事[^。？?]{0,80}[？?]\s*)?(?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Googleニュース)[^。！？\n]{0,40}でフォロー[^。！？\n]{0,60}[。！!]?$/i,
+  // Podcast host privacy footers.
+  /^[A-Za-z0-9 .-]{2,40}でホスティングされています。.*プライバシー.*$/i,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

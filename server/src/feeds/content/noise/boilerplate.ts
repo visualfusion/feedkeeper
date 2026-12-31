@@ -1,4 +1,4 @@
-import { BOILERPLATE_ANYWHERE, BOILERPLATE_NEWSLETTER, BOILERPLATE_TRAILING } from "../patterns/boilerplate/index.js";
+import { BOILERPLATE_ANYWHERE, BOILERPLATE_NEWSLETTER, BOILERPLATE_ORPHAN_HEADINGS, BOILERPLATE_TRAILING } from "../patterns/boilerplate/index.js";
 import { type ContentRoot, type ContentRule, type NoiseStats, count, flat, pruneEmpty } from "../shared.js";
 
 const BLOCKS = "p, div, li, h2, h3, h4, h5, h6, span";
@@ -71,8 +71,11 @@ export const boilerplate: ContentRule = {
       const anywhere = BOILERPLATE_ANYWHERE.some(pattern => pattern.test(text));
       const trailing = !anywhere && total > 0 && textBefore(root, block) / total >= AFTER_SHARE && BOILERPLATE_TRAILING.some(pattern => pattern.test(text));
       if (!anywhere && !trailing) continue;
+      // An orphan heading is only dropped when it has no list following it; headings with a list belong to the story/sidebar pass.
+      const isOrphanHeading = trailing && BOILERPLATE_ORPHAN_HEADINGS.some(pattern => pattern.test(text));
+      if (isOrphanHeading && followingNameList(block)) continue;
       const parent = block.parentNode;
-      followingNameList(block)?.remove();
+      if (!isOrphanHeading) followingNameList(block)?.remove();
       block.remove();
       pruneEmpty(parent);
       count(stats, "boilerplate");

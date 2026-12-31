@@ -27,12 +27,55 @@ export function firstSrcsetSource(srcset: string | null): string | null {
   return null;
 }
 
+const KNOWN_LAZY_SRC_ATTRS = ["data-lazy-src", "data-src", "data-original", "data-actualsrc"] as const;
+const KNOWN_LAZY_SRCSET_ATTRS = ["data-lazy-srcset", "data-srcset"] as const;
+const GENERIC_LAZY_SRC_ATTR = /^data-[a-z0-9-]+-src$/i;
+const GENERIC_LAZY_SRCSET_ATTR = /^data-[a-z0-9-]+-srcset$/i;
+
+export function lazyImageSourceFromElement(element: Element): string | null {
+  for (const name of KNOWN_LAZY_SRC_ATTRS) {
+    const source = usableImageSource(element.getAttribute(name));
+    if (source) return source;
+  }
+  for (const name of element.getAttributeNames()) {
+    if (GENERIC_LAZY_SRC_ATTR.test(name) && !(KNOWN_LAZY_SRC_ATTRS as readonly string[]).includes(name.toLowerCase())) {
+      const source = usableImageSource(element.getAttribute(name));
+      if (source) return source;
+    }
+  }
+  return null;
+}
+
+export function lazySrcsetFromElement(element: Element): string | null {
+  for (const name of KNOWN_LAZY_SRCSET_ATTRS) {
+    const value = element.getAttribute(name)?.trim();
+    if (value && firstSrcsetSource(value)) return value;
+  }
+  for (const name of element.getAttributeNames()) {
+    if (GENERIC_LAZY_SRCSET_ATTR.test(name) && !(KNOWN_LAZY_SRCSET_ATTRS as readonly string[]).includes(name.toLowerCase())) {
+      const value = element.getAttribute(name)?.trim();
+      if (value && firstSrcsetSource(value)) return value;
+    }
+  }
+  return null;
+}
+
+export function imageSourceFromElement(element: Element): string | null {
+  const direct = usableImageSource(element.getAttribute("src"));
+  if (direct) return direct;
+  const lazy = lazyImageSourceFromElement(element);
+  if (lazy) return lazy;
+  const lazySrcset = lazySrcsetFromElement(element);
+  if (lazySrcset) return firstSrcsetSource(lazySrcset);
+  return firstSrcsetSource(element.getAttribute("srcset"));
+}
+
 export function imageSource(attribute: (name: string) => string | null): string | null {
-  for (const name of ["src", "data-lazy-src", "data-src", "data-original", "data-actualsrc"]) {
+  for (const name of ["src", ...KNOWN_LAZY_SRC_ATTRS]) {
     const source = usableImageSource(attribute(name));
     if (source) return source;
   }
-  for (const name of ["data-lazy-srcset", "data-srcset", "srcset"]) {
+  for (const name of [...KNOWN_LAZY_SRCSET_ATTRS, "srcset"]) {
     const source = firstSrcsetSource(attribute(name));
     if (source) return source;
   }
@@ -100,13 +143,25 @@ function attribute(tag: string, name: string): string | null {
   return match ? match[1] ?? match[2] ?? match[3] : null;
 }
 
+function genericLazyTagSource(tag: string): string | null {
+  for (const match of tag.matchAll(/\s(data-[a-z0-9-]+-src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+    const source = usableImageSource(match[2] ?? match[3] ?? match[4] ?? null);
+    if (source) return source;
+  }
+  for (const match of tag.matchAll(/\s(data-[a-z0-9-]+-srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+    const source = firstSrcsetSource(match[2] ?? match[3] ?? match[4] ?? null);
+    if (source) return source;
+  }
+  return null;
+}
+
 /** Keep one fallback image before archive/proxy rewriting, including raw HTML stored by older versions. */
 export function normalizeImageSources(html: string): string {
   const normalize = (tag: string, fallback: string | null = null) => {
-    const source = imageSource((name) => attribute(tag, name)) ?? fallback;
+    const source = imageSource((name) => attribute(tag, name)) ?? genericLazyTagSource(tag) ?? fallback;
     if (!source) return tag;
     const escaped = source.replace(/"/g, "&quot;");
-    const withoutSources = tag.replace(/\s+(?:(?:data-(?:lazy-)?)?src(?:set)?|sizes|data-sizes|data-original|data-actualsrc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi, "");
+    const withoutSources = tag.replace(/\s+(?:(?:data-(?:[a-z0-9-]+-)?)?src(?:set)?|sizes|data-(?:[a-z0-9-]+-)?sizes|data-original|data-actualsrc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi, "");
     return withoutSources.replace(/\s*\/?>$/, (end) => ` src="${escaped}"${end}`);
   };
   const pictures = replacePictureBlocks(html, (picture) => {

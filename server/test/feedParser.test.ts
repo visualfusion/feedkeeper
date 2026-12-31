@@ -165,3 +165,45 @@ test("extractXmlImageUrl picks the largest media:content and media:thumbnail var
   assert.equal(parsed.items[0]!.imageUrl, "https://i.guim.co.uk/img/700.jpg?width=700");
   assert.equal(parsed.items[1]!.imageUrl, "https://example.test/thumb-640.jpg");
 });
+
+test("normalizeSameHostHttps upgrades http links and images on hosts known to serve https", async () => {
+  const { normalizeSameHostHttps } = await import("../src/feeds/feedParser.js");
+  const normalized = normalizeSameHostHttps(
+    {
+      mimeType: "application/rss+xml",
+      title: "Podcast",
+      description: undefined,
+      link: "http://podcast.example.test",
+      icons: [],
+      logos: [],
+      items: [
+        {
+          guid: "ep-1",
+          title: "Episode 1",
+          link: "http://podcast.example.test/ep-1",
+          contentSnippet: "Notes",
+          contentHtml: '<p><img src="http://podcast.example.test/cover.png" srcset="http://podcast.example.test/cover_600.png 1x, http://podcast.example.test/cover_1200.png 2x"><a href="http://other.example.test/ref">Ref</a></p>',
+          publishedAt: undefined,
+          imageUrl: "http://podcast.example.test/hero.png",
+          authors: [],
+          enclosureUrl: "http://podcast.example.test/ep-1.mp3",
+          enclosureType: "audio/mpeg",
+          enclosureDurationSeconds: 120,
+          chaptersUrl: "http://podcast.example.test/ep-1.json",
+          commentsUrl: null,
+        },
+      ],
+    },
+    "https://feeds.example.test/podcast",
+    "https://podcast.example.test",
+  );
+  assert.equal(normalized.link, "https://podcast.example.test/");
+  const item = normalized.items[0]!;
+  assert.equal(item.link, "https://podcast.example.test/ep-1");
+  assert.equal(item.imageUrl, "https://podcast.example.test/hero.png");
+  assert.equal(item.enclosureUrl, "https://podcast.example.test/ep-1.mp3");
+  assert.equal(item.chaptersUrl, "https://podcast.example.test/ep-1.json");
+  assert.match(item.contentHtml ?? "", /src="https:\/\/podcast\.example\.test\/cover\.png"/);
+  assert.match(item.contentHtml ?? "", /srcset="https:\/\/podcast\.example\.test\/cover_600\.png 1x, https:\/\/podcast\.example\.test\/cover_1200\.png 2x"/);
+  assert.match(item.contentHtml ?? "", /href="http:\/\/other\.example\.test\/ref"/);
+});

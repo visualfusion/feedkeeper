@@ -80,6 +80,22 @@ test("normalizes Vimeo and Dailymotion iframe targets", () => {
   assert.equal(embedTarget("https://player.vimeo.com/video/not-a-number"), null);
 });
 
+test("recognizes Apple Podcasts and Spotify video embed iframes as audio cards", async () => {
+  const { socialFrameTarget } = await import("../src/feeds/content/embeds/social.js");
+  assert.deepEqual(
+    socialFrameTarget("https://embed.podcasts.apple.com/us/podcast/show-name/id563933198?i=1000810183100&theme=auto&size=large"),
+    {
+      platform: { name: "Apple Podcasts", host: /podcasts\.apple\.com$/i, post: /.*/, kind: "audio" },
+      url: "https://podcasts.apple.com/us/podcast/show-name/id563933198?i=1000810183100",
+    },
+  );
+  const spotify = socialFrameTarget("https://open.spotify.com/embed/episode/1dnK3EohryQFpXDQR4Xb6J/video?si=abc&utm_source=oembed");
+  assert.ok(spotify);
+  assert.equal(spotify.platform.name, "Spotify");
+  assert.equal(spotify.platform.kind, "audio");
+  assert.equal(spotify.url, "https://open.spotify.com/episode/1dnK3EohryQFpXDQR4Xb6J");
+});
+
 test("Mastodon and Bluesky thread grouping terminates cleanly on cyclic self-replies", async () => {
   const { parseMastodonFeedPayload } = await import("../src/feeds/mastodon.js");
   const { parseBlueskyFeedPayload } = await import("../src/feeds/bluesky.js");

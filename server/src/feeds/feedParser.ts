@@ -802,6 +802,62 @@ export function detectFeedKind(
   return "article";
 }
 
+export function upgradeSameHostHttp(rawUrl: string | undefined, httpsHosts: ReadonlySet<string>): string | undefined {
+  if (!rawUrl || httpsHosts.size === 0) return rawUrl;
+  if (!/^http:\/\//i.test(rawUrl.trim())) return rawUrl;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === "http:" && httpsHosts.has(parsed.hostname.toLowerCase())) {
+      parsed.protocol = "https:";
+      return parsed.toString();
+    }
+  } catch {
+    return rawUrl;
+  }
+  return rawUrl;
+}
+
+export function upgradeSameHostHttpInHtml(html: string | null, httpsHosts: ReadonlySet<string>): string | null {
+  if (!html || httpsHosts.size === 0 || !/http:\/\//i.test(html)) return html;
+  const upgradedAttrs = html.replace(/(\b(?:src|href|poster)\s*=\s*["'])(http:\/\/[^"']+)(["'])/gi, (_match, prefix: string, url: string, suffix: string) => {
+    const upgraded = upgradeSameHostHttp(url, httpsHosts) ?? url;
+    return `${prefix}${upgraded}${suffix}`;
+  });
+  return upgradedAttrs.replace(/(\bsrcset\s*=\s*["'])([^"']+)(["'])/gi, (_match, prefix: string, value: string, suffix: string) => {
+    const upgraded = value.replace(/http:\/\/[^\s,"']+/gi, (url) => upgradeSameHostHttp(url, httpsHosts) ?? url);
+    return `${prefix}${upgraded}${suffix}`;
+  });
+}
+
+export function normalizeSameHostHttps(parsed: ParsedFeed, feedUrl?: string, existingSiteUrl?: string | null): ParsedFeed {
+  const httpsHosts = new Set<string>();
+  for (const candidate of [feedUrl, parsed.link, existingSiteUrl]) {
+    if (!candidate) continue;
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === "https:") httpsHosts.add(url.hostname.toLowerCase());
+    } catch {
+      // Ignore malformed base URLs.
+    }
+  }
+  if (httpsHosts.size === 0) return parsed;
+  const upgradeNullable = (value: string | null): string | null =>
+    value ? (upgradeSameHostHttp(value, httpsHosts) ?? value) : null;
+  return {
+    ...parsed,
+    link: upgradeSameHostHttp(parsed.link, httpsHosts),
+    items: parsed.items.map((item) => ({
+      ...item,
+      link: upgradeSameHostHttp(item.link, httpsHosts),
+      imageUrl: upgradeNullable(item.imageUrl),
+      enclosureUrl: upgradeNullable(item.enclosureUrl),
+      chaptersUrl: upgradeNullable(item.chaptersUrl),
+      commentsUrl: upgradeNullable(item.commentsUrl),
+      contentHtml: upgradeSameHostHttpInHtml(item.contentHtml, httpsHosts),
+    })),
+  };
+}
+
 export function formatFeedAuthor(authors: Array<string | undefined>, feedTitle: string | null, feedUrl: string): string | null {
   return authorLine(authors, { title: feedTitle, url: feedUrl });
 }
