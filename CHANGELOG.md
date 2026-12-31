@@ -2,6 +2,15 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.11] - 2026-12-31
+
+### Fixed
+- Stripped HTML comment nodes from reader HTML so commented-out scripts and SSR markers do not leak into cleaned articles.
+- Removed newsletter skip-link remnants (`skip past newsletter promotion`, `after newsletter promotion`) and allowed standalone boilerplate links directly at the root of an HTML fragment.
+- Extended trailing social-follow and copyright line filters to match `Found this article interesting?` prompts, LinkedIn mentions, and copyright notices without a leading `Copyright` word.
+- Removed trailing bare `rel="tag"` link rows and empty trailing comment-section headings with no following content or media.
+- Treated generic `social-card`, `og-card`, `share-card`, and `wide-card` placeholder images as non-editorial hero images.
+
 ## [0.67.10] - 2026-12-31
 
 ### Fixed
