@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.13] - 2026-12-31
+
+### Changed
+- Added host pacing for `www.youtube.com` and `youtube.com` (one concurrent request, 3-second gap, 60-minute minimum poll interval) and applied the full rate-limit cooldown to HTTP 503 responses without a `Retry-After` header.
+- Marked `news.google.com` item links as feed-only so full-text extraction skips Google News redirect pages.
+- Fell back to stored article origins for feed icon discovery when a feed uses a proxy host such as FeedBurner, and probed `/favicon.svg` and `/favicon.png` alongside `/apple-touch-icon.png` and `/favicon.ico`.
+
+### Fixed
+- Stripped Japanese related-content lists headed by `関連コンテンツ` and ignored decorative leading bullets on sidebar headings in reader HTML.
+
 ## [0.67.12] - 2026-12-31
 
 ### Security
