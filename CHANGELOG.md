@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.15] - 2026-12-31
+
+### Changed
+- Reject proprietary Feedly URLs (`feedly.com/web/...`, `feedly.com/i/...`, `cloud.feedly.com/v3/...`) as `feedly_feeds_unsupported` across OPML imports, `POST /subscriptions/batch`, and single-feed subscriptions, and stop polling already stored unsupported URLs without network traffic.
+- Rewrite unambiguous platform page URLs (YouTube channels and playlists, GitHub and Codeberg repositories, Bluesky profiles, Substack roots and handles, Medium profiles) to their canonical feed URL during OPML and batch imports.
+- Auto-discover and replace feed URLs on the first failed parse of a feed that has never succeeded by checking YouTube channel IDs, HTML alternate feed links, and Fediverse handles in the fetched response (or set `suggested_url` when another feed already owns that address), and check replacement feeds on HTTP 404 for feeds that have never succeeded.
+- Extend maximum error backoff from 24 hours to 7 days for feeds that have never succeeded, while keeping the 24-hour cap for previously healthy feeds.
+
+### Fixed
+- Serialize deferred `retryAt` timestamps from the MCP `refresh_feed` tool as ISO-8601 strings (or `null`) to match its output schema.
+
 ## [0.67.14] - 2026-12-31
 
 ### Fixed
