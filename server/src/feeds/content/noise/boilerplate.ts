@@ -53,6 +53,7 @@ export const boilerplate: ContentRule = {
   apply(root, stats) {
     let changed = false;
     const total = flat(root.textContent).length;
+    if (googlePreferredSourceBoxes(root, stats)) changed = true;
     for (const block of [...root.querySelectorAll(BLOCKS)]) {
       if (!root.contains(block) || block.querySelector("video, audio, iframe") || block.querySelector(NESTED)) continue;
       const images = block.querySelectorAll("img");
@@ -94,6 +95,68 @@ export const boilerplate: ContentRule = {
     return lineFooters(root, stats, total) || changed;
   },
 };
+
+const GOOGLE_PREFERRED_CUE = /bevorzugt|preferred source|優先ソース|google[- ]suche|google news|google[- ]konto|häkchen/i;
+
+function isSmallIconImage(img: Element): boolean {
+  const src = img.getAttribute("src") ?? "";
+  if (/\.svg(?:[?#]|$)/i.test(src)) return true;
+  const w = Number(img.getAttribute("width") ?? 0);
+  const h = Number(img.getAttribute("height") ?? 0);
+  return w > 0 && w <= 96 && (h === 0 || h <= 96);
+}
+
+function isGooglePreferredLink(anchor: Element): { isMatch: boolean; hasQuery: boolean } {
+  const href = anchor.getAttribute("href") ?? "";
+  try {
+    const parsed = new URL(href);
+    if (!/^(?:www\.)?google\.com$/i.test(parsed.hostname)) return { isMatch: false, hasQuery: false };
+    if (!/^\/preferences\/source\/?$/i.test(parsed.pathname)) return { isMatch: false, hasQuery: false };
+    return { isMatch: true, hasQuery: Boolean(parsed.searchParams.get("q")) };
+  } catch {
+    return { isMatch: false, hasQuery: false };
+  }
+}
+
+function canRemovePreferredBox(box: Element, hasQuery: boolean): boolean {
+  if (box.querySelector("article, main, video, audio, iframe, table")) return false;
+  const text = flat(box.textContent);
+  if (text.length === 0 || text.length > 450) return false;
+  if ([...box.querySelectorAll("p")].some(p => flat(p.textContent).length >= 220)) return false;
+  const images = [...box.querySelectorAll("img")];
+  if (images.length > 1 || (images.length === 1 && !isSmallIconImage(images[0]!))) return false;
+  return hasQuery || GOOGLE_PREFERRED_CUE.test(text);
+}
+
+/**
+ * Publisher callouts asking readers to add the site as a preferred source in Google Search/News
+ * link directly to `google.com/preferences/source?q=...`. Remove the compact enclosing block or wrapper box.
+ */
+function googlePreferredSourceBoxes(root: ContentRoot, stats: NoiseStats): boolean {
+  let changed = false;
+  for (const link of [...root.querySelectorAll("a[href]")]) {
+    if (!root.contains(link)) continue;
+    const { isMatch, hasQuery } = isGooglePreferredLink(link);
+    if (!isMatch) continue;
+    const initial: Element | null = link.closest("p, li, div, section, aside");
+    if (!initial || !root.contains(initial) || !canRemovePreferredBox(initial, hasQuery)) continue;
+    let target: Element = initial;
+    // Climb dedicated compact wrapper boxes (e.g. Google G icon + heading + blurb + button) while there are no unrelated links.
+    while (target.parentElement && root.contains(target.parentElement) && target.parentElement.matches("div, section, aside")) {
+      const parent: Element = target.parentElement;
+      const allLinks = [...parent.querySelectorAll("a[href]")];
+      const onlyGooglePreferredLinks = allLinks.every(a => isGooglePreferredLink(a).isMatch);
+      if (!onlyGooglePreferredLinks || !canRemovePreferredBox(parent, hasQuery)) break;
+      target = parent;
+    }
+    const parent = target.parentNode;
+    target.remove();
+    pruneEmpty(parent);
+    count(stats, "boilerplate");
+    changed = true;
+  }
+  return changed;
+}
 
 /**
  * Signup boxes ("Subscribe to our newsletter") hold a `<form>` or email field that Readability later strips,

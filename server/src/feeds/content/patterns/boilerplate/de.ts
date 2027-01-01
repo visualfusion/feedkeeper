@@ -7,7 +7,8 @@ export const ANYWHERE: readonly RegExp[] = [
   /^(?:Uns|Folge uns|Folgen Sie uns|[^.!?]{2,40}) (?:auf|bei) Google(?: News| Discover)? folgen$/i,
   /^(?:Wähle|Wählen Sie|Füge|Fügen Sie) [^.!?]{2,50} (?:als |bei Google als )?(?:bevorzugte|bevorzugten|bevorzugter)\b[^.!?]{0,80}\.?$/i,
   // „Als bevorzugte Quelle bei Google hinzufügen“, ohne den Namen der Seite.
-  /^Als bevorzugte[nr]? (?:Google-)?Quelle (?:bei Google )?(?:hinzufügen|auswählen|wählen)$/i,
+  /^Als bevorzugte[nr]? (?:Google-)?Quelle (?:bei Google )?(?:hinzufügen|auswählen|wählen|festlegen|aktivieren|hinterlegen)\.?$/i,
+  /^(?:Noch mehr [^.!?]{2,50} bei Google finden\?\s*)?(?:Jetzt\s+)?[^.!?]{1,50} als bevorzugte[nr]? (?:Google-)?Quelle (?:aktivieren|hinterlegen|festlegen|einstellen|hinzufügen|auswählen|wählen)\.?$/i,
   // „Füge X bei Google hinzu:“ / „X bei Google hinzufügen:“
   /^(?:Füge|Fügen Sie) [^.!?]{1,40} (?:bei|zu) Google hinzu:?$/i,
   /^[^.!?]{1,40} bei Google hinzufügen:?$/i,
@@ -23,7 +24,7 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Verwaiste Empfehlungs-/Rubrik-Überschriften ohne nachfolgende Liste. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:Topaktuell|Mehr zum Thema|Weitere (?:Artikel|Meldungen)|Ähnliche Artikel|Verwandte Artikel|Auch interessant|Meistgelesen(?:e Artikel)?|Beliebte Artikel|Newsletter\s*[:：]?)$/i,
+  /^(?:Topaktuell|Mehr zum Thema|Weitere (?:Artikel|Meldungen|Beiträge(?: zum Thema)?)|Ähnliche Artikel|Verwandte Artikel|Passend zum Artikel|Empfehlungen der Redaktion|Auch interessant|Meistgelesen(?:e Artikel)?|Beliebte Artikel|Top-Kommentare|Newsletter\s*[:：]?)$/i,
 ];
 
 /** Fußzeilen am Ende des Textes; sie zählen nur in der zweiten Hälfte. */
@@ -36,6 +37,7 @@ export const TRAILING: readonly RegExp[] = [
   ...ORPHAN_HEADINGS,
   // Aufrufe am Artikelende, der Seite bei Google News zu folgen oder die App herunterzuladen.
   /^(?:Noch mehr [^.!?]{2,50}\?\s*)?(?:Dann\s+)?(?:folge|folgen Sie)\s+[^.!?]{2,50}\s+(?:bei|auf)\s+Google(?:\s+News|\s+Discover)?(?:\s+oder\s+(?:hol|holen Sie)\s+(?:dir|sich)\s+unsere\s+App)?\.?$/i,
+  /^(?:Hat (?:dir|euch|Ihnen) der (?:Beitrag|Artikel) gefallen\?\s*)?(?:Folge|Folgen Sie) uns auf (?:MSN|Google|Facebook|X|Instagram|Bluesky|Mastodon|WhatsApp)\b[^.!?\n]{0,160}(?:bevorzuge|bevorzugen|Google|Neuigkeit|verpasse)[^.!?\n]{0,120}[.!]?$/i,
   // Social-Follow-Aufrufe am Artikelende.
   /^(?:(?:Bilder?|Fotos?)\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:Du möchtest [^.!?]{0,100}\?\s*|Möchtest du [^.!?]{0,100}\?\s*)?(?:Folge|Folgen Sie)\s+uns\s+auf\s+(?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|WhatsApp|Google News)\b[^.!?\n]{0,120}[.!]?(?:\s*\[\s*(?:Weiterlesen|Mehr)\b[^\]]*\])?$/i,
   // Podcast-Hoster-Datenschutz-Fußzeilen (z. B. Acast).
@@ -47,5 +49,5 @@ export const TRAILING: readonly RegExp[] = [
 
 /** Hinweise einer Newsletter-Anmeldebox (Container mit Formular vor Readability oder verwaiste Box danach). */
 export const NEWSLETTER_BOX: readonly RegExp[] = [
-  /(?:\b(?:täglicher?|wöchentlicher?|monatlicher?|kostenloser?)\b.{0,30}Newsletter|\bNewsletter.{0,120}(?:Postfach|E-Mail|anmelden|abonnieren|kostenlos))/i,
+  /(?:\b(?:täglicher?|wöchentlicher?|monatlicher?|kostenloser?)\b.{0,30}Newsletter|\bNewsletter.{0,240}(?:Postfach|E-Mail|anmelden|Anmeldung|abonnieren|kostenlos))/i,
 ];

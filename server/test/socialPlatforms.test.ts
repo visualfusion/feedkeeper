@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { socialPost } from "../src/feeds/content/embeds/social.js";
+import { socialFrameTarget, socialPost } from "../src/feeds/content/embeds/social.js";
 import { embedTarget } from "../src/feeds/content/embeds/video.js";
 
 const cases = [
@@ -126,4 +126,14 @@ test("Mastodon and Bluesky thread grouping terminates cleanly on cyclic self-rep
     ] as any,
   );
   assert.ok(bsky.items.length >= 1);
+});
+
+test("converts Deezer embed widget iframes to canonical audio links", () => {
+  const playlist = socialFrameTarget("https://widget.deezer.com/widget/dark/playlist/16134925543");
+  assert.equal(playlist?.platform.name, "Deezer");
+  assert.equal(playlist?.platform.kind, "audio");
+  assert.equal(playlist?.url, "https://www.deezer.com/playlist/16134925543");
+
+  const album = socialFrameTarget("https://widget.deezer.com/widget/auto/album/987654");
+  assert.equal(album?.url, "https://www.deezer.com/album/987654");
 });

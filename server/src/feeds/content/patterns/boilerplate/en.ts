@@ -7,6 +7,7 @@ export const ANYWHERE: readonly RegExp[] = [
   /^(?:Follow us|Follow [^.!?]{2,40}) on Google(?: News| Discover)?$/i,
   /^Add [^.!?]{1,40} (?:on|to) Google:?$/i,
   /^Add(?: [^.!?]{2,50})? as a preferred (?:source|publisher)(?: on Google)?[^.!?]{0,80}\.?$/i,
+  /^Set(?: [^.!?]{1,50})? as (?:a |your )?preferred (?:news )?source(?: on Google)?[^.!?]{0,80}\.?$/i,
   /^(?:Never|Don't) miss our updates on Google\b[\s\S]{0,300}$/i,
   // The text of download buttons whose picture is gone.
   /^(?:Download on the (?:App|Mac App) Store|Get it on Google Play|Available on Google Play|[^.!?]{2,40} (?:for Android )?on Google Play)$/i,
@@ -21,7 +22,7 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Orphaned recommendation headings without a following list. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:Top Stories|Trending(?: Now| Stories)?|More (?:Stories|Articles)|Related (?:Articles|Stories|Posts)|Most (?:Read|Popular)|Recommended(?: for you)?|Newsletter\s*[:：]?)$/i,
+  /^(?:Top Stories|Trending(?: Now| Stories)?|More (?:Stories|Articles|on this topic)|Related (?:Articles|Stories|Posts)|Editors'? Picks|Editorial Recommendations|Most (?:Read|Popular)|Recommended(?: for you)?|Top Comments|Newsletter\s*[:：]?)$/i,
 ];
 
 /** Footers at the end of the text; they count only in the second half. */
@@ -55,5 +56,5 @@ export const TRAILING: readonly RegExp[] = [
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */
 export const NEWSLETTER_BOX: readonly RegExp[] = [
-  /(?:\b(?:daily|weekly|monthly|free)\b.{0,30}newsletter|\bnewsletter.{0,120}(?:inbox|e-?mail|subscribe|sign up|free)|\bfree\s+(?:daily|weekly|monthly)\s+newsletter\b[\s\S]{0,160}\b(?:sign up|subscribe)\b)/i,
+  /(?:\b(?:daily|weekly|monthly|free)\b.{0,30}newsletter|\bnewsletter.{0,220}(?:inbox|e-?mail|subscribe|subscription|sign[- ]?up|free)|\bfree\s+(?:daily|weekly|monthly)\s+newsletter\b[\s\S]{0,160}\b(?:sign up|subscribe)\b)/i,
 ];

@@ -15,9 +15,24 @@ export const loadingPlaceholders: ContentRule = {
       if (!LOADING_LABELS.some(pattern => pattern.test(flat(block.textContent)))) continue;
       // The innermost block that holds the label: a wrapper with more blocks inside is looked at on its own.
       if (block.querySelector("p, div, li")) continue;
-      const parent = block.parentNode;
-      block.remove();
-      pruneEmpty(parent);
+      const text = flat(block.textContent);
+      // A compact multi-block JS-required / browser-settings warning box goes as a whole so its heading doesn't stay orphaned.
+      const container = /javascript/i.test(text) ? block.parentElement : null;
+      if (
+        container &&
+        container.matches("div, section, aside") &&
+        !container.querySelector("article, main, img, picture, video, audio, iframe, a[href], table, ul, ol") &&
+        flat(container.textContent).length <= 320 &&
+        container.querySelectorAll("p, h2, h3, h4, h5, h6, div").length <= 3
+      ) {
+        const parent = container.parentNode;
+        container.remove();
+        pruneEmpty(parent);
+      } else {
+        const parent = block.parentNode;
+        block.remove();
+        pruneEmpty(parent);
+      }
       count(stats, "loading-placeholders");
       changed = true;
     }

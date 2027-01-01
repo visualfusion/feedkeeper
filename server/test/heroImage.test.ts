@@ -92,3 +92,10 @@ test("named WxH thumbnails like wide__148x84 match and upgrade cleanly", () => {
   assert.equal(largerHeroImage(small, `<img src="${large}">`, null), large);
 });
 
+test("rejects generic -default images and WordPress theme logos while keeping editorial photos", () => {
+  assert.equal(isGenericPlaceholderImageUrl("https://www.presseportal.de/some-default.jpg"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://www.lawblog.de/wp-content/themes/lawblog-neu/logo.png"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/wp-content/themes/news/site-logo.webp"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/wp-content/uploads/2026/12/article-photo.jpg"), false);
+});
+

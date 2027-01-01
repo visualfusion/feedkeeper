@@ -132,10 +132,10 @@ const PRODUCT_CARD_CHARACTERS = 220;
 const PRICE = /(?:\d[\d.,]*\s?(?:€|EUR|\$|USD|£|GBP|CHF)|(?:€|\$|£)\s?\d)/;
 const MONTHS = "Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|June|July|October|December|Jan|Feb|Mar|Mrz|Mrz\\.|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Okt|Okt\\.|Nov|Dec|Dez|Dez\\.|Jan\\.|Feb\\.";
 const TIME_OF_DAY = "(?:(?:[,\\s•·|-]+|\\s+um\\s+)\\d{1,2}[:.]\\d{2}(?::\\d{2})?(?:\\s?(?:Uhr|[ap]\\.?m\\.?))?)?";
-const DATE_PREFIX = "(?:(?:stand|zuletzt aktualisiert|aktualisiert(?:\\s+am)?|ver(?:ö|oe)ffentlicht(?:\\s+am)?|erschienen(?:\\s+am)?|updated(?:\\s+on)?|published(?:\\s+on)?|posted(?:\\s+on)?)\\s*[:·|•-]*\\s*)?";
+const DATE_PREFIX = "(?:(?:am|on|stand|zuletzt aktualisiert|aktualisiert(?:\\s+am)?|ver(?:ö|oe)ffentlicht(?:\\s+am)?|erschienen(?:\\s+am)?|updated(?:\\s+on)?|published(?:\\s+on)?|posted(?:\\s+on)?)\\s*[:·|•-]*\\s*)?";
 /** A whole line that is a date, with or without a time or status prefix: `Stand: 19.10.2026 • 14:34 Uhr`, `15. Oktober 2026, 10:51 Uhr`, `Oct 15, 2026`. */
 const DATE_PART = `(?:\\d{1,2}\\.\\s?\\d{1,2}\\.\\s?\\d{2,4}|\\d{1,2}\\.?\\s(?:${MONTHS})\\.?\\s\\d{4}|(?:${MONTHS})\\.?\\s\\d{1,2},?\\s\\d{4})`;
-const DATE_ONLY = new RegExp(`^${DATE_PREFIX}${DATE_PART}${TIME_OF_DAY}$`, "iu");
+const DATE_ONLY = new RegExp(`^${DATE_PREFIX}${DATE_PART}${TIME_OF_DAY}(?:\\s*[·•|])?$`, "iu");
 /** The date at the end of a byline (`von Michael Bartl I 15.10.2026 - 11:41`): the author stays, the date is in the reader's head. */
 const BYLINE = /^(?:(?:von|by|text|autor(?:in)?|author|written by|words by|story by|report(?:ed)? by|posted by|photo(?:s)? by)\b|著者|文)/i;
 const BYLINE_DATE_TAIL = new RegExp(`(?:^|\\s)[|•·–—I-]\\s*${DATE_PART}${TIME_OF_DAY}\\s*$`, "iu");
@@ -199,8 +199,8 @@ function stripTrailingAppearedFirstSentence(block: Element): boolean {
   return true;
 }
 /** A whole line that is a reading time: `2 min`, `5 Min. Lesezeit`, `Lesezeit: 3 Minuten`, `4 min read`. */
-const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$|^\d{1,3}分で読める$|^\d{1,3}分で読めます$|^読了目安\s*\d{1,3}\s*分$|^مدة القراءة\s*[:：]?\s*\d{1,3}\s*(?:دقيقة|دقائق|دقيقتين|دقيق)\.?$/i;
-const DATE_AND_READING_TIME = new RegExp(`^${DATE_PREFIX}${DATE_PART}${TIME_OF_DAY}\\s*[·•|/–—-]\\s*(?:(?:Lesezeit:?\\s*)?\\d{1,3}\\s*(?:min\\.?|minuten?|minutes?)(?:\\s*(?:Lesezeit|read|lesen))?|\\d{1,3}分で読め(?:る|ます)|読了目安\\s*\\d{1,3}\\s*分)$`, "iu");
+const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|leseminuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$|^\d{1,3}分で読める$|^\d{1,3}分で読めます$|^読了目安\s*\d{1,3}\s*分$|^مدة القراءة\s*[:：]?\s*\d{1,3}\s*(?:دقيقة|دقائق|دقيقتين|دقيق)\.?$/i;
+const DATE_AND_READING_TIME = new RegExp(`^${DATE_PREFIX}${DATE_PART}${TIME_OF_DAY}\\s*[·•|/–—-]\\s*(?:(?:Lesezeit:?\\s*)?\\d{1,3}\\s*(?:min\\.?|minuten?|leseminuten?|minutes?)(?:\\s*(?:Lesezeit|read|lesen))?|\\d{1,3}分で読め(?:る|ます)|読了目安\\s*\\d{1,3}\\s*分)$`, "iu");
 const JA_PUBLISH_DATELINE = /^(?:(?:\d{1,3}分で読め(?:る|ます)|読了目安\s*\d{1,3}\s*分)\s+)?(?:公開日時|更新日時|投稿日時|配信日時)\s*[:：]\s*\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?(?:\s+\d{1,2}[:時]\d{2}分?)?$/u;
 const BRACKETED_PUBLISHER_TAG = /^\[([A-Za-z0-9._ -]{2,30})\]$/;
 const TRAILING_EMPTY_AUTHOR_HEADING = /^(?:この記事の著者|著者プロフィール|About the author|Über den Autor|Über die Autorin)\s*[:：]?$/i;
@@ -550,7 +550,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       // A short category link next to the date ("2026年11月17日 17時54分 AI") is the section chip of the dateline.
       const chips = [...block.querySelectorAll("a")].map(anchor => flat(anchor.textContent));
       const unlinked = chips.length > 0 && chips.every(chip => chip.length <= 30) ? flat(chips.reduce((left, chip) => (chip ? left.replace(chip, "") : left), rest)) : rest;
-      if (/^(news|ニュース|公開|更新|配信|nachrichten|stand|zuletzt aktualisiert|aktualisiert|ver(ö|oe)ffentlicht|updated|published|posted)?\s*[:·|•-]*\s*$/i.test(unlinked)) { drop(block, "dateline"); continue; }
+      if (/^(am|on|news|ニュース|公開|更新|配信|nachrichten|stand|zuletzt aktualisiert|aktualisiert|ver(ö|oe)ffentlicht|updated|published|posted)?\s*[:·|•-]*\s*$/i.test(unlinked)) { drop(block, "dateline"); continue; }
     }
     const anchors = block.querySelectorAll("a");
     if (!block.closest("details") && text.length <= 60 && anchors.length === 1 && anchors[0].getAttribute("href")?.startsWith("#") && flat(anchors[0].textContent) === text) {
@@ -669,14 +669,39 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     if (emptySlot || standaloneBox || (isolated && !nextHasMedia)) drop(container, product ? "empty-product-label" : "empty-ad-label");
   }
 
-  // Orphaned newsletter signup boxes in the second half whose `<form>` was already stripped during extraction.
+  // Orphaned newsletter signup boxes and registration promo boxes in the second half.
   if (total > 0) {
+    const SIGNUP_PROMO_RE = /(?:register as a new user|sign up (?:to|for|now to) (?:use|get|unlock)|what you can do with signing up|create (?:a )?free account to|als neue[rn]? Nutzer(?:in)? registrieren|jetzt kostenlos registrieren|vorteile (?:einer|der) Registrierung|konto erstellen und|新規登録して|会員登録して|アカウントを作成して|登録するとできること)/iu;
     for (const box of [...root.querySelectorAll("section, aside, div")]) {
       if (!box.parentNode || box.querySelector("article, main, img, picture, video, audio, iframe")) continue;
-      if (box.querySelectorAll("p, h2, h3, h4").length < 2) continue;
       const text = flat(box.textContent);
-      if (text === "" || text.length > 400 || chars.before(box) / total < 0.5) continue;
-      if (BOILERPLATE_NEWSLETTER.some(pattern => pattern.test(text))) drop(box, "newsletter-box");
+      if (text === "" || chars.before(box) / total < 0.5) continue;
+      if (text.length <= 400 && box.querySelectorAll("p, h2, h3, h4").length >= 2 && BOILERPLATE_NEWSLETTER.some(pattern => pattern.test(text))) {
+        drop(box, "newsletter-box");
+        continue;
+      }
+      if (text.length <= 360 && (box.querySelector("ul, ol") || box.querySelectorAll("p, h2, h3, h4").length >= 2) && SIGNUP_PROMO_RE.test(text)) {
+        drop(box, "signup-promo");
+      }
+    }
+  }
+
+  // Ad / recommendation custom elements (Web Components / Angular) without prose or article wrappers.
+  const AD_CUSTOM_TAG_RE = /(?:^|-)(?:advertisement|advert|ad-slot|outbrain|taboola)(?:$|-)/i;
+  const RELATED_CUSTOM_TAG_RE = /(?:^|-)related-content(?:-|$)/i;
+  for (const el of [...root.querySelectorAll("*")]) {
+    if (!root.contains(el)) continue;
+    const tag = el.tagName.toLowerCase();
+    if (!tag.includes("-")) continue;
+    if (el.querySelector("article, main")) continue;
+    if ([...el.querySelectorAll("p")].some(p => flat(p.textContent).length >= 200)) continue;
+    const text = flat(el.textContent);
+    if (AD_CUSTOM_TAG_RE.test(tag) && text.length <= 200) {
+      drop(el, "ad-component");
+      continue;
+    }
+    if (RELATED_CUSTOM_TAG_RE.test(tag) && text.length <= 80 && !el.querySelector("a[href], img, picture, video, audio, iframe")) {
+      drop(el, "orphan-heading");
     }
   }
 
@@ -725,15 +750,34 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     if (!hasBody) drop(details, "empty-details");
   }
 
-  // Trailing bare tag rows (`<p><a rel="tag">Cocoa</a> <a rel="tag">iOS</a></p>`).
+  // Trailing bare tag or labelled taxonomy rows (`<p><a rel="tag">Cocoa</a> <a rel="tag">iOS</a></p>`, `<p>Kategorien: <a>...</a></p>`).
+  const TAXONOMY_PREFIX_RE = /^(?:Kategorien?|Schlagwörter|Themen|Tags?|Categories|Category|Topics?|カテゴリー?|タグ)\s*[:：][\s,|·•/–—#:-]*$/i;
   for (const block of [...root.querySelectorAll("p, div")]) {
     if (!root.contains(block) || total - chars.before(block) > TAIL_CHARACTERS) continue;
     if (block.querySelector("p, div, ul, ol, h1, h2, h3, h4, h5, h6, table, blockquote, img, picture, video, audio, iframe")) continue;
-    const tagLinks = [...block.querySelectorAll("a[rel~='tag']")];
-    if (tagLinks.length < 2 || tagLinks.length !== block.querySelectorAll("a").length) continue;
+    const tagLinks = [...block.querySelectorAll("a[rel~='tag'], a[rel~='category']")];
+    if (tagLinks.length === 0 || tagLinks.length !== block.querySelectorAll("a").length) continue;
     let rest = flat(block.textContent);
     for (const link of tagLinks) rest = rest.replace(flat(link.textContent), "");
-    if (/^[\s,|·•/–—#:-]*$/.test(rest)) drop(block, "topic-list");
+    const bareRow = tagLinks.length >= 2 && /^[\s,|·•/–—#:-]*$/.test(rest);
+    const labelledRow = TAXONOMY_PREFIX_RE.test(rest.trim());
+    if (bareRow || labelledRow) {
+      const prev = block.previousElementSibling;
+      drop(block, "topic-list");
+      if (prev?.tagName === "HR" && prev.parentNode) {
+        let hasAfter = false;
+        for (let sib = prev.nextElementSibling; sib; sib = sib.nextElementSibling) {
+          if (flat(sib.textContent) !== "" || sib.querySelector("img, picture, video, audio, iframe")) {
+            hasAfter = true;
+            break;
+          }
+        }
+        if (!hasAfter) {
+          prev.remove();
+          chars.invalidate();
+        }
+      }
+    }
   }
 
   // An ad label whose ad is not there (a script fills it): sponsored content itself stays, the label above nothing goes.
@@ -796,6 +840,25 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   });
   // Last, so that orphan headings with surrounding <hr> are handled before boilerplate removes bare headings.
   if (boilerplate.apply(root, stats)) { chars.invalidate(); changed = true; }
+  // Remove non-functional interactive forms after boilerplate's newsletterBoxes has inspected them.
+  for (const form of [...root.querySelectorAll("form")]) {
+    if (!root.contains(form) || form.querySelector("article, main")) continue;
+    if ([...form.querySelectorAll("p")].some(p => flat(p.textContent).length >= 200)) continue;
+    drop(form, "form");
+  }
+  // Re-check empty trailing comment headings (including sub-headings like "Top-Kommentare") left after forms/widgets are gone.
+  for (const heading of [...root.querySelectorAll("h2, h3, h4")]) {
+    if (!root.contains(heading) || total - chars.before(heading) > TAIL_CHARACTERS) continue;
+    if (!/^(?:Comments?|Top[- ]Comments?|Kommentare?|Top[- ]Kommentare?|コメント|トップコメント)\s*[:：]?$/i.test(flat(heading.textContent))) continue;
+    const afterRange = root.ownerDocument.createRange();
+    afterRange.setStartAfter(heading);
+    afterRange.setEndAfter(root.lastChild ?? heading);
+    const afterText = flat(afterRange.toString());
+    if (afterText !== "" && !/^(?:Comments?|Top[- ]Comments?|Kommentare?|Top[- ]Kommentare?|コメント|トップコメント)\s*[:：]?$/i.test(afterText)) continue;
+    const fragment = afterRange.cloneContents();
+    if (fragment.querySelector("img, picture, video, audio, iframe, table, pre, ul, ol")) continue;
+    drop(heading, "orphan-heading");
+  }
   if (markVideoTeasers(root, title, stats)) changed = true;
   for (const anchor of [...root.querySelectorAll("a[href]")]) {
     if (!root.contains(anchor)) continue;
@@ -1405,7 +1468,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 17;
+export const LEAD_VERSION = 18;
 const LEAD_LENGTH = 600;
 
 const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;

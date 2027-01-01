@@ -1450,3 +1450,111 @@ test("preserves details TOC lists, drops empty details, upgrades unsupported pic
   assert.match(jsNotices, /Article paragraph mentioning JavaScript frameworks/);
   assert.doesNotMatch(jsNotices, /JavaScript is required|Bitte aktivieren Sie JavaScript|JavaScriptを有効にしてください/);
 });
+
+test("cleans German/EN/JA audit boilerplate, forms, dialogs, Deezer embeds, taxonomy rows, signup boxes, and ad custom elements while preserving editorial disclosures", () => {
+  const story = "A detailed paragraph about science, software engineering, and European technology policy with enough length to serve as genuine article prose inside the reader. ".repeat(2);
+
+  // 1. Google Preferred Source boxes (structural URL + small icon wrapper + linkless DE/EN text).
+  const gBlock = cleanReaderHtml(
+    `<p>${story}</p>` +
+    `<div><p><img src="https://cdn.example.test/google_g.svg" width="44" height="44"></p>` +
+    `<div><p>Example bei Google bevorzugt anzeigen</p>` +
+    `<p>Lege example.de in deinem Google-Konto als bevorzugte Quelle fest - dann erscheinen unsere Artikel weiter oben.</p>` +
+    `<p><a href="https://www.google.com/preferences/source?q=example.de">Als bevorzugte Quelle festlegen</a></p></div></div>`,
+    "Title",
+  );
+  assert.match(gBlock, /detailed paragraph about science/);
+  assert.doesNotMatch(gBlock, /bevorzugte Quelle|google_g\.svg/);
+
+  const gInline = cleanReaderHtml(
+    `<p>${story}</p><p>Ihr wollt mehr News? Einfach das <a href="https://www.google.com/preferences/source?q=example.de">Häkchen bei Example setzen</a>, uns als eure bevorzugte Quelle einstellen und fertig.</p>`,
+    "Title",
+  );
+  assert.doesNotMatch(gInline, /bevorzugte Quelle|Häkchen/);
+
+  const gLinkless = cleanReaderHtml(
+    `<p>Set Example News as your preferred source on Google.</p><p>${story}</p>` +
+    `<p>Hat dir der Beitrag gefallen? Folge uns auf MSN oder bevorzuge uns auf Google und verpasse keine Neuigkeit.</p>`,
+    "Title",
+  );
+  assert.doesNotMatch(gLinkless, /preferred source|bevorzuge uns auf Google/);
+
+  // 2. Interactive <form> and closed <dialog> removed; <dialog open> and prose-wrapping <form> kept.
+  const formHtml = cleanReaderHtml(
+    `<p>${story}</p><form action="/wp-comments-post.php" method="post"><p><label for="c">Kommentar *</label></p></form>` +
+    `<dialog><p>Wie berechnen wir die Nährwerte?</p></dialog>` +
+    `<dialog open><p>Important open disclosure stays visible.</p></dialog>`,
+    "Title",
+  );
+  assert.doesNotMatch(formHtml, /<form|Kommentar \*|Wie berechnen wir die Nährwerte/);
+  assert.match(formHtml, /Important open disclosure stays visible\./);
+
+  // 3. Deezer iframe converts to audio card with clean Deezer label.
+  const deezerHtml = cleanReaderHtml(
+    `<p>${story}</p><iframe title="deezer-widget" src="https://widget.deezer.com/widget/dark/playlist/16134925543" frameborder="0"></iframe>`,
+    "Title",
+  );
+  assert.doesNotMatch(deezerHtml, /<iframe/);
+  assert.match(deezerHtml, /href="https:\/\/www\.deezer\.com\/playlist\/16134925543"/);
+  assert.match(deezerHtml, /data-media="audio"/);
+  assert.match(deezerHtml, /data-source="Deezer"/);
+  assert.match(deezerHtml, />Deezer</);
+
+  // 4. Widget error line and compact multi-block JS warning box (DE/EN/JA).
+  const widgetErr = cleanReaderHtml(
+    `<p>${story}</p><div><h2>Weitere Beiträge zum Thema</h2><div><p>Something went wrong. Please refresh the page and/or try again.</p></div></div>` +
+    `<div><h3>Optimieren Sie Ihre Browsereinstellungen</h3><p>Example.ch benötigt JavaScript für wichtige Funktionen.</p><p>Bitte passen Sie die Einstellungen an.</p></div>`,
+    "Title",
+  );
+  assert.doesNotMatch(widgetErr, /Something went wrong|Weitere Beiträge zum Thema|Optimieren Sie Ihre Browsereinstellungen|benötigt JavaScript/);
+
+  // 5. Orphan headings & trailing empty Top-Kommentare.
+  const orphans = cleanReaderHtml(
+    `<p>${story}</p><p>Passend zum Artikel</p><p>Empfehlungen der Redaktion</p><h2>Kommentare</h2><h3>Top-Kommentare</h3>`,
+    "Title",
+  );
+  assert.doesNotMatch(orphans, /Passend zum Artikel|Empfehlungen der Redaktion|Top-Kommentare|Kommentare/);
+
+  // 6. Datelines ("am <Date> •"), reading time ("3 Leseminuten"), and labelled WP taxonomy rows with preceding <hr>.
+  const metaHtml = cleanReaderHtml(
+    `<p><em>am</em> <a href="https://example.test/post/" rel="bookmark"><time datetime="2026-12-31T14:54:15+01:00">Dezember 31, 2026</time></a> •</p>` +
+    `<p>3 Leseminuten</p><p>${story}</p>` +
+    `<hr><p>Kategorien: <a href="https://example.test/cat/a/" rel="category tag">Tech</a></p>` +
+    `<p>Schlagwörter: <a href="https://example.test/tag/b/" rel="tag">AI</a>, <a href="https://example.test/tag/c/" rel="tag">Cloud</a></p>`,
+    "Title",
+  );
+  assert.doesNotMatch(metaHtml, /Dezember 31, 2026|3 Leseminuten|Kategorien:|Schlagwörter:|<hr>/);
+
+  // 7. Trailing newsletter signup paragraphs remain preserved in Reader HTML (existing policy contract).
+  const brNewsletter = cleanReaderHtml(
+    `<p>${story}</p><p><em>"Morgenlage": Der Example Newsletter informiert Sie immer montags bis freitags zum Feierabend über das Wichtigste vom Tag auf einen Blick – kompakt und direkt in Ihrem privaten Postfach. </em><a href="https://example.test/nl">Hier geht’s zur Anmeldung!</a></p>`,
+    "Title",
+  );
+  assert.match(brNewsletter, /Newsletter informiert Sie/);
+
+  // 8. Trailing registration promo box (EN/DE/JA).
+  const signupPromo = cleanReaderHtml(
+    `<p>${story}</p><div><p>Register as a new user and use Example more conveniently</p><ol><li>You get articles that match your needs</li><li>You can use dark theme</li></ol><p><a href="https://help.example.test/signup">What you can do with signing up</a></p></div>`,
+    "Title",
+  );
+  assert.doesNotMatch(signupPromo, /Register as a new user|What you can do with signing up/);
+
+  // 9. Ad custom elements removed while prose-wrapping custom elements stay intact.
+  const customEls = cleanReaderHtml(
+    `<app-static-advertisements><app-page-content><article><p>${story}</p></article><app-storyline-advertisement></app-storyline-advertisement><app-outbrain></app-outbrain><app-related-content-teaser-group><hmg-headline>Mehr zum Thema</hmg-headline></app-related-content-teaser-group></app-page-content></app-static-advertisements>`,
+    "Title",
+  );
+  assert.match(customEls, /detailed paragraph about science/);
+  assert.doesNotMatch(customEls, /app-storyline-advertisement|app-outbrain|Mehr zum Thema/);
+
+  // 10. Editorial disclosures, donation calls, and genuine source lists must be preserved.
+  const preserved = cleanReaderHtml(
+    `<p>Präsentiert von: Partner GmbH</p><p>${story}</p>` +
+    `<p><strong>Quellen:</strong></p><ul><li><a href="https://doi.org/10.1038/example">Studie</a></li></ul>` +
+    `<p>Hat euch dieser Text gefallen? Dann unterstützt unsere Arbeit einmalig oder regelmäßig!</p>`,
+    "Title",
+  );
+  assert.match(preserved, /Präsentiert von:/);
+  assert.match(preserved, /Quellen:/);
+  assert.match(preserved, /unterstützt unsere Arbeit/);
+});

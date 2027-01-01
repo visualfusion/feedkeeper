@@ -42,6 +42,16 @@ export function socialFrameTarget(source: string): { platform: SocialPlatform; u
     const inner = address.searchParams.get("url");
     return inner ? socialPost(inner) : null;
   }
+  if (host === "widget.deezer.com") {
+    const match = /^\/widget\/(?:dark|light|auto)\/(playlist|album|track|artist|episode|podcast)\/(\d+)(?:\/|$)/i.exec(address.pathname);
+    if (!match) return null;
+    const kind = match[1]!.toLowerCase();
+    const id = match[2]!;
+    return {
+      platform: { name: "Deezer", host: /(?:^|\.)deezer\.com$/i, post: /.*/, kind: "audio" },
+      url: `https://www.deezer.com/${kind}/${id}`,
+    };
+  }
   if (host === "facebook.com" && /\/plugins\/(?:post|video)\.php$/.test(address.pathname)) {
     const inner = address.searchParams.get("href");
     return inner ? socialPost(inner) : null;
@@ -95,7 +105,9 @@ function resolveSocialEmbeds(root: ContentRoot, stats: NoiseStats): { changed: b
     const target = socialFrameTarget(frame.getAttribute("src") ?? frame.getAttribute("data-src") ?? "");
     if (!target) continue;
     const parent = frame.parentNode;
-    const replacement = linkParagraph(frame.ownerDocument, target.url, flat(frame.getAttribute("title")) || target.platform.name);
+    const rawTitle = flat(frame.getAttribute("title"));
+    const isGenericWidgetTitle = !rawTitle || /^(?:deezer|spotify|soundcloud|apple podcasts?)[- ]?widget$/i.test(rawTitle) || /^widget$/i.test(rawTitle);
+    const replacement = linkParagraph(frame.ownerDocument, target.url, isGenericWidgetTitle ? target.platform.name : rawTitle);
     frame.replaceWith(replacement);
     pruneEmpty(parent);
     links.push({ link: replacement.querySelector("a") as Element, kind: target.platform.kind, source: target.platform.name });

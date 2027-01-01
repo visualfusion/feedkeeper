@@ -17,7 +17,7 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Orphaned recommendation headings without a following list. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:関連記事|おすすめ記事|オススメ記事|あなたにおすすめ|人気の記事|人気記事|最新記事|新着記事|注目の記事|ニュースレター\s*[:：]?)$/i,
+  /^(?:関連記事|この記事に関連する記事|関連トピック|おすすめ記事|オススメ記事|編集部のおすすめ|あなたにおすすめ|人気の記事|人気記事|最新記事|新着記事|注目の記事|トップコメント|ニュースレター\s*[:：]?)$/i,
 ];
 
 /** Footers at the end of the text; they count only in the second half. */
@@ -45,5 +45,5 @@ export const TRAILING: readonly RegExp[] = [
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */
 export const NEWSLETTER_BOX: readonly RegExp[] = [
-  /(?:(?:日刊|週刊|月刊|無料).{0,20}(?:ニュースレター|メルマガ)|(?:ニュースレター|メルマガ).{0,60}(?:登録|購読|受信|メールボックス|無料))/,
+  /(?:(?:日刊|週刊|月刊|無料).{0,20}(?:ニュースレター|メルマガ)|(?:ニュースレター|メルマガ).{0,120}(?:登録|購読|受信|メールボックス|無料))/,
 ];
