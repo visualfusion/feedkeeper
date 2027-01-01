@@ -1,5 +1,6 @@
 import { flat } from "../shared.js";
 import { TAIL_CHARACTERS, leafBlocks } from "../dom.js";
+import { TAXONOMY_PREFIX_RE } from "../patterns/tail-sections/index.js";
 import type { ReaderContext } from "./context.js";
 
 
@@ -57,7 +58,6 @@ export function cleanInlineBreadcrumbs(root: DocumentFragment, ctx: ReaderContex
 export function cleanTrailingTaxonomyRows(root: DocumentFragment, ctx: ReaderContext): void {
   const { drop, total, chars } = ctx;
   // Trailing bare tag or labelled taxonomy rows (`<p><a rel="tag">Cocoa</a> <a rel="tag">iOS</a></p>`, `<p>Kategorien: <a>...</a></p>`).
-  const TAXONOMY_PREFIX_RE = /^(?:Kategorien?|Schlagwörter|Themen|Tags?|Categories|Category|Topics?|カテゴリー?|タグ)\s*[:：][\s,|·•/–—#:-]*$/i;
   for (const block of [...root.querySelectorAll("p, div")]) {
     if (!root.contains(block) || total - chars.before(block) > TAIL_CHARACTERS) continue;
     if (block.querySelector("p, div, ul, ol, h1, h2, h3, h4, h5, h6, table, blockquote, img, picture, video, audio, iframe")) continue;

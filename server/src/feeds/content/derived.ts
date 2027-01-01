@@ -1,4 +1,5 @@
 import { JSDOM } from "jsdom";
+import { AD_PATTERNS, DISCLOSURE_PATTERNS } from "./patterns/ad-labels/index.js";
 import { SNIPPET_BYLINES, SNIPPET_IMAGE_CREDIT, SNIPPET_IMAGE_FILENAME, SNIPPET_IMAGE_METADATA, SNIPPET_MARKERS } from "./patterns/snippet-metadata/index.js";
 import { type NoiseStats, flat } from "./shared.js";
 import {
@@ -9,13 +10,6 @@ import {
   normalized,
 } from "./dom.js";
 import { removeReaderNoise } from "./reader/index.js";
-
-const DISCLOSURE_PATTERNS: RegExp[] = [
-  /^※?\s*(本ページ|当サイト|この記事|本記事)[^。\n]{0,40}(アフィリエイト|広告|プロモーション)/,
-  /^(This (post|article|page) (contains|includes) (some )?affiliate links|Dieser (Beitrag|Artikel) enthält (Affiliate|Werbe)[- ]?links?)/i,
-];
-
-/** What a text field holds when a feed generator printed an empty value. */
 
 const CREDIT_PATTERNS: RegExp[] = [
   /^(©|\(c\)\s|copyright\b)/i,
@@ -51,16 +45,6 @@ const HEAD_META_PATTERNS: RegExp[] = [
   /^\d{1,3}分で読め(?:る|ます)\s+(?:公開日時|更新日時|投稿日時|配信日時)\s*[:：]\s*\d{4}/u,
   /^\[[A-Za-z0-9 ._-]{2,24}\]$/,
 ];
-const AD_PATTERNS: RegExp[] = [
-  /^(Anzeige|Werbung|Advertisement|Advertorial|Sponsored|Gesponsert|Promoted)\s*:?$/i,
-  /\b(affiliate|partner)[- ]?links?\b/i,
-  /\bwe (may|might) (receive|earn) a commission\b/i,
-  /^FTC:/i,
-  /\bClick Here to Buy\b/i,
-  /^Hurry,/i,
-  /^Worth checking out on Amazon/i,
-  /\bProvision\b.{0,60}\b(Links?|Einkäufe|Käufe)\b/i,
-];
 const SOCIAL_NETWORKS = ["Facebook", "Instagram", "Reddit", "Threads", "Twitter", "Mastodon", "YouTube", "TikTok", "Google News", "Flipboard", "WhatsApp", "LinkedIn"];
 const CALL_TO_ACTION_PATTERNS: RegExp[] = [
   /\b(bevorzugte[nr]?\s+(Google-)?Quelle|bei Google bevorzugen|preferred source)\b/i,
@@ -91,7 +75,7 @@ const MIN_KEPT_CHARACTERS = 150;
 const HEAD_BLOCKS = 6;
 const TAIL_CUT_FROM = 0.6;
 
-function matchesAny(text: string, patterns: RegExp[]): boolean {
+function matchesAny(text: string, patterns: readonly RegExp[]): boolean {
   return patterns.some(pattern => pattern.test(text));
 }
 

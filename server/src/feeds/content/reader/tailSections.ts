@@ -4,6 +4,7 @@ import { TAG_HEADINGS } from "../patterns/tag-headings/index.js";
 import { isDurationOnlyList } from "../noise/sidebars.js";
 import { flat } from "../shared.js";
 import { COMMENT_RULES_HEADING, CONSENT_WALL_HEADING, TAIL_CHARACTERS, leafBlocks } from "../dom.js";
+import { MENTIONED_IN_ARTICLE_HEADING, SIGNUP_PROMO_RE, TRAILING_EMPTY_AUTHOR_HEADING } from "../patterns/tail-sections/index.js";
 import type { ReaderContext } from "./context.js";
 
 export function cleanTailCutsAndLabels(root: DocumentFragment, ctx: ReaderContext): void {
@@ -73,7 +74,7 @@ export function cleanTailCutsAndLabels(root: DocumentFragment, ctx: ReaderContex
     const text = flat(section.textContent);
     if (!text || text.length > 80) continue;
     const hasHeading = [...section.querySelectorAll("p, h2, h3, h4, h5, h6")].some(el =>
-      /^(?:Mentioned in this article|In diesem Artikel erwähnt|この記事で紹介した[^\n]{0,20})$/i.test(flat(el.textContent)));
+      MENTIONED_IN_ARTICLE_HEADING.test(flat(el.textContent)));
     if (hasHeading) drop(section, "empty-section-label");
   }
 
@@ -81,7 +82,7 @@ export function cleanTailCutsAndLabels(root: DocumentFragment, ctx: ReaderContex
   for (const heading of [...root.querySelectorAll("h2, h3, h4")]) {
     if (!root.contains(heading)) continue;
     if (total - chars.before(heading) > TAIL_CHARACTERS) continue;
-    if (!/^(?:この記事の著者|著者情報|執筆者|About the author|Über (?:den|die) Autor(?:in)?)\s*[:：]?$/i.test(flat(heading.textContent))) continue;
+    if (!TRAILING_EMPTY_AUTHOR_HEADING.test(flat(heading.textContent))) continue;
     const next = heading.nextElementSibling;
     if (!next) {
       drop(heading, "author-bio");
@@ -98,7 +99,6 @@ export function cleanSignupBoxes(root: DocumentFragment, ctx: ReaderContext): vo
   const { drop, total, chars } = ctx;
   // Orphaned newsletter signup boxes and registration promo boxes in the second half.
   if (total > 0) {
-    const SIGNUP_PROMO_RE = /(?:register as a new user|sign up (?:to|for|now to) (?:use|get|unlock)|what you can do with signing up|create (?:a )?free account to|als neue[rn]? Nutzer(?:in)? registrieren|jetzt kostenlos registrieren|vorteile (?:einer|der) Registrierung|konto erstellen und|新規登録して|会員登録して|アカウントを作成して|登録するとできること)/iu;
     for (const box of [...root.querySelectorAll("section, aside, div")]) {
       if (!box.parentNode || box.querySelector("article, main, img, picture, video, audio, iframe")) continue;
       const text = flat(box.textContent);

@@ -1,5 +1,6 @@
 import { flat, pruneEmpty } from "../shared.js";
 import { PLACEHOLDER, TAIL_CHARACTERS, leafBlocks } from "../dom.js";
+import { TRAILING_EMPTY_COMMENT_HEADING } from "../patterns/tail-sections/index.js";
 import type { ReaderContext } from "./context.js";
 
 /** JSON-LD and similar: an object with a schema context or type, standing as text. */
@@ -109,12 +110,12 @@ export function cleanTrailingDomHygiene(root: DocumentFragment, ctx: ReaderConte
   // Re-check empty trailing comment headings (including sub-headings like "Top-Kommentare") left after forms/widgets are gone.
   for (const heading of [...root.querySelectorAll("h2, h3, h4")]) {
     if (!root.contains(heading) || total - chars.before(heading) > TAIL_CHARACTERS) continue;
-    if (!/^(?:Comments?|Top[- ]Comments?|Kommentare?|Top[- ]Kommentare?|コメント|トップコメント)\s*[:：]?$/i.test(flat(heading.textContent))) continue;
+    if (!TRAILING_EMPTY_COMMENT_HEADING.test(flat(heading.textContent))) continue;
     const afterRange = root.ownerDocument.createRange();
     afterRange.setStartAfter(heading);
     afterRange.setEndAfter(root.lastChild ?? heading);
     const afterText = flat(afterRange.toString());
-    if (afterText !== "" && !/^(?:Comments?|Top[- ]Comments?|Kommentare?|Top[- ]Kommentare?|コメント|トップコメント)\s*[:：]?$/i.test(afterText)) continue;
+    if (afterText !== "" && !TRAILING_EMPTY_COMMENT_HEADING.test(afterText)) continue;
     const fragment = afterRange.cloneContents();
     if (fragment.querySelector("img, picture, video, audio, iframe, table, pre, ul, ol")) continue;
     drop(heading, "orphan-heading");
