@@ -264,7 +264,7 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
         priority,
       });
     } catch (error) {
-      if (error instanceof FeedHttpError && (error.status === 410 || (error.status === 404 && !feed.last_success_at))) {
+      if (error instanceof FeedHttpError && (error.status === 410 || (error.status === 404 && (!feed.last_success_at || (feed.consecutive_errors ?? 0) >= 3)))) {
         await trySuggestReplacementForGoneFeed(feed, signal);
       }
       throw error;

@@ -268,11 +268,13 @@ test("poll queue: queue breakdown lists hosts by due jobs and active cooldowns",
   await q.stop();
 });
 
-test("poll queue: news.google.com is polled at most every 30 minutes, one request at a time and 2 seconds apart", async () => {
+test("poll queue: news.google.com is polled at most every 60 minutes, one request at a time and 4 seconds apart", async () => {
   reset();
   db.exec("DELETE FROM feed_poll_jobs");
-  const recent = new Date(Date.now() - 20 * 60_000).toISOString();
-  const old = new Date(Date.now() - 40 * 60_000).toISOString();
+  const { hostPolicy } = await import("../src/feeds/pollSettings.js");
+  assert.deepEqual(hostPolicy("news.google.com"), { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 4_000 });
+  const recent = new Date(Date.now() - 45 * 60_000).toISOString();
+  const old = new Date(Date.now() - 70 * 60_000).toISOString();
   const young = feed("news.google.com", "young"); const aged = feed("news.google.com", "aged"); const other = feed("other.example.test", "other");
   db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id IN (?, ?)").run(recent, young.id, other.id);
   db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id = ?").run(old, aged.id);
@@ -281,9 +283,26 @@ test("poll queue: news.google.com is polled at most every 30 minutes, one reques
   await q.seedDue();
   await until(() => seen.length >= 2);
   await q.stop();
-  assert.ok(!seen.includes(young.id), "polled 20 minutes ago, below the 30 minute minimum for this host");
+  assert.ok(!seen.includes(young.id), "polled 45 minutes ago, below the 60 minute minimum for this host");
   assert.ok(seen.includes(aged.id));
   assert.ok(seen.includes(other.id), "other hosts keep the feed's own 15 minute interval");
+});
+
+test("poll queue: seedDue immediately marks queued unsupported platform feeds and drops their backoff jobs", async () => {
+  reset();
+  db.exec("DELETE FROM feed_poll_jobs");
+  const feedly = feed("feedly.com", "f/alert/95406669-9967-4a76-92b6-b4b40a066b13");
+  const proxy = feed("feedproxy.feedly.com", "dba27ba2-e4b2-4f32-a0de-4e78ebebee90");
+  const future = Date.now() + 7 * 24 * 60 * 60_000;
+  db.prepare("UPDATE feeds SET last_error = 'feed_http_403' WHERE id IN (?, ?)").run(feedly.id, proxy.id);
+  db.prepare("INSERT INTO feed_poll_jobs(feed_id, host, enqueued_at, available_at) VALUES (?, ?, ?, ?)").run(feedly.id, "feedly.com", Date.now(), future);
+  db.prepare("INSERT INTO feed_poll_jobs(feed_id, host, enqueued_at, available_at) VALUES (?, ?, ?, ?)").run(proxy.id, "feedproxy.feedly.com", Date.now(), future);
+  const q = new PollQueue(async () => ({ newItems: 0, error: null }), () => true, settings);
+  await q.seedDue();
+  await q.stop();
+  assert.equal(db.prepare("SELECT last_error FROM feeds WHERE id = ?").get(feedly.id)!.last_error, "feedly_feeds_unsupported");
+  assert.equal(db.prepare("SELECT last_error FROM feeds WHERE id = ?").get(proxy.id)!.last_error, "feedly_feeds_unsupported");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM feed_poll_jobs WHERE feed_id IN (?, ?)").get(feedly.id, proxy.id)!.n, 0);
 });
 
 test("request gate: hosts with a policy run one request at a time with a gap between starts", async () => {
@@ -293,7 +312,7 @@ test("request gate: hosts with a policy run one request at a time with a gap bet
   const starts: number[] = [];
   let running = 0; let maximum = 0;
   await Promise.all([1, 2, 3].map(async () => {
-    const release = await gate.acquire("news.google.com", controller.signal);
+    const release = await gate.acquire("news.ycombinator.com", controller.signal);
     starts.push(Date.now()); running++; maximum = Math.max(maximum, running);
     await sleep(10); running--; release();
   }));

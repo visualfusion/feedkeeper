@@ -462,6 +462,61 @@ test("orderItemsForInsertion inserts oldest items first so newest entries lead s
   assert.deepEqual(listed.map((item) => item.guid), ["newest", "middle", "oldest"]);
 });
 
+test("fetchFeed enforces 10 MB limit for HTML pages while accepting feeds over 10 MB", async () => {
+  const { ResponseTooLargeError } = await import("../src/feeds/fetcher.js");
+  const prefix = '<?xml version="1.0"?><rss version="2.0"><channel><title>Big</title><description>';
+  const suffix = "</description></channel></rss>";
+  const largeFeed = `${prefix}${"a".repeat(10 * 1024 * 1024 + 1024)}${suffix}`;
+  const source = createServer((req, res) => {
+    if (req.url === "/big.html") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-length": String(10 * 1024 * 1024 + 1024) });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/rss+xml; charset=utf-8", "content-length": String(Buffer.byteLength(largeFeed)) });
+    res.end(largeFeed);
+  });
+  try {
+    const base = await listen(source);
+    await assert.rejects(() => fetchFeed(`${base}/big.html`), (err: unknown) => err instanceof ResponseTooLargeError);
+    const fetched = await fetchFeed(`${base}/big.xml`);
+    assert.equal(fetched.body.length, largeFeed.length);
+  } finally {
+    await close(source);
+  }
+});
+
+test("previously healthy feed suggests replacement URL after repeated HTTP 404 errors", async () => {
+  let base = "";
+  const source = createServer((req, res) => {
+    if (req.url === "/old.xml") {
+      res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
+      return;
+    }
+    if (req.url === "/") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html><head><link rel="alternate" type="application/rss+xml" title="New" href="${base}/new.xml"></head><body></body></html>`);
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/rss+xml; charset=utf-8" });
+    res.end('<rss version="2.0"><channel><title>New Feed</title></channel></rss>');
+  });
+  try {
+    base = await listen(source);
+    const user = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES ('moved404@example.test','x','Moved')").run().lastInsertRowid);
+    const f = repo.createFeed(`${base}/old.xml`, 15);
+    repo.subscribe(user, f.id);
+    db.prepare("UPDATE feeds SET site_url = ?, last_success_at = ?, consecutive_errors = 3 WHERE id = ?")
+      .run(`${base}/`, new Date(Date.now() - 86_400_000).toISOString(), f.id);
+    const result = await poller.pollFeed(repo.findFeedById(f.id)!);
+    assert.equal(result.error, "feed_http_404");
+    const updated = repo.findFeedById(f.id)!;
+    assert.equal(updated.suggested_url, `${base}/new.xml`);
+  } finally {
+    await close(source);
+  }
+});
+
 test("scheduler plus manual triggers insert and notify once; conditional 304 preserves content and validators", async () => {
   let hits = 0; let notices = 0;
   const source = createServer((req, res) => {

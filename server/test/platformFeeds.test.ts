@@ -88,6 +88,8 @@ test("unsupported platforms (X, Reddit and Feedly pseudo-URLs) are identified fo
   assert.equal(unsupportedPlatformReason(new URL("https://www.reddit.com/r/apple")), "reddit");
   assert.equal(unsupportedPlatformReason(new URL("https://old.reddit.com/r/swift")), "reddit");
   assert.equal(unsupportedPlatformReason(new URL("https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5")), "feedly");
+  assert.equal(unsupportedPlatformReason(new URL("https://feedly.com/f/alert/95406669-9967-4a76-92b6-b4b40a066b13")), "feedly");
+  assert.equal(unsupportedPlatformReason(new URL("https://feedproxy.feedly.com/dba27ba2-e4b2-4f32-a0de-4e78ebebee90")), "feedly");
   assert.equal(unsupportedPlatformReason(new URL("https://www.feedly.com/i/subscription/feed/https://example.com")), "feedly");
   assert.equal(unsupportedPlatformReason(new URL("https://cloud.feedly.com/v3/streams/contents")), "feedly");
   assert.equal(unsupportedPlatformReason(new URL("https://blog.feedly.com/feed/")), null);

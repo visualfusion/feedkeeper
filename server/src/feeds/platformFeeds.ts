@@ -34,7 +34,10 @@ export function unsupportedPlatformReason(url: URL): UnsupportedPlatform | null 
   const host = url.hostname.toLowerCase();
   if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com")) return "x";
   if (host === "reddit.com" || host.endsWith(".reddit.com")) return "reddit";
-  if ((host === "feedly.com" || host === "www.feedly.com" || host === "cloud.feedly.com") && /^\/(?:web|i|v3)(?:\/|$)/i.test(url.pathname)) return "feedly";
+  if (
+    host === "feedproxy.feedly.com" ||
+    ((host === "feedly.com" || host === "www.feedly.com" || host === "cloud.feedly.com") && /^\/(?:web|f|i|v3)(?:\/|$)/i.test(url.pathname))
+  ) return "feedly";
   return null;
 }
 

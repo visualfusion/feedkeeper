@@ -9,21 +9,21 @@ test("RequestGate reschedules its gap timer when another host has a shorter rema
   const controller = new AbortController();
 
   // Warm up both rate-limited hosts so each enforces its configured requestGapMs
-  // (hnrss.org: 3000 ms, news.google.com: 2000 ms).
+  // (hnrss.org: 3000 ms, news.ycombinator.com: 2000 ms).
   const r1 = await gate.acquire("hnrss.org", controller.signal);
   r1();
-  const r2 = await gate.acquire("news.google.com", controller.signal);
+  const r2 = await gate.acquire("news.ycombinator.com", controller.signal);
   r2();
 
   // Queue the slower host first (sets timer at +3000 ms), then the faster host (+2000 ms).
-  let googleAcquired = false;
+  let hnDirectAcquired = false;
   let hnAcquired = false;
   const pHn = gate.acquire("hnrss.org", controller.signal).then((release) => {
     hnAcquired = true;
     release();
   });
-  const pGoogle = gate.acquire("news.google.com", controller.signal).then((release) => {
-    googleAcquired = true;
+  const pHnDirect = gate.acquire("news.ycombinator.com", controller.signal).then((release) => {
+    hnDirectAcquired = true;
     release();
   });
 
@@ -31,11 +31,11 @@ test("RequestGate reschedules its gap timer when another host has a shorter rema
   t.mock.timers.tick(2_000);
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(googleAcquired, true, "shorter-gap host should be acquired at 2000 ms");
+  assert.equal(hnDirectAcquired, true, "shorter-gap host should be acquired at 2000 ms");
   assert.equal(hnAcquired, false, "longer-gap host should still wait until 3000 ms");
 
   t.mock.timers.tick(1_000);
-  await Promise.all([pHn, pGoogle]);
+  await Promise.all([pHn, pHnDirect]);
   assert.equal(hnAcquired, true);
   gate.stop();
 });

@@ -151,6 +151,21 @@ export class PollQueue {
   seedDue(): Promise<void> {
     if (this.seed) return this.seed;
     this.seed = (async () => {
+      const queuedUnsupported = db.prepare<[], Feed>("SELECT f.* FROM feed_poll_jobs j JOIN feeds f ON f.id = j.feed_id").all();
+      if (queuedUnsupported.length > 0) {
+        db.transaction(() => {
+          for (const feed of queuedUnsupported) {
+            if (this.active.has(feed.id)) continue;
+            const unsupported = unsupportedFeedPlatform(feed.url);
+            if (!unsupported) continue;
+            const expectedError = unsupportedPlatformErrorCode(unsupported);
+            if (feed.last_error !== expectedError) {
+              updateFeedAfterPoll(feed.id, { error: expectedError });
+            }
+            db.prepare("DELETE FROM feed_poll_jobs WHERE feed_id = ?").run(feed.id);
+          }
+        })();
+      }
       let after = 0;
       while (!this.stopped) {
         const rows = db.prepare<[number], Feed>(`SELECT f.* FROM feeds f
