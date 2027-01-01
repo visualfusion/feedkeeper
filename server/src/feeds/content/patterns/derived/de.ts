@@ -22,7 +22,7 @@ export default {
     /\bFügt uns doch bei Google\b/i,
     /\bAuf dem Laufenden bleiben\?/i,
     /\bNewsletter\b.{0,240}\b(?:Anmeldung|anmelden|abonnier\w*)\b/i,
-    /\babonnier\w*\b.{0,60}\b(?:newsletter|YouTube|Kanal)\b/i,
+    /\babonnier\w+\b.{0,60}\b(?:newsletter|YouTube|channel|Kanal)\b/i,
     /^Hier geht'?s zur Anmeldung!?$/i,
   ],
   comments: [
