@@ -20,6 +20,7 @@ export const ANYWHERE: readonly RegExp[] = [
   /^(?:Laden im (?:App|Mac App|Google Play) Store|Im (?:App|Mac App) Store laden|Jetzt bei Google Play|Bei Google Play herunterladen|Laden bei Google Play|[^.!?]{2,40} für (?:Android|iOS|iPhone|iPad) bei Google Play)$/i,
   // Der Dateiname eines Bildes, den ein Link oder eine Beschriftung als Text zeigt.
   /^[\w\-. ]{3,120}\.(?:jpe?g|png|webp|gif|avif)$/i,
+  /^(?:Freunde einladen|Diesen Beitrag teilen|Kommentar hinterlassen)\.?$/i,
 ];
 
 /** Verwaiste Empfehlungs-/Rubrik-Überschriften ohne nachfolgende Liste. */
@@ -47,6 +48,7 @@ export const TRAILING: readonly RegExp[] = [
   // Abschließende mehrwortige Teaser-Link-Zeilen (niemals bloßes „Mehr“).
   /^(?:Weiterlesen|Mehr lesen|Zum Artikel|Vollständigen Artikel lesen)(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
   /^(?:Tippfehler|Fehler) melden\.?$/i,
+  /^Danke fürs Lesen von [^.!?]{1,80}!\s*Dieser Beitrag ist öffentlich[^.!?\n]{0,60}teilen\.?$/i,
 ];
 
 /** Hinweise einer Newsletter-Anmeldebox (Container mit Formular vor Readability oder verwaiste Box danach). */

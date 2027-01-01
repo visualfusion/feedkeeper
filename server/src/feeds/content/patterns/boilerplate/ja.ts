@@ -13,6 +13,7 @@ export const ANYWHERE: readonly RegExp[] = [
   /^(?:App Storeからダウンロード|Google Playで手に入れよう|Google Playで入手|App Storeでダウンロード|Google Playで[^.!?。]{2,40}を入手)$/i,
   // A picture's filename shown as text.
   /^[\w\-. ]{3,120}\.(?:jpe?g|png|webp|gif|avif)$/i,
+  /^(?:友達に紹介(?:する)?|この記事を共有(?:する)?|コメントを残す)[。.]?$/u,
 ];
 
 /** Orphaned recommendation headings without a following list. */
@@ -43,6 +44,7 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:この(?:連載|シリーズ|特集|著者|カテゴリー?)の記事をもっと見る|関連記事をもっと見る|記事一覧を見る)[。.]?$/u,
   /^[^。！？\n]{1,30}の他の記事$/u,
   /^[※＊*]?(?:『[^』]{1,30}』による)?[^。！？\n]{0,40}(?:関連記事|特集記事)はこちら[。.]?$/u,
+  /^[^。！？\n]{1,60}をお読みいただきありがとうございます[！!]?\s*この記事は公開[^。！？\n]{0,40}共有[^。！？\n]{0,20}[。.]?$/u,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

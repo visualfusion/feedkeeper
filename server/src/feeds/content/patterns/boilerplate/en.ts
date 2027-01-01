@@ -14,7 +14,7 @@ export const ANYWHERE: readonly RegExp[] = [
   // A picture's filename shown as text.
   /^[\w\-. ]{3,120}\.(?:jpe?g|png|webp|gif|avif)$/i,
   // Newsletter footer chrome (Substack, Ghost, Beehiiv): action links and sign-off lines that arrive inside the article body.
-  /^(?:View (?:this email |it )?in (?:your )?browser|Subscribe(?: now| here| to [^.!?]{1,80})?|Share(?: this (?:post|article|story))?|Unsubscribe(?: here)?|Get the app|Leave a comment)\.?$/i,
+  /^(?:View (?:this email |it )?in (?:your )?browser|Subscribe(?: now| here| to [^.!?]{1,80})?|Share(?: this (?:post|article|story))?|Refer a friend|Unsubscribe(?: here)?|Get the app|Leave a comment)\.?$/i,
   /^Forwarded this email\?(?:\s+Subscribe[^.!?]{0,80}\.?)?$/i,
   /^You(?:'re| are) receiving this (?:email )?because you subscribed to [^.!?]{1,80}\.?$/i,
   /^(?:skip past|after)\s+newsletter\s+promotion\.?$/i,
@@ -55,6 +55,7 @@ export const TRAILING: readonly RegExp[] = [
   /^Our best editor-vetted [^.!?]{2,50} deals right now\.?$/i,
   /^Deals are selected by our commerce team\.?$/i,
   /^Report (?:a )?(?:typo|error|mistake)\.?$/i,
+  /^Thanks for reading [^.!?]{1,80}!\s*This post is public so feel free to share it\.?$/i,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

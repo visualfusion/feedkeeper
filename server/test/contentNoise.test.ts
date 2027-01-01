@@ -1602,3 +1602,20 @@ test("strips parenthesized Japanese update datelines near the start of an articl
   assert.doesNotMatch(cleaned, /2027年1月1日|更新\)/);
   assert.match(cleaned, /強風の影響でJRの路線では/);
 });
+
+test("cleans Substack and newsletter share/refer CTAs in EN/DE/JA while keeping normal links", () => {
+  const prose = "An in-depth analysis of media business models, independent journalism, and subscription economics across North America and Europe. ".repeat(3);
+  const html =
+    `<p><a href="https://example.substack.com/?utm_source=substack&amp;action=share">Share Example Newsletter</a></p>` +
+    `<p>${prose}</p>` +
+    `<p><a href="https://example.test/report">Read the full report</a></p>` +
+    `<p>Refer a friend</p>` +
+    `<p>Thanks for reading Example News! This post is public so feel free to share it.</p>` +
+    `<p>Freunde einladen</p>` +
+    `<p>Danke fürs Lesen von Beispiel News! Dieser Beitrag ist öffentlich, du kannst ihn gerne teilen.</p>` +
+    `<p>友達に紹介する</p>` +
+    `<p>サンプルニュースをお読みいただきありがとうございます！この記事は公開されているので、自由に共有してください。</p>`;
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.match(cleaned, /Read the full report/);
+  assert.doesNotMatch(cleaned, /Share Example Newsletter|Refer a friend|Thanks for reading|Freunde einladen|Danke fürs Lesen|友達に紹介|お読みいただきありがとうございます/);
+});
