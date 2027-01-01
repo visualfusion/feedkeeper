@@ -66,9 +66,11 @@ test("GitLab.com project and release pages keep the whole namespace", () => {
   assert.deepEqual(candidates("https://old.gitlab.com/team/repo"), []);
 });
 
-test("DEV profiles exclude site pages, articles and direct feeds", () => {
+test("DEV profiles and tags exclude site pages, articles and direct feeds", () => {
   assert.deepEqual(candidates("https://dev.to/reader_42/?ref=home"), ["https://dev.to/feed/reader_42"]);
-  for (const path of ["", "feed", "feed/reader", "search", "Tags", "t/webdev", "pod", "security", "reader/an-article", "bad%2Fname", "a.b"]) {
+  assert.deepEqual(candidates("https://dev.to/t/webdev"), ["https://dev.to/feed/tag/webdev"]);
+  assert.deepEqual(candidates("https://dev.to/t/TypeScript/?ref=nav"), ["https://dev.to/feed/tag/typescript"]);
+  for (const path of ["", "feed", "feed/reader", "feed/tag/webdev", "search", "Tags", "t/", "t/webdev/top", "t/a-b", "t/bad%2Ftag", "pod", "security", "reader/an-article", "bad%2Fname", "a.b"]) {
     assert.deepEqual(candidates(`https://dev.to/${path}`), [], path);
   }
   assert.deepEqual(candidates("https://dev.to.example.org/reader"), []);
@@ -173,9 +175,35 @@ test("canonicalPlatformFeedUrl deterministically rewrites page URLs without touc
     canonicalPlatformFeedUrl(new URL("https://platformer.substack.com/")),
     "https://platformer.substack.com/feed",
   );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://gitlab.com/gitlab-org/gitlab")),
+    "https://gitlab.com/gitlab-org/gitlab/-/releases.atom",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://gitlab.com/team/tools/reader.v2/-/releases")),
+    "https://gitlab.com/team/tools/reader.v2/-/releases.atom",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://dev.to/reader_42")),
+    "https://dev.to/feed/reader_42",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://dev.to/t/webdev")),
+    "https://dev.to/feed/tag/webdev",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://my-blog.hashnode.dev/")),
+    "https://my-blog.hashnode.dev/rss.xml",
+  );
 
   // Direct feeds and article links stay untouched.
   assert.equal(canonicalPlatformFeedUrl(new URL("https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw")), null);
   assert.equal(canonicalPlatformFeedUrl(new URL("https://github.com/visualfusion/feedkeeper/releases.atom")), null);
   assert.equal(canonicalPlatformFeedUrl(new URL("https://platformer.substack.com/p/some-post")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://gitlab.com/team/repo/-/releases.atom")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://dev.to/feed/reader_42")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://dev.to/feed/tag/webdev")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://dev.to/reader_42/post")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://my-blog.hashnode.dev/rss.xml")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://my-blog.hashnode.dev/post")), null);
 });

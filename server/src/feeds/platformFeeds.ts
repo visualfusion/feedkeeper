@@ -159,6 +159,8 @@ export function platformFeedCandidates(url: URL): string[] {
   }
 
   if (url.host === "dev.to") {
+    const tag = /^\/t\/([a-z0-9]{1,30})\/?$/i.exec(url.pathname)?.[1];
+    if (tag) return [`https://dev.to/feed/tag/${tag.toLowerCase()}`];
     const user = /^\/([a-z0-9_-]{2,30})\/?$/i.exec(url.pathname)?.[1];
     if (!user || DEV_RESERVED.has(user.toLowerCase())) return [];
     return [`https://dev.to/feed/${user}`];

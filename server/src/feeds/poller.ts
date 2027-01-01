@@ -2,7 +2,7 @@ import type { Server } from "node:http";
 import { FeedHttpError, fetchFeed } from "./fetcher.js";
 import { discoverFeeds, extractFeedsFromHtml } from "./discovery.js";
 import { assertPublicFeedUrl, isHostBlocked } from "./blockedHosts.js";
-import { fediverseFeedCandidate, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
+import { fediverseFeedCandidate, peerTubeFeedFromHtml, unsupportedPlatformReason, youtubeChannelFeedFromHtml } from "./platformFeeds.js";
 import { discoverIconUrls, iconCheckDue } from "./icon.js";
 import { getFeedIconHash, refreshFeedIcon } from "./feedIcon.js";
 import { enqueueNewItemNotifications, startPushOutbox, stopPushOutbox } from "../pushOutbox.js";
@@ -204,8 +204,10 @@ async function tryDiscoverReplacementFromHtml(
     return null;
   }
   const youtubeCandidate = youtubeChannelFeedFromHtml(html, parsedBase);
+  const peerTubeCandidate = peerTubeFeedFromHtml(html.slice(0, 512 * 1024), parsedBase);
   const rawCandidates = [
     youtubeCandidate,
+    peerTubeCandidate,
     ...extractFeedsFromHtml(html, baseUrl).map((entry) => entry.url),
     fediverseFeedCandidate(parsedBase),
   ].filter((candidate): candidate is string => Boolean(candidate));

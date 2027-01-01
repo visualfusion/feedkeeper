@@ -435,6 +435,41 @@ test("first poll heals neverSucceeded HTML page via alternate link and suggests 
   }
 });
 
+test("first poll heals imported PeerTube account page to scoped feed instead of instance feed", async () => {
+  const source = createServer((req, res) => {
+    if (req.url === "/a/alice") {
+      return res.writeHead(200, { "content-type": "text/html" }).end(
+        '<!doctype html><html><head><meta property="og:platform" content="PeerTube"><link rel="alternate" type="application/rss+xml" href="/feeds/videos.xml"></head><body>Alice</body></html>',
+      );
+    }
+    if (req.url === "/feeds/videos.xml?accountName=alice") {
+      return res.writeHead(200, { "content-type": "application/rss+xml" }).end(
+        '<rss version="2.0"><channel><title>Alice Videos</title><item><guid>a1</guid><title>Alice Clip</title></item></channel></rss>',
+      );
+    }
+    if (req.url === "/feeds/videos.xml") {
+      return res.writeHead(200, { "content-type": "application/rss+xml" }).end(
+        '<rss version="2.0"><channel><title>Whole Instance</title><item><guid>i1</guid><title>Random Clip</title></item></channel></rss>',
+      );
+    }
+    return res.writeHead(404).end();
+  });
+  const baseUrl = await listen(source);
+  try {
+    const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('peertube-heal@example.test','x','P')").run().lastInsertRowid);
+    const feed = repo.createFeed(`${baseUrl}/a/alice`, 15);
+    repo.subscribe(owner, feed.id, null, null);
+    const result = await poller.pollFeed(feed);
+    assert.equal(result.error, null);
+    assert.equal(result.newItems, 1);
+    const updated = repo.findFeedById(feed.id)!;
+    assert.equal(updated.url, `${baseUrl}/feeds/videos.xml?accountName=alice`);
+    assert.equal(db.prepare("SELECT title FROM items WHERE feed_id = ?").get(feed.id)!.title, "Alice Clip");
+  } finally {
+    await close(source);
+  }
+});
+
 test("stored unsupported platform URLs fail immediately without network or retry job", async () => {
   const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('feedly-skip@example.test','x','F')").run().lastInsertRowid);
   const feed = repo.createFeed("https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5", 15);

@@ -174,6 +174,7 @@ export async function discoverFeeds(inputUrl: string, options: DiscoverOptions =
     if (peerTube) {
       const candidate = await parseFeedAt(peerTube, options);
       if (candidate.feed) return [candidate.feed];
+      if (signal?.aborted) return [];
     }
 
     const fromPage = await keepRealFeeds(extractFeedsFromHtml(page.html, page.finalUrl), page.finalUrl, options);
