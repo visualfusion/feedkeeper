@@ -2,6 +2,24 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.68.0] - 2027-01-01
+
+### Added
+- Converted Deezer (`widget.deezer.com`) embeds into audio media cards in reader HTML.
+- Added a semantic `<article>` and `<main>` fallback during full-text extraction for pages whose outer wrapper classes confuse Readability.
+- Weighted CJK text length at 2.5x during full-text extraction and feed-vs-fulltext comparisons so concise Japanese articles are kept instead of discarded as too short.
+
+### Changed
+- Updated starter feed list URLs for NHK, heise Developer, Swift by Sundell, and Creative Bloq to their current canonical addresses.
+- Split reader cleanup passes and German, English, and Japanese boilerplate rules into modular per-language rule sets with automated idempotency checks.
+
+### Fixed
+- Detected German and Japanese JavaScript-cookie bot challenges as `bot_blocked` and short member-only gates as `paywall` so full-text extraction falls back to feed content.
+- Removed interactive `<form>` elements, closed `<dialog>` elements, empty `<p><br></p>` spacers, ad and related-content custom elements, compact widget error notices, and trailing signup promo boxes from reader output.
+- Stripped podcast ad-privacy footers (Megaphone, PodcastChoices, Simplecast, AdsWizz, Omny, ART19, Acast) in English, German, French, and Japanese along with trailing bare WordPress and Yoast footers.
+- Removed Google Preferred Source callouts, Substack share and referral prompts, liked-article follow banners, orphan share/comment/continuation headings, and labelled WordPress taxonomy rows across German, English, and Japanese feeds.
+- Stripped weekday datelines, reading-time lines, and parenthesized Japanese update timestamps near the top of articles, and skipped default WordPress theme logos as hero images.
+
 ## [0.67.19] - 2027-01-01
 
 ### Fixed
