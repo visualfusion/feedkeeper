@@ -1,4 +1,4 @@
-import { isCachedConsentSnippet } from "./extractor.js";
+import { isCachedBotChallenge, isCachedCommentLoginGate, isCachedConsentSnippet } from "./extractor.js";
 import { refreshLead } from "./lead.js";
 import { db } from "../db/index.js";
 import { hasUserCapability } from "../auth/capabilities.js";
@@ -361,6 +361,25 @@ export function startFullTextScheduler(): NodeJS.Timeout {
   db.transaction(() => {
     for (const item of cached) if (isCachedConsentSnippet(item.full_content_html)) {
       db.prepare("UPDATE items SET full_content_html=NULL,extraction_status='pending',extraction_retry_at=NULL WHERE id=?").run(item.id);
+      refreshLead(item.id);
+    }
+  })();
+  const blockedCached = db.prepare<[], { id: number; full_content_html: string }>(
+    `SELECT id, full_content_html FROM items
+     WHERE full_content_html IS NOT NULL AND length(full_content_html) < 2500
+       AND (lower(full_content_html) LIKE '%automated check%'
+         OR lower(full_content_html) LIKE '%not a bot%'
+         OR lower(full_content_html) LIKE '%checking your browser%'
+         OR lower(full_content_html) LIKE '%verify you are%'
+         OR lower(full_content_html) LIKE '%ai scraper%'
+         OR lower(full_content_html) LIKE '%in order to comment%'
+         OR lower(full_content_html) LIKE '%log in to comment%'
+         OR lower(full_content_html) LIKE '%sign in to comment%')
+     LIMIT 200`,
+  ).all();
+  db.transaction(() => {
+    for (const item of blockedCached) if (isCachedBotChallenge(item.full_content_html) || isCachedCommentLoginGate(item.full_content_html)) {
+      db.prepare("UPDATE items SET full_content_html=NULL,extraction_status='failed',extraction_retry_at=NULL,content_revision=content_revision+1 WHERE id=?").run(item.id);
       refreshLead(item.id);
     }
   })();
