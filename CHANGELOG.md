@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.68.2] - 2027-01-01
+
+### Changed
+- Stretched background fallback polling to 24 hours for feeds with an active, unexpired WebSub push lease while keeping normal intervals for initial polls and expired leases.
+
+### Fixed
+- Expanded the semantic full-text extraction fallback to `[itemprop="articleBody"]`, `.instapaper_body`, and `[role="main"]` inside a clean `<article>` wrapper so pages behind hostile outer classes extract their full text.
+- Preserved canonical YouTube `videos.xml?channel_id=...` URLs discovered from channel page HTML even when the first verification fetch hits a transient HTTP 503 or 429 error.
+- Classified deleted or private Inoreader `/stream/` endpoints that return HTTP 200 `"Stream not found!"` as HTTP 404 instead of a parser failure.
+- Removed trailing empty author headings together with their textless avatar blocks, compact inline newsletter promo boxes without forms, trailing editorial subscription appeals in German, English, and Japanese, and Arabic or thumbnail-only most-read sidebars from reader HTML.
+
 ## [0.68.1] - 2027-01-01
 
 ### Fixed
