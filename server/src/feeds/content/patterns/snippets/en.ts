@@ -1,0 +1,30 @@
+/** Snippet/lead line and inline cleanup patterns, in English. */
+export default {
+  lines: [
+    /^(?:The|This) (?:post|article) .+ (?:first appeared|appeared first) on\b.*$/i,
+    /^This article, ".+" first appeared on\b.*$/i,
+    /^.{3,200}\s+was originally published in\s+.{2,80}\s+on Medium(?:, where people are continuing the conversation[^\n]*)?\.?$/i,
+    /^Discuss this article in our forums\.?$/i,
+    /^Read (the )?full story( here| at .+)?\.?$/i,
+    /^(?:more…|more\.\.\.|Read more)$/i,
+    /^(Related Roundup|Related Forum|Tags?|Buyer's Guide):.*$/i,
+  ],
+  inline: [
+    /\s*(?:The|This) (?:post|article) [^\n]+? (?:first appeared|appeared first) on [^\n.]+(?:\.(?=\s|$)|(?=\n|$))/gi,
+    /\s*[^\n]{3,200}\s+was originally published in\s+[^\n]{2,80}\s+on Medium(?:, where people are continuing the conversation[^\n.]*)?(?:\.(?=\s|$)|(?=\n|$))/gi,
+    /^(?:Good\s+(?:morning|afternoon|evening)\.\s+)?You['’]re\s+reading\s+(?:the\s+)?[^.!?\n]{2,60}\s+newsletter\.\s*(?:[^.!?\n]{0,200}\b(?:inbox|podcast|subscribe|sign\s+up|start\s+your\s+day)[^.!?\n]*\.\s*)*/i,
+    /^Stay\s+up\s+to\s+date\s+with\s+our\s+[^.!?\n]{2,60}\s+newsletter(?:,\s*[^.!?\n]{2,80})?\.\s*/i,
+    /\s*(?:Sign|Log)\s+in\s+to\s+your\s+[\w.-]+\s+account\.?(?=\s|$)/gi,
+    /^(?:science|politics|economy|tech|opinion|analysis|review|news|offbeat)\s+[—–-]\s+(?=\S)/i,
+    /^(?:[—–-]\s+)?For\s+all\s+the\s+latest\s+news,\s+follow\s+[^.\n]{5,120}\.\s+(?=\S)/i,
+    /^Audio\s+will\s+be\s+available\s+later\s+today\.?\s+(?=\S)/i,
+    /^(?:[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+)?(?:CONTRACT\s+RELEASE|PRESS\s+RELEASE|MEDIA\s+ADVISORY|NEWS\s+RELEASE)\s*[A-Z]?\d{1,3}[-–]\d{2,4}\s+(?=\S)/u,
+    /^(?:APOD\s+)?(?:Astronomy Picture of the Day\s+)?Discover the cosmos!\s+Each day a different image or photograph of our fascinating universe is featured,\s+along with a brief explanation written by a professional astronomer\.\s*(?:[^\n]{0,120}?\bExplanation:\s*)?(?=\S)/i,
+    /^(?:Buy\s+PR\s+){1,3}(?=\S)/i,
+    /\s+more(?:…|\.\.\.)\s*$/i,
+    /\s*(?:[A-Z]{2,10}\s+)?does not offer or accept money for coverage or interviews\.[^\n]*$/i,
+    /^[\p{Lu}][\p{L}'’.-]+\s+[\p{Lu}][\p{L}'’.-]+\s+(?:is\s+a\s+|writes\s+about\s+|covers\s+|reports\s+on\s+)[^.!?\n]{10,160}\.\s+(?=\S)/u,
+    /^[^\n]{0,40}Published (online|in print):\s*[^;\n]{4,30};\s*doi:\S+\s*/gim,
+    /\s*Continue reading on [^\n»]{2,60}»\s*$/gim,
+  ],
+};

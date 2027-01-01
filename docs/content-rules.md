@@ -54,6 +54,7 @@ Most contributions are a pattern in one of the files under `patterns/`:
 - The heading of a table of contents that a script builds, such as "Table of Contents" or "Inhaltsverzeichnis": `patterns/contents/`. The heading goes only when no list of links follows it.
 - Advertisement, sponsorship, and affiliate disclosure labels: `patterns/ad-labels/`.
 - Tail headings, comment/consent walls, signup promos, and taxonomy prefixes: `patterns/tail-sections/`.
+- Credits, head metadata, CTAs, section labels, and snippet/lead cleanup rules: `patterns/derived/` and `patterns/snippets/`.
 
 To support a new language, add a file next to the existing ones and list it in the folder's `index.ts`. Every language
 is searched at once, because an article in one language can sit on a site in another.
