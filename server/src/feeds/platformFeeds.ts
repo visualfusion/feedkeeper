@@ -13,6 +13,24 @@ const GITHUB_RESERVED = new Set([
   "discussions", "watching", "stars", "dashboard",
 ]);
 
+// GitLab uses the same paths for nested groups and projects. Exclude site and repository routes.
+const GITLAB_RESERVED = new Set([
+  "admin", "api", "assets", "dashboard", "explore", "files", "groups", "health_check", "help", "import", "jwt",
+  "login", "oauth", "profile", "projects", "public", "s", "search", "sitemap", "snippets", "unsubscribes", "uploads", "users", "v2",
+]);
+const GITLAB_PROJECT_RESERVED = new Set([
+  "badges", "blame", "blob", "builds", "commits", "create", "create_dir", "edit", "files", "find_file", "new", "preview",
+  "raw", "refs", "tree", "update", "wikis",
+]);
+const DEV_RESERVED = new Set([
+  "about", "admin", "api", "calendar", "challenge", "challenges", "checkin", "code-of-conduct", "community",
+  "community-moderation", "conferences", "connect", "contact", "curation", "dashboard", "enter", "events", "faq",
+  "feed", "help", "latest", "leaderboard", "leadership", "listings", "manifest", "meetups", "menu", "mod", "new",
+  "notifications", "orgs", "page", "pod", "podcasts", "privacy", "readinglist", "report-abuse", "rss", "search",
+  "security", "serviceworker", "settings", "signout_confirm", "survey", "tag-moderation", "tags", "terms", "top",
+  "trends", "users", "videos", "welcome",
+]);
+
 const YOUTUBE_CHANNEL_ID = /^UC[A-Za-z0-9_-]{10,64}$/;
 const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
@@ -131,6 +149,25 @@ export function platformFeedCandidates(url: URL): string[] {
     return [];
   }
 
+  if (url.host === "gitlab.com") {
+    const project = url.pathname.replace(/\/$/, "").replace(/\/-\/releases$/, "");
+    const parts = project.slice(1).split("/");
+    if (parts.length < 2 || GITLAB_RESERVED.has(parts[0].toLowerCase())) return [];
+    if (parts.some((part) => !/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/i.test(part) || /\.(git|atom)$/i.test(part))) return [];
+    if (parts.slice(1).some((part) => GITLAB_PROJECT_RESERVED.has(part.toLowerCase()))) return [];
+    return [`https://gitlab.com${project}/-/releases.atom`];
+  }
+
+  if (url.host === "dev.to") {
+    const user = /^\/([a-z0-9_-]{2,30})\/?$/i.exec(url.pathname)?.[1];
+    if (!user || DEV_RESERVED.has(user.toLowerCase())) return [];
+    return [`https://dev.to/feed/${user}`];
+  }
+
+  if (url.pathname === "/" && /^(?!www\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.hashnode\.dev$/.test(url.host)) {
+    return [`https://${url.host}/rss.xml`];
+  }
+
   if (host === "news.ycombinator.com") {
     const first = segments[0]?.toLowerCase();
     if (!first || first === "news") return ["https://news.ycombinator.com/rss"];
@@ -158,6 +195,22 @@ export function fediverseFeedCandidate(url: URL): string | null {
   }
   if (segments[0] === "tags" && segments[1] && /^[A-Za-z0-9_.-]{1,100}$/.test(segments[1])) {
     return `${url.origin}/tags/${segments[1]}.rss`;
+  }
+  return null;
+}
+
+/** PeerTube's short profile paths are common elsewhere, so check the platform tag on the page first. */
+export function peerTubeFeedFromHtml(html: string, url: URL): string | null {
+  const match = /^\/(a|accounts|c|video-channels)\/([a-z0-9][a-z0-9._]{0,49})(?:\/(videos|video-channels))?\/?$/.exec(url.pathname);
+  if (!match) return null;
+  const [, route, name, tab] = match;
+  const account = route === "a" || route === "accounts";
+  if (account && name === "peertube") return null; // This system account redirects to the instance's videos.
+  if (!account && tab === "video-channels") return null;
+  for (const [tag] of html.matchAll(/<meta\s[^>]{1,512}>/gi)) {
+    if (/\sproperty\s*=\s*["']og:platform["']/i.test(tag) && /\scontent\s*=\s*["']PeerTube["']/i.test(tag)) {
+      return `${url.origin}/feeds/videos.xml?${account ? "accountName" : "videoChannelName"}=${name}`;
+    }
   }
   return null;
 }
