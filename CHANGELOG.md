@@ -2,6 +2,14 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.19] - 2027-01-01
+
+### Fixed
+- Preserved table-of-contents lists inside `<details>` blocks and in-page `#fragment` anchor lists instead of dropping them as breadcrumbs, section chips, jump links, or repeated titles, and removed genuinely empty `<details>` elements with no body after `<summary>`.
+- Resolved `<picture>` `<source>` fallbacks (preferring default `image/webp`, `image/png`, `image/jpeg`, or `image/avif` sources) when `<img src>` uses an unsupported format such as `.jxl`, `.heic`, or `.heif`.
+- Removed standalone JavaScript-required placeholder notices in English, German, and Japanese without affecting editorial prose.
+- Allowed digits after the first word in leading media prefix cleanup.
+
 ## [0.67.18] - 2027-01-01
 
 ### Changed
