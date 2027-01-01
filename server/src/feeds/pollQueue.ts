@@ -5,9 +5,10 @@ import { findFeedById, updateFeedAfterPoll, type Feed } from "./repository.js";
 import { FeedHttpError } from "./fetcher.js";
 import { FEED_BLOCKED_ERROR, FeedBlockedError } from "./blockedHosts.js";
 import { feedRequests, PollDeferredError, PollShutdownError, RequestQueueFullError, sourceHost } from "./requestGate.js";
-import { hostPolicy, readPollSettings, type PollSettings } from "./pollSettings.js";
+import { hostPolicy, readPollSettings, WEBSUB_FALLBACK_POLL_INTERVAL_MINUTES, type PollSettings } from "./pollSettings.js";
 import { pushOutboxMetrics } from "../pushOutbox.js";
 import { unsupportedPlatformErrorCode, unsupportedPlatformReason, type UnsupportedPlatform } from "./platformFeeds.js";
+import { isWebSubEnabled } from "./websub.js";
 
 // Created when the core is loaded at startup, outside HTTP middleware. Background attempts
 // must not inherit a request's cached capabilities (or keep that request context alive).
@@ -167,8 +168,11 @@ export class PollQueue {
         })();
       }
       let after = 0;
+      type SeedFeedRow = Feed & { websub_status: string | null; websub_expires_at: string | null };
       while (!this.stopped) {
-        const rows = db.prepare<[number], Feed>(`SELECT f.* FROM feeds f
+        const rows = db.prepare<[number], SeedFeedRow>(`SELECT f.*, w.status AS websub_status, w.expires_at AS websub_expires_at
+          FROM feeds f
+          LEFT JOIN websub_subscriptions w ON w.feed_id = f.id
           WHERE f.id > ? AND f.is_system_inbox = 0
           AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id)
           AND NOT EXISTS (SELECT 1 FROM feed_poll_jobs j WHERE j.feed_id = f.id)
@@ -176,6 +180,7 @@ export class PollQueue {
           ORDER BY f.id LIMIT 200`).all(after);
         if (!rows.length) break;
         const now = Date.now();
+        const websubEnabled = isWebSubEnabled();
         db.transaction(() => {
           for (const feed of rows) {
             if (this.active.has(feed.id)) continue;
@@ -188,7 +193,9 @@ export class PollQueue {
               continue;
             }
             if (feed.last_polled_at && Date.parse(feed.last_polled_at) + errorBackoffMs(feed.poll_interval_minutes, feed.consecutive_errors ?? 0, !feed.last_success_at) > now) continue;
-            const minIntervalMs = (hostPolicy(sourceHost(feed.url))?.minIntervalMinutes ?? 0) * 60_000;
+            const hostMinMs = (hostPolicy(sourceHost(feed.url))?.minIntervalMinutes ?? 0) * 60_000;
+            const websubActive = websubEnabled && feed.websub_status === "active" && feed.websub_expires_at !== null && Date.parse(feed.websub_expires_at) > now;
+            const minIntervalMs = Math.max(hostMinMs, websubActive ? WEBSUB_FALLBACK_POLL_INTERVAL_MINUTES * 60_000 : 0);
             if (feed.last_polled_at && Date.parse(feed.last_polled_at) + minIntervalMs > now) continue;
             this.enqueue(feed);
           }

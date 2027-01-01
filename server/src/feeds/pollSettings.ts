@@ -24,6 +24,9 @@ const HOST_POLICIES: Record<string, HostPolicy> = {
 };
 export function hostPolicy(host: string): HostPolicy | undefined { return HOST_POLICIES[host]; }
 
+/** Active WebSub feeds receive updates by push; keep a rare fallback poll to recover missed pushes. */
+export const WEBSUB_FALLBACK_POLL_INTERVAL_MINUTES = 24 * 60;
+
 /** Kept independent of application config so the guarded downloader also works in CLI tools. */
 function integer(name: string, fallback: number, min: number, max: number): number {
   const raw = process.env[name];

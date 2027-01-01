@@ -353,3 +353,64 @@ test("poll settings and fetcher: YouTube uses conservative host policy and HTTP 
     if (prevCooldown === undefined) delete process.env.POLL_RATE_LIMIT_COOLDOWN_MS; else process.env.POLL_RATE_LIMIT_COOLDOWN_MS = prevCooldown;
   }
 });
+
+test("poll queue: active WebSub feeds stretch fallback polling to 24 hours", async () => {
+  const prevWebSub = process.env.WEBSUB_ENABLED;
+  try {
+    reset();
+    db.exec("DELETE FROM feed_poll_jobs; DELETE FROM websub_subscriptions");
+    const addWebSub = (feedId: number, status: string, expiresOffsetMs: number) => {
+      db.prepare(
+        `INSERT INTO websub_subscriptions (feed_id, hub_url, topic_url, callback_token, secret, status, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        feedId,
+        "https://pubsubhubbub.appspot.com/",
+        `https://www.youtube.com/feeds/videos.xml?channel_id=UC${feedId}`,
+        `token-${feedId}`,
+        `secret-${feedId}`,
+        status,
+        new Date(Date.now() + expiresOffsetMs).toISOString(),
+      );
+    };
+
+    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+    const twentyFiveHoursAgo = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
+    const futureLease = 5 * 24 * 60 * 60_000;
+    const expiredLease = -60_000;
+
+    const activeRecent = feed("www.youtube.com", "feeds/videos.xml?channel_id=UCactiveRecent");
+    const activeFallback = feed("www.youtube.com", "feeds/videos.xml?channel_id=UCactiveFallback");
+    const expired = feed("www.youtube.com", "feeds/videos.xml?channel_id=UCexpired");
+    const initial = feed("www.youtube.com", "feeds/videos.xml?channel_id=UCinitial");
+
+    db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id IN (?, ?)").run(threeHoursAgo, activeRecent.id, expired.id);
+    db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id = ?").run(twentyFiveHoursAgo, activeFallback.id);
+    addWebSub(activeRecent.id, "active", futureLease);
+    addWebSub(activeFallback.id, "active", futureLease);
+    addWebSub(expired.id, "active", expiredLease);
+    addWebSub(initial.id, "active", futureLease);
+
+    process.env.WEBSUB_ENABLED = "true";
+    const enqueuedWhenEnabled: number[] = [];
+    const q1 = new PollQueue(async (f) => { enqueuedWhenEnabled.push(f.id); return { newItems: 0, error: null }; }, () => true, settings);
+    await q1.seedDue();
+    await until(() => enqueuedWhenEnabled.length >= 3);
+    await q1.stop();
+    assert.ok(!enqueuedWhenEnabled.includes(activeRecent.id), "active WebSub feed polled 3h ago must wait for 24h fallback");
+    assert.ok(enqueuedWhenEnabled.includes(activeFallback.id), "active WebSub feed polled 25h ago must run fallback poll");
+    assert.ok(enqueuedWhenEnabled.includes(expired.id), "expired WebSub lease must use normal host interval");
+    assert.ok(enqueuedWhenEnabled.includes(initial.id), "never-polled feed must run initial poll immediately");
+
+    db.exec("DELETE FROM feed_poll_jobs");
+    process.env.WEBSUB_ENABLED = "false";
+    const enqueuedWhenDisabled: number[] = [];
+    const q2 = new PollQueue(async (f) => { enqueuedWhenDisabled.push(f.id); return { newItems: 0, error: null }; }, () => true, settings);
+    await q2.seedDue();
+    await until(() => enqueuedWhenDisabled.includes(activeRecent.id));
+    await q2.stop();
+    assert.ok(enqueuedWhenDisabled.includes(activeRecent.id), "disabled WebSub must fall back to normal host interval");
+  } finally {
+    if (prevWebSub === undefined) delete process.env.WEBSUB_ENABLED; else process.env.WEBSUB_ENABLED = prevWebSub;
+  }
+});
