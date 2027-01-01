@@ -1246,7 +1246,7 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   // Leading standalone German section/kicker word before prose.
   /^(?:Hintergrund|Marktbericht|Analyse|Kommentar|Interview|Gastbeitrag|Einordnung|Faktencheck|Presseschau)\s+(?=\p{Lu}[\p{L}]+(?:\s+\p{Ll}|\s+\p{Lu}))/u,
   // Leading standalone media prefix ("Video", "Audio", "Liveticker") before prose.
-  /^(?:Video|Audio|Liveticker)\s+(?=\p{Lu}[\p{L}]+(?:\s+\p{Ll}|\s+\p{Lu}))/u,
+  /^(?:Video|Audio|Liveticker)\s+(?=\p{Lu}[\p{L}]+(?:\s+[\p{L}\p{N}]))/u,
   // Leading section/kicker tag separated by a dash (e.g. "offbeat — ").
   /^(?:science|politics|economy|tech|opinion|analysis|review|news|offbeat)\s+[—–-]\s+(?=\S)/i,
   // Leading photo caption ending with an agency credit (incl. duplicated Getty credit) before " — ".
@@ -1349,7 +1349,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 16;
+export const LEAD_VERSION = 17;
 const LEAD_LENGTH = 600;
 
 const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;

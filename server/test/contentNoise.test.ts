@@ -1107,6 +1107,7 @@ test("Japanese book-excerpt reprint notices and posted-at datelines are removed"
 test("leading em-dash, media prefixes, section tags, agency captions, follow promos, and inline reading-time bylines are stripped", () => {
   assert.equal(cleanSnippet("— Das in den Niederlanden ausgesprochene Verkaufsverbot."), "Das in den Niederlanden ausgesprochene Verkaufsverbot.");
   assert.equal(cleanSnippet("Video Die Towers aus Hamburg gewinnen am 14. Spieltag."), "Die Towers aus Hamburg gewinnen am 14. Spieltag.");
+  assert.equal(cleanSnippet("Video Die 20-jährige Anna-Fay Scharfenberg sorgt für eine Überraschung."), "Die 20-jährige Anna-Fay Scharfenberg sorgt für eine Überraschung.");
   assert.equal(cleanSnippet("offbeat — BORK!BORK!BORK! Chrome wants Windows services."), "BORK!BORK!BORK! Chrome wants Windows services.");
   assert.equal(
     cleanSnippet("In an aerial view, Zorro Ranch is shown outside Santa Fe. Roberto E. Rosales/Getty Images North AmericaRoberto E. Rosales/Getty Images North America — Years after the probe began."),
