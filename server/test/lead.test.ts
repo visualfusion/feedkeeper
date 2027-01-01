@@ -139,3 +139,31 @@ test("backfillLeads uses idx_items_lead_version and updates null, older and newe
   }
   assert.equal(repo.findItemById(currentId)!.content_lead, "keep");
 });
+
+test("leadOf serves stored leads for older lead_version and backfillLeadsAsync updates them via worker pool", async () => {
+  const { db, runMigrations } = await import("../src/db/index.js");
+  const repo = await import("../src/feeds/repository.js");
+  const { backfillLeadsAsync, leadOf } = await import("../src/feeds/lead.js");
+  const { LEAD_VERSION } = await import("../src/feeds/contentNoise.js");
+  const { stopExtractorPool } = await import("../src/feeds/extractorPool.js");
+  runMigrations();
+
+  const feed = Number(db.prepare("INSERT INTO feeds(url) VALUES ('https://async-backfill.example.test/feed')").run().lastInsertRowid);
+  repo.upsertItems(feed, [{ guid: "ab-old", title: "Old Version", contentSnippet: "Summary old.", contentHtml: `<p>${SENTENCE}</p>` }]);
+  const oldId = Number((db.prepare("SELECT id FROM items WHERE guid = 'ab-old'").get() as { id: number }).id);
+
+  db.prepare("UPDATE items SET content_lead = 'stored-old', lead_version = ? WHERE id = ?").run(LEAD_VERSION - 1, oldId);
+  const outdated = repo.findItemById(oldId)!;
+  assert.equal(leadOf(outdated), "stored-old");
+
+  try {
+    assert.equal(await backfillLeadsAsync(5), 1);
+    assert.equal(await backfillLeadsAsync(5), 0);
+  } finally {
+    await stopExtractorPool();
+  }
+
+  const updated = repo.findItemById(oldId)!;
+  assert.equal(updated.lead_version, LEAD_VERSION);
+  assert.ok(updated.content_lead!.startsWith("The ministry confirmed"), updated.content_lead!);
+});

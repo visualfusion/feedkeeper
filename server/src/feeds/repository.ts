@@ -2,7 +2,6 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 import { config } from "../config.js";
 import { db } from "../db/index.js";
 import { articleText } from "./articleContent.js";
-import { LEAD_VERSION } from "./contentNoise.js";
 import { prepareLeadsInWorker, type PreparedLead } from "./extractorPool.js";
 import { isAvatarImageUrl } from "./feedParser.js";
 import { largerHeroImage, preferLargerImage } from "./heroImage.js";
@@ -530,10 +529,8 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
             (row.link !== undefined && row.link !== previous.link) ||
             (row.title !== undefined && row.title !== previous.title) ||
             (!keptPrevious && row.contentSnippet !== undefined && row.contentSnippet !== previous.content_snippet);
-          if (previous.lead_version !== LEAD_VERSION || (leadChanged && !previous.full_content_html)) refreshLead(previous.id);
+          if (leadChanged && !previous.full_content_html) refreshLead(previous.id);
           else if (leadChanged) refreshGalleryClassification(previous.id);
-        } else if (previous.lead_version !== LEAD_VERSION && !previous.full_content_html) {
-          refreshLead(previous.id);
         }
       }
     }
