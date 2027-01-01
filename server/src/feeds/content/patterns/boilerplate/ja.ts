@@ -8,6 +8,7 @@ export const ANYWHERE: readonly RegExp[] = [
   /^Google(?:ニュース)?に[^.!?。]{1,40}を追加[：:]?$/i,
   /^(?:Googleで)?[^.!?。]{0,40}優先(?:ソース|的なソース)(?:として|に)(?:追加|設定)(?:する)?[^.!?。]{0,60}[。.]?$/i,
   /^Google(?:ニュース|検索)?で(?:最新記事|アップデート)を見逃さない(?:ように|ために)[\s\S]{0,200}$/u,
+  /^Google(?:ニュース|検索)?で[^。！？\n]{1,40}(?:の記事を)?優先的に表示できます[。.]?$/u,
   // The text of download buttons whose picture is gone.
   /^(?:App Storeからダウンロード|Google Playで手に入れよう|Google Playで入手|App Storeでダウンロード|Google Playで[^.!?。]{2,40}を入手)$/i,
   // A picture's filename shown as text.
@@ -16,7 +17,7 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Orphaned recommendation headings without a following list. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:関連記事|おすすめ記事|オススメ記事|人気の記事|人気記事|最新記事|新着記事|注目の記事|ニュースレター\s*[:：]?)$/i,
+  /^(?:関連記事|おすすめ記事|オススメ記事|あなたにおすすめ|人気の記事|人気記事|最新記事|新着記事|注目の記事|ニュースレター\s*[:：]?)$/i,
 ];
 
 /** Footers at the end of the text; they count only in the second half. */
@@ -36,6 +37,10 @@ export const TRAILING: readonly RegExp[] = [
   // Trailing teaser link lines.
   /^(?:続きを読む|続きはこちら|記事を読む|全文を読む)$/u,
   /^(?:誤字|間違い)を報告(?:する)?[。.]?$/u,
+  /^下に関連記事が続きます[。.]?$/u,
+  /^(?:この(?:連載|シリーズ|特集|著者|カテゴリー?)の記事をもっと見る|関連記事をもっと見る|記事一覧を見る)[。.]?$/u,
+  /^[^。！？\n]{1,30}の他の記事$/u,
+  /^[※＊*]?(?:『[^』]{1,30}』による)?[^。！？\n]{0,40}(?:関連記事|特集記事)はこちら[。.]?$/u,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

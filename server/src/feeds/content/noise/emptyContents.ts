@@ -22,8 +22,9 @@ export const emptyContents: ContentRule = {
   description: "A \"Table of Contents\" heading with no list of links after it (a script builds the list) is removed.",
   apply(root, stats) {
     let changed = false;
-    for (const heading of [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")]) {
+    for (const heading of [...root.querySelectorAll("h1, h2, h3, h4, h5, h6, p")]) {
       if (!root.contains(heading) || !CONTENTS_HEADINGS.some(pattern => pattern.test(flat(heading.textContent)))) continue;
+      if (heading.tagName === "P" && heading.querySelector("img, picture, video, audio, iframe")) continue;
       // A wrapper that holds nothing but the heading belongs to it.
       let target: Element = heading;
       while (target.parentElement && target.parentElement.children.length === 1 && flat(target.parentElement.textContent) === flat(heading.textContent)) target = target.parentElement;

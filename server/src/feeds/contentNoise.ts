@@ -201,6 +201,21 @@ function stripTrailingAppearedFirstSentence(block: Element): boolean {
 /** A whole line that is a reading time: `2 min`, `5 Min. Lesezeit`, `Lesezeit: 3 Minuten`, `4 min read`. */
 const READING_TIME_ONLY = /^(?:Lesezeit:?\s*)?\d{1,3}\s*(?:min\.?|minuten?|minutes?)(?:\s*(?:Lesezeit|read|lesen))?$|^\d{1,3}分で読める$|^\d{1,3}分で読めます$|^読了目安\s*\d{1,3}\s*分$|^مدة القراءة\s*[:：]?\s*\d{1,3}\s*(?:دقيقة|دقائق|دقيقتين|دقيق)\.?$/i;
 const DATE_AND_READING_TIME = new RegExp(`^${DATE_PREFIX}${DATE_PART}${TIME_OF_DAY}\\s*[·•|/–—-]\\s*(?:(?:Lesezeit:?\\s*)?\\d{1,3}\\s*(?:min\\.?|minuten?|minutes?)(?:\\s*(?:Lesezeit|read|lesen))?|\\d{1,3}分で読め(?:る|ます)|読了目安\\s*\\d{1,3}\\s*分)$`, "iu");
+const JA_PUBLISH_DATELINE = /^(?:(?:\d{1,3}分で読め(?:る|ます)|読了目安\s*\d{1,3}\s*分)\s+)?(?:公開日時|更新日時|投稿日時|配信日時)\s*[:：]\s*\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?(?:\s+\d{1,2}[:時]\d{2}分?)?$/u;
+const BRACKETED_PUBLISHER_TAG = /^\[([A-Za-z0-9._ -]{2,30})\]$/;
+const TRAILING_EMPTY_AUTHOR_HEADING = /^(?:この記事の著者|著者プロフィール|About the author|Über den Autor|Über die Autorin)\s*[:：]?$/i;
+
+function matchesSourceHostBrand(label: string, sourceUrl: string | null | undefined): boolean {
+  if (!sourceUrl) return false;
+  const brand = label.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (brand.length < 3) return false;
+  try {
+    const labels = new URL(sourceUrl).hostname.toLowerCase().replace(/^www\./, "").split(".");
+    return labels.some(part => part === brand);
+  } catch {
+    return false;
+  }
+}
 
 /** JSON-LD and similar: an object with a schema context or type, standing as text. */
 function isStructuredData(text: string): boolean {
@@ -208,7 +223,7 @@ function isStructuredData(text: string): boolean {
   try { return typeof JSON.parse(text) === "object"; } catch { return false; }
 }
 
-function removeReaderNoise(root: DocumentFragment, title: string | null | undefined, stats: NoiseStats, author?: string | null): boolean {
+function removeReaderNoise(root: DocumentFragment, title: string | null | undefined, stats: NoiseStats, author?: string | null, url?: string | null): boolean {
   let changed = false;
   const total = (root.textContent ?? "").length;
   const chars = createCharOffsetIndex(root);
@@ -444,7 +459,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       } else {
         if (isEmptyBylineMetadata(text)) { drop(block, "byline"); continue; }
         if (text.length <= 80) {
-          if (DATE_ONLY.test(text) || DATE_AND_READING_TIME.test(text) || NUMERIC_DATELINE.test(text) || RELATIVE_AGES.some(pattern => pattern.test(text))) { drop(block, "dateline"); continue; }
+          if (DATE_ONLY.test(text) || DATE_AND_READING_TIME.test(text) || JA_PUBLISH_DATELINE.test(text) || NUMERIC_DATELINE.test(text) || RELATIVE_AGES.some(pattern => pattern.test(text))) { drop(block, "dateline"); continue; }
           if (READING_TIME_ONLY.test(text)) { drop(block, "reading-time"); continue; }
           if (SECTION_KICKERS.some(pattern => pattern.test(text))) { drop(block, "section-kicker"); continue; }
           // The page number of a one-page article ("1 / 1") belongs to the publisher's pager, not to the story.
@@ -476,7 +491,12 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     // Raw text-only embed leftover inside reader HTML (e.g. "Embed <iframe src=...>").
     if (/^(?:Download\s+)?Embed\s*<iframe\b[^>]*>(?:[\s\S]*?<\/iframe>)?\s*$/i.test(text)) { drop(block, "embed-leftover"); continue; }
     // Newsletter intro boilerplate near the start of an article (EN/DE).
-    if (position < 6 && chars.before(block) <= 400 && !block.querySelector("img, picture, video, audio")) {
+    if (position < 6 && chars.before(block) <= 300 && !block.querySelector("img, picture, video, audio")) {
+      const brandMatch = BRACKETED_PUBLISHER_TAG.exec(text);
+      if (brandMatch && matchesSourceHostBrand(brandMatch[1]!, url)) {
+        drop(block, "publisher-tag");
+        continue;
+      }
       if (
         /^(?:Good\s+(?:morning|afternoon|evening)\.\s+)?You['’]re\s+reading\s+(?:the\s+)?[^.!?\n]{2,60}\s+newsletter\./i.test(text) ||
         /^Stay\s+up\s+to\s+date\s+with\s+our\s+[^.!?\n]{2,60}\s+newsletter\b/i.test(text) ||
@@ -506,6 +526,10 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
         continue;
       }
       if (total - chars.before(block) <= 400 && !block.querySelector("a[href]") && /^(?:Details|Last Updated|Location|Related Terms|Share)$/i.test(text)) {
+        drop(block, "empty-meta-tail");
+        continue;
+      }
+      if (total - chars.before(block) - text.length <= 5 && !block.querySelector("a[href]") && TRAILING_EMPTY_AUTHOR_HEADING.test(text)) {
         drop(block, "empty-meta-tail");
         continue;
       }
@@ -864,7 +888,7 @@ export function cleanReaderHtml(html: string, title?: string | null, stats: Nois
   const duplicates = collapseAdjacentImages(root, stats);
   const variants = collapseImageVariants(root, stats);
   const embeds = resolveEmbeds(root, stats);
-  const noise = removeReaderNoise(root, title, stats, author);
+  const noise = removeReaderNoise(root, title, stats, author, url);
   const typography = removeTypography(root, stats);
   return videoPage || redditPost || hackerNewsPost || lazy || images || duplicates || variants || embeds || noise || typography ? serialize(root) : html;
 }
@@ -1005,6 +1029,8 @@ const HEAD_META_PATTERNS: RegExp[] = [
   /^[\p{Lu}][\p{L}\p{N}/+-]*(?:\s+[\p{L}\p{N}/+-]+){0,2}(?:\s*,\s*[\p{Lu}][\p{L}\p{N}/+-]*(?:\s+[\p{L}\p{N}/+-]+){0,2}){1,5}$/u,
   /^[^\n]{0,40}バックナンバー\s+最新号を読む/,
   /^\d{1,3}分で読める$/,
+  /^\d{1,3}分で読め(?:る|ます)\s+(?:公開日時|更新日時|投稿日時|配信日時)\s*[:：]\s*\d{4}/u,
+  /^\[[A-Za-z0-9 ._-]{2,24}\]$/,
 ];
 const AD_PATTERNS: RegExp[] = [
   /^(Anzeige|Werbung|Advertisement|Advertorial|Sponsored|Gesponsert|Promoted)\s*:?$/i,
@@ -1323,7 +1349,7 @@ export function cleanSnippet(snippet: string | null | undefined, title?: string 
 }
 
 /** Raised whenever the rules above change what they remove, so stored leads are derived again. */
-export const LEAD_VERSION = 15;
+export const LEAD_VERSION = 16;
 const LEAD_LENGTH = 600;
 
 const NON_SENTENCE_ORDINAL_RE = /(?:^|[^\d])\d{1,2}$/;

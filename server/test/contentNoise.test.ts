@@ -1346,3 +1346,61 @@ test("cleans Top-100 lead noise: glued bylines, img-alt captions, inline hide ca
     "Twenty practical tips worth trying this year.",
   );
 });
+
+test("cleans Japanese reader boilerplate, empty TOC paragraphs, datelines, and publisher tags without removing real prose", () => {
+  const story = "東京都内で新しい交通システムの試験運用が始まり、利用者からは移動時間の短縮を評価する声が上がっている。今後の拡大に向けて関係機関が検証を進めている。";
+
+  // 1. Google Search preferred-source callout (removed), editorial mention (kept).
+  assert.doesNotMatch(
+    cleanReaderHtml(`<p>${story}</p><p>Google検索で「毎日新聞」の記事を優先的に表示できます。</p>`, "Title"),
+    /優先的に表示できます/,
+  );
+  assert.match(
+    cleanReaderHtml(`<p>Google検索で情報を調べる利用者も多い。${story}</p>`, "Title"),
+    /Google検索で情報を調べる/,
+  );
+
+  // 2. Reading-time + publish-date header line.
+  const dated = cleanReaderHtml(`<p>12分で読める <time>公開日時：2027/01/01 10:00</time></p><p>${story}</p>`, "Title");
+  assert.doesNotMatch(dated, /12分で読める|公開日時/);
+  assert.match(dated, /新しい交通システム/);
+
+  // 3. Related-box leftovers and orphan recommendation heading (removed without list, kept with list).
+  const toyokeizai = cleanReaderHtml(`<p>${story}${story}</p><p>下に関連記事が続きます</p><h2>あなたにおすすめ</h2>`, "Title");
+  assert.doesNotMatch(toyokeizai, /下に関連記事が続きます|あなたにおすすめ/);
+  const withList = cleanReaderHtml(`<p>${story}${story}</p><h2>あなたにおすすめ</h2><ul><li><a href="https://example.jp/a">別記事A</a></li></ul>`, "Title");
+  assert.match(withList, /あなたにおすすめ/);
+
+  // 4. Series link and trailing orphan author heading (removed), author heading with bio (kept).
+  const itmediaTail = cleanReaderHtml(
+    `<p>${story}${story}</p><p><a href="https://www.itmedia.co.jp/news/series/1/">この連載の記事をもっと見る</a></p><p>この記事の著者</p>`,
+    "Title",
+  );
+  assert.doesNotMatch(itmediaTail, /この連載の記事をもっと見る|この記事の著者/);
+  const withBio = cleanReaderHtml(
+    `<p>${story}${story}</p><p>この記事の著者</p><p>山田太郎：テックライターとして活動。</p>`,
+    "Title",
+  );
+  assert.match(withBio, /この記事の著者/);
+  assert.match(withBio, /山田太郎/);
+
+  // 5. "Other articles by source" and WIRED-style trailing related pointer.
+  assert.doesNotMatch(
+    cleanReaderHtml(`<p>${story}${story}</p><p>仙台放送の他の記事</p>`, "Title"),
+    /仙台放送の他の記事/,
+  );
+  assert.doesNotMatch(
+    cleanReaderHtml(`<p>${story}${story}</p><p>※『WIRED』による<a href="https://wired.jp/tag/space/">宇宙の関連記事はこちら</a>。</p>`, "Title"),
+    /関連記事はこちら/,
+  );
+
+  // 6. Empty TOC `<p>目次</p>` removed; TOC followed by a list stays.
+  assert.doesNotMatch(cleanReaderHtml(`<p>目次</p><p>${story}</p>`, "Title"), /目次/);
+  assert.match(cleanReaderHtml(`<p>目次</p><ul><li><a href="#s1">概要</a></li></ul><p>${story}</p>`, "Title"), /目次/);
+
+  // 7. Bracketed publisher tag removed only when it matches the source host brand.
+  const matchedTag = cleanReaderHtml(`<p>[ITmedia]</p><p>${story}</p>`, "Title", {}, null, "https://www.itmedia.co.jp/news/article/2612/31/1/");
+  assert.doesNotMatch(matchedTag, /\[ITmedia\]/);
+  const unmatchedTag = cleanReaderHtml(`<p>[PR TIMES]</p><p>${story}</p>`, "Title", {}, null, "https://www.itmedia.co.jp/news/article/2612/31/1/");
+  assert.match(unmatchedTag, /\[PR TIMES\]/);
+});
