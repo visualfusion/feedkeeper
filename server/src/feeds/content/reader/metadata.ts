@@ -9,7 +9,6 @@ import {
   JA_PUBLISH_DATELINE,
   PLACEHOLDER,
   READING_TIME_ONLY,
-  TAIL_CHARACTERS,
   isEmptyBylineMetadata,
   leafBlocks,
   normalized,
@@ -278,7 +277,7 @@ export function cleanBylinesAndMetadata(root: DocumentFragment, ctx: ReaderConte
       // A short category link next to the date ("2026年11月17日 17時54分 AI") is the section chip of the dateline.
       const chips = [...block.querySelectorAll("a")].map(anchor => flat(anchor.textContent));
       const unlinked = chips.length > 0 && chips.every(chip => chip.length <= 30) ? flat(chips.reduce((left, chip) => (chip ? left.replace(chip, "") : left), rest)) : rest;
-      if (/^[（(\[]?\s*(?:am|on|news|ニュース|公開|更新|配信|nachrichten|stand|zuletzt aktualisiert|aktualisiert|ver(ö|oe)ffentlicht|updated|published|posted)?\s*[:·|•-]*\s*[）)\]]?$/i.test(unlinked)) { drop(block, "dateline"); continue; }
+      if (/^[（([]?\s*(?:am|on|news|ニュース|公開|更新|配信|nachrichten|stand|zuletzt aktualisiert|aktualisiert|ver(ö|oe)ffentlicht|updated|published|posted)?\s*[:·|•-]*\s*[）)\]]?$/i.test(unlinked)) { drop(block, "dateline"); continue; }
     }
     const anchors = block.querySelectorAll("a");
     if (!block.closest("details") && text.length <= 60 && anchors.length === 1 && anchors[0].getAttribute("href")?.startsWith("#") && flat(anchors[0].textContent) === text) {
