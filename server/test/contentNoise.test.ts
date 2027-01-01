@@ -1592,3 +1592,13 @@ test("cleans podcast privacy/AdChoices footers, bare trailing WP footers, empty 
   assert.match(bareWp, /local-first software/);
   assert.doesNotMatch(bareWp, /first appeared on|Example Podcast Network/);
 });
+
+test("strips parenthesized Japanese update datelines near the start of an article", () => {
+  const jaBody = "<p>強風の影響でJRの路線では、午後5時半ごろの時点で運転を見合わせている区間があります。JR東日本によりますと、宇都宮線は宇都宮駅と黒磯駅の間の上下線で運転を見合わせています。</p>";
+  const cleaned = cleanReaderHtml(
+    `<p>(<time datetime="2027-01-01T18:15:43+09:00">2027年1月1日 18:15</time>更新)</p>${jaBody}`,
+    "首都圏の鉄道",
+  );
+  assert.doesNotMatch(cleaned, /2027年1月1日|更新\)/);
+  assert.match(cleaned, /強風の影響でJRの路線では/);
+});

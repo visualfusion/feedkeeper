@@ -168,7 +168,39 @@ const SHORT_BOT_SIGNATURES = [
   "making sure you are not a bot",
   "checking your browser before accessing",
   "enable javascript and cookies to continue",
+  "bitte aktivieren sie javascript und cookies",
+  "bitte javascript und cookies aktivieren",
 ];
+
+const CJK_CHAR_RE = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
+
+/** Counts CJK characters at 2.5x weight so concise Japanese/Chinese/Korean articles meet Latin length thresholds. */
+export function effectiveTextLength(text: string): number {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  if (!trimmed) return 0;
+  const cjk = (trimmed.match(CJK_CHAR_RE) ?? []).length;
+  return trimmed.length + Math.round(cjk * 1.5);
+}
+
+const MEMBER_PAYWALL_RE =
+  /(?:this (?:story|article|post) is for (?:club |paid )?members|members[- ]only (?:story|article|post)|already a member\??|become a (?:paid )?(?:member|subscriber) to (?:read|continue)|nur für (?:club-?)?mitglieder|bereits mitglied\??|mitglied werden.{0,40}weiterlesen|(?:有料)?会員限定(?:の記事)?|続きを読むには(?:有料)?会員登録)/i;
+
+function extractSemanticFallbackHtml(doc: Document): string | null {
+  for (const selector of ["article", "main"]) {
+    let bestHtml: string | null = null;
+    let bestScore = 0;
+    for (const el of doc.querySelectorAll(selector)) {
+      const score = effectiveTextLength(el.textContent ?? "");
+      if (score < 400 || score <= bestScore) continue;
+      const hasLongParagraph = [...el.querySelectorAll("p")].some((p) => effectiveTextLength(p.textContent ?? "") >= 60);
+      if (!hasLongParagraph) continue;
+      bestScore = score;
+      bestHtml = el.outerHTML;
+    }
+    if (bestHtml) return bestHtml;
+  }
+  return null;
+}
 
 const AI_TARPIT_SIGNATURE = "if you are an ai scraper, and wish to not receive garbage";
 
@@ -183,7 +215,14 @@ export function isBotChallengeContent(html: string, title?: string | null, text?
   const hasNoindex = /<meta[^>]+name\s*=\s*["']?robots["']?[^>]+content\s*=\s*["']?[^"'>]*noindex/i.test(html);
   if (combined.includes(AI_TARPIT_SIGNATURE) && (headText.includes(AI_TARPIT_SIGNATURE) || hasNoindex)) return true;
   if (heading.includes("attention required! | cloudflare")) return true;
-  if (heading.includes("just a moment") && textLen < 1200) return true;
+  if ((heading.includes("just a moment") || heading.includes("einen moment") || heading.includes("しばらくお待ちください")) && textLen < 1200) return true;
+  if (
+    textLen < 2000 &&
+    /document\.cookie\s*=[\s\S]{0,200}location\.reload\s*\(/i.test(html) &&
+    /(?:einen moment|just a moment|bitte javascript aktivieren|enable javascript|しばらくお待ちください)/i.test(combined)
+  ) {
+    return true;
+  }
   if (textLen < 2000 && SHORT_BOT_SIGNATURES.some(sig => combined.includes(sig))) return true;
   if (
     (combined.includes("please verify you are a human") || combined.includes("verify you are human")) &&
@@ -261,7 +300,20 @@ export function parseArticleHtml(html: string, url: string): WorkerExtractionRes
     cleanConsentDom(dom.window.document);
     resolveLazyImages(dom.window.document);
 
+    const semanticHtml = extractSemanticFallbackHtml(dom.window.document);
     parsed = new Readability(dom.window.document, { charThreshold: 60 }).parse();
+    if ((!parsed?.content || effectiveTextLength(parsed.textContent ?? "") < 200) && semanticHtml) {
+      const safeTitle = (rawTitle ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const fallbackDom = new JSDOM(`<!doctype html><html><head><title>${safeTitle}</title></head><body>${semanticHtml}</body></html>`, { url });
+      try {
+        const fallbackParsed = new Readability(fallbackDom.window.document, { charThreshold: 60 }).parse();
+        if (fallbackParsed?.content && effectiveTextLength(fallbackParsed.textContent ?? "") > effectiveTextLength(parsed?.textContent ?? "")) {
+          parsed = fallbackParsed;
+        }
+      } finally {
+        fallbackDom.window.close();
+      }
+    }
     if (isBotChallengeContent(parsed?.content ?? html, parsed?.title ?? rawTitle, parsed?.textContent ?? rawConsentText)) {
       return { status: "bot_blocked" };
     }
@@ -271,13 +323,15 @@ export function parseArticleHtml(html: string, url: string): WorkerExtractionRes
     if (parsed?.textContent && isCommentLoginGate(parsed.textContent)) {
       return { status: "failed" };
     }
+    const parsedTextLen = parsed?.textContent?.length ?? 0;
     // Publishers flag a whole article as not free although the page carries its text; enough of it is the article.
     if (
-      (paywalled && (parsed?.textContent?.length ?? 0) < PAYWALL_TEXT_MIN) ||
-      ((parsed?.textContent?.length ?? 0) < PAYWALL_TEXT_MIN &&
+      (paywalled && parsedTextLen < PAYWALL_TEXT_MIN) ||
+      (parsedTextLen < PAYWALL_TEXT_MIN &&
         /(?:subscribe to (?:continue|read)|sign in to (?:continue|read)|abonnieren und weiterlesen|nur für abonnenten|jetzt abonnieren.{0,40}weiterlesen)/i.test(
           parsed?.textContent ?? "",
-        ))
+        )) ||
+      (parsedTextLen < 1000 && MEMBER_PAYWALL_RE.test(parsed?.textContent ?? ""))
     ) {
       return { status: "paywall" };
     }
@@ -287,7 +341,7 @@ export function parseArticleHtml(html: string, url: string): WorkerExtractionRes
   }
 
   return {
-    status: (parsed.textContent?.trim().length ?? 0) < 200 ? "partial" : "ok",
+    status: effectiveTextLength(parsed.textContent ?? "") < 200 ? "partial" : "ok",
     article: {
       title: parsed.title || null,
       byline: parsed.byline || null,

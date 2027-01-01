@@ -1,4 +1,5 @@
 import { extractArticle, isCachedBotChallenge, isCachedCommentLoginGate, isCachedConsentSnippet } from "./extractor.js";
+import { effectiveTextLength } from "./extractorParser.js";
 import { hasUserCapability } from "../auth/capabilities.js";
 import { db } from "../db/index.js";
 import { articleWorkPool, ArticleWorkBusyError, ArticleAccessDeniedError, ArticleHostBusyError } from "./articleWorkPool.js";
@@ -87,8 +88,8 @@ export async function executeFullText(userId: number, itemId: number, force: boo
     const current = findItemById(itemId);
     if (!current || current.link !== item.link) return { ok: false, error: "item_not_found" };
     const cleanedHtml = readerHtml(result.article.contentHtml, current.title, current.author, current.link) ?? result.article.contentHtml;
-    const cleanedLen = articleText(cleanedHtml).length;
-    const rawTextLen = result.article.plainTextLength ?? articleText(result.article.contentHtml).length;
+    const cleanedLen = effectiveTextLength(articleText(cleanedHtml));
+    const rawTextLen = result.article.plainTextLength ?? effectiveTextLength(articleText(result.article.contentHtml));
     if (cleanedLen < 200) {
       const status = rawTextLen >= 200 && cleanedLen < 50 ? "consent_wall" : "partial";
       recordAttempt(itemId, status);
