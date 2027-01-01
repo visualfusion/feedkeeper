@@ -1,5 +1,6 @@
 import { contentMetadata, readerHtml } from "../../feeds/articleContent.js";
 import { cleanSnippet } from "../../feeds/contentNoise.js";
+import { discussionProviderForItem } from "../../feeds/discussions.js";
 import { leadOf } from "../../feeds/lead.js";
 import { db } from "../../db/index.js";
 import type { MediaPositionEntry } from "../../feeds/mediaPosition.js";
@@ -45,6 +46,7 @@ export function serializeItem(
     author: row.author ?? null,
     url: row.link,
     commentsUrl: row.comments_url ?? null,
+    discussionProvider: discussionProviderForItem(row),
     publishedAt: row.published_at,
     addedAt: row.created_at,
     snippet: cleanSnippet(row.content_snippet, row.title),

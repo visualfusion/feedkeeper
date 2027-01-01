@@ -762,6 +762,19 @@ function extractXmlWebSubLinks(parsed: CustomFeed): { hubUrl?: string; selfUrl?:
   return { ...(hubUrl ? { hubUrl } : {}), ...(selfUrl ? { selfUrl } : {}) };
 }
 
+function lemmyExternalLink(link: string | null | undefined, commentsUrl: string | null, enclosure: unknown): string | null {
+  if (!link || !commentsUrl || link !== commentsUrl || !isRecord(enclosure)) return null;
+  try {
+    const parsed = new URL(commentsUrl);
+    if (!/^\/post\/\d{1,12}\/?$/.test(parsed.pathname)) return null;
+  } catch {
+    return null;
+  }
+  const type = typeof enclosure.type === "string" ? enclosure.type.toLowerCase().split(";")[0]?.trim() : "";
+  if (type !== "text/html") return null;
+  return asHttpUrl(enclosure.url) ?? null;
+}
+
 export async function parseFeedBody(body: string): Promise<ParsedFeed> {
   if (body.trimStart().startsWith("{")) {
     return parseJsonFeed(body);
@@ -796,17 +809,20 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
         ? item.contentSnippet
         : undefined;
       const rawSnippet = feedSnippet ?? plainSnippetFrom(rawHtmlBase ?? undefined) ?? mediaDescription ?? enhanced.caption ?? undefined;
+      const commentsUrl = extractXmlCommentsUrl(item);
+      const rawLink = itemLink(item);
+      const resolvedLink = lemmyExternalLink(rawLink, commentsUrl, item.enclosure) ?? rawLink;
       return {
         guid: itemGuid({ ...item, title: itemTitle }),
         title: itemTitle,
-        link: itemLink(item),
+        link: resolvedLink,
         contentSnippet: decodeEntities(rawSnippet) ?? undefined,
         contentHtml: enhanced.html ?? (mediaDescription ? escapePlainDescriptionHtml(mediaDescription) : null),
         publishedAt: normalizePublishedAt(item.isoDate ?? item.pubDate) ?? undefined,
         imageUrl: extractXmlImageUrl(item),
         authors: [item.creator, item.author],
         ...extractXmlMedia(item),
-        commentsUrl: extractXmlCommentsUrl(item),
+        commentsUrl,
       };
     }),
   };
