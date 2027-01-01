@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.68.1] - 2027-01-01
+
+### Fixed
+- Offloaded background lead backfill from the main thread to the worker pool so version bumps no longer stall HTTP requests or health checks on large databases.
+- Served previously stored leads while a lead-version backfill is in progress instead of recomputing them synchronously during API sync requests or unchanged feed polls.
+
 ## [0.68.0] - 2027-01-01
 
 ### Added
