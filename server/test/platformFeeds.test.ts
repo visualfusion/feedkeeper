@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   applePodcastCountry,
   applePodcastId,
+  canonicalPlatformFeedUrl,
   fediverseFeedCandidate,
   feedUrlFromAppleLookup,
   peerTubeFeedFromHtml,
@@ -131,12 +132,50 @@ test("an Apple Podcasts address gives the show's id and the lookup answer its fe
   assert.equal(feedUrlFromAppleLookup("not json"), null);
 });
 
-test("unsupported platforms (X and Reddit) are identified for clear user feedback", () => {
+test("unsupported platforms (X, Reddit and Feedly pseudo-URLs) are identified for clear user feedback", () => {
   assert.equal(unsupportedPlatformReason(new URL("https://x.com/visualfusion")), "x");
   assert.equal(unsupportedPlatformReason(new URL("https://twitter.com/visualfusion")), "x");
   assert.equal(unsupportedPlatformReason(new URL("https://mobile.twitter.com/visualfusion")), "x");
   assert.equal(unsupportedPlatformReason(new URL("https://www.reddit.com/r/apple")), "reddit");
   assert.equal(unsupportedPlatformReason(new URL("https://old.reddit.com/r/swift")), "reddit");
+  assert.equal(unsupportedPlatformReason(new URL("https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5")), "feedly");
+  assert.equal(unsupportedPlatformReason(new URL("https://feedly.com/f/alert/95406669-9967-4a76-92b6-b4b40a066b13")), "feedly");
+  assert.equal(unsupportedPlatformReason(new URL("https://feedproxy.feedly.com/dba27ba2-e4b2-4f32-a0de-4e78ebebee90")), "feedly");
+  assert.equal(unsupportedPlatformReason(new URL("https://www.feedly.com/i/subscription/feed/https://example.com")), "feedly");
+  assert.equal(unsupportedPlatformReason(new URL("https://cloud.feedly.com/v3/streams/contents")), "feedly");
+  assert.equal(unsupportedPlatformReason(new URL("https://blog.feedly.com/feed/")), null);
   assert.equal(unsupportedPlatformReason(new URL("https://mastodon.social/@visualfusion")), null);
   assert.equal(unsupportedPlatformReason(new URL("https://bsky.app/profile/visualfusion.de")), null);
+});
+
+test("canonicalPlatformFeedUrl deterministically rewrites page URLs without touching direct feeds or article URLs", () => {
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://www.youtube.com/channel/UC_x5XG1OV2P6uZZ5FSM9Ttw")),
+    "https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://www.youtube.com/playlist?list=PLrEnWoR732-BHrPp_Pm8_VleD68f9s14-")),
+    "https://www.youtube.com/feeds/videos.xml?playlist_id=PLrEnWoR732-BHrPp_Pm8_VleD68f9s14-",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://github.com/visualfusion/feedkeeper")),
+    "https://github.com/visualfusion/feedkeeper/releases.atom",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://bsky.app/profile/bsky.app")),
+    "https://bsky.app/profile/bsky.app/rss",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://substack.com/@platformer")),
+    "https://platformer.substack.com/feed",
+  );
+  assert.equal(
+    canonicalPlatformFeedUrl(new URL("https://platformer.substack.com/")),
+    "https://platformer.substack.com/feed",
+  );
+
+  // Direct feeds and article links stay untouched.
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://github.com/visualfusion/feedkeeper/releases.atom")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://platformer.substack.com/p/some-post")), null);
 });

@@ -272,3 +272,56 @@ test("detects bot challenges, AI tarpits and comment login gates", async () => {
   assert.doesNotMatch(okResult.article.contentHtml, /In order to comment/);
   assert.match(okResult.article.contentHtml, /concrete facts and analysis/);
 });
+
+test("uses semantic <article> fallback, CJK length weighting, DE/JA bot challenges, and member paywall detection", async () => {
+  const { parseArticleHtml, effectiveTextLength } = await import("../src/feeds/extractorParser.js");
+
+  // 1. Semantic <article> fallback when outer wrapper carries Readability unlikelyCandidates classes (e.g. sw-page-header).
+  const bodyPara = "Cybersecurity startup raises significant capital to expand engineering teams across Europe and Japan. ".repeat(6);
+  const wrappedHtml =
+    `<html><head><title>Funding Report</title></head><body>` +
+    `<div class="sw-page-header"><article><header><h1>Funding Report</h1></header><div class="post-body"><p>${bodyPara}</p></div></article></div>` +
+    `</body></html>`;
+  const wrappedResult = parseArticleHtml(wrappedHtml, "https://example.test/funding");
+  assert.equal(wrappedResult.status, "ok");
+  assert.match(wrappedResult.article.contentHtml, /raises significant capital/);
+
+  // 2. CJK-weighted length accepts concise Japanese news bulletins (~110 chars) while keeping stubs partial.
+  const jaShort = "強風の影響でJRの路線では、午後5時半ごろの時点で運転を見合わせている区間があります。JR東日本によりますと、宇都宮線は宇都宮駅と黒磯駅の間の上下線で運転を見合わせており、運転再開の見込みは立っていません。";
+  assert.ok(effectiveTextLength(jaShort) >= 200);
+  const jaResult = parseArticleHtml(`<html><body><article><p>${jaShort}</p></article></body></html>`, "https://example.test/ja-news");
+  assert.equal(jaResult.status, "ok");
+  const jaStub = parseArticleHtml("<html><body><article><p>短いニュースの冒頭だけです。</p></article></body></html>", "https://example.test/ja-stub");
+  assert.equal(jaStub.status, "partial");
+
+  // 3. German JS-cookie reload bot challenge -> bot_blocked.
+  const deChallenge =
+    `<html><head><title>Example</title></head><body><p>Einen Moment…</p><p>Bitte JavaScript aktivieren.</p>` +
+    `<script>document.cookie="vis_pass=2027-01-01; path=/";if(document.cookie.indexOf("vis_pass")>-1){location.reload();}</script></body></html>`;
+  assert.equal(parseArticleHtml(deChallenge, "https://example.test/de-bot").status, "bot_blocked");
+
+  // 4. Member-only paywall gate -> paywall; long free article mentioning membership in footer -> ok.
+  const memberGate =
+    `<html><body><article><p>This Story is for Club Members. Get weekly newsletters, exclusive stories, member downloads, and ad-free podcasts. See Plans. Already a member? Log in.</p></article></body></html>`;
+  assert.equal(parseArticleHtml(memberGate, "https://example.test/club").status, "paywall");
+  const freeWithMemberFooter =
+    `<html><body><article><p>${bodyPara}${bodyPara}</p><p>Already a member? Manage your account.</p></article></body></html>`;
+  assert.equal(parseArticleHtml(freeWithMemberFooter, "https://example.test/free").status, "ok");
+
+  // 5. Semantic fallback recovers .instapaper_body and [itemprop="articleBody"] behind unlikely wrapper classes.
+  const instapaperHtml =
+    `<html><head><title>Research Note</title></head><body>` +
+    `<div class="sidebar-wrapper"><div class="PostsPage-postContent instapaper_body"><p>${bodyPara}${bodyPara}</p></div></div>` +
+    `</body></html>`;
+  const instapaperResult = parseArticleHtml(instapaperHtml, "https://example.test/research");
+  assert.equal(instapaperResult.status, "ok");
+  assert.match(instapaperResult.article.contentHtml, /raises significant capital/);
+
+  const schemaBodyHtml =
+    `<html><head><title>Schema Story</title></head><body>` +
+    `<div class="modal-overlay"><div itemprop="articleBody"><p>${bodyPara}${bodyPara}</p></div></div>` +
+    `</body></html>`;
+  const schemaResult = parseArticleHtml(schemaBodyHtml, "https://example.test/schema");
+  assert.equal(schemaResult.status, "ok");
+  assert.match(schemaResult.article.contentHtml, /raises significant capital/);
+});

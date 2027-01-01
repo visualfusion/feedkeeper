@@ -6,6 +6,7 @@ import { isVideoTeaser } from "./content/noise/videoTeasers.js";
 import { isBlueskyPostUrl } from "./bluesky.js";
 import { isMastodonPostUrl } from "./mastodon.js";
 import { cleanReaderHtml, cleanSnippet, derivedText } from "./contentNoise.js";
+import { effectiveTextLength } from "./extractorParser.js";
 import { cleanReaderHtmlInWorker, type ReaderHtmlTaskItem } from "./extractorPool.js";
 
 /**
@@ -223,7 +224,8 @@ export function sourceText(item: Item) {
 
 /** Prefer existing substantive publisher text over a shorter extracted teaser. */
 export function improvesContent(item: Item, extracted: string, extractedTextLength?: number): boolean {
-  const candidate = extractedTextLength ?? articleText(extracted).length;
-  const existing = articleText(item.full_content_html || item.content_html).length;
-  return candidate >= 200 && candidate >= existing * 0.9;
+  const candidate = effectiveTextLength(articleText(extracted));
+  const existing = effectiveTextLength(articleText(item.full_content_html || item.content_html));
+  const effectiveCandidate = extractedTextLength !== undefined ? Math.max(candidate, extractedTextLength) : candidate;
+  return effectiveCandidate >= 200 && effectiveCandidate >= existing * 0.9;
 }

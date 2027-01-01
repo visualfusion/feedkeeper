@@ -1,4 +1,4 @@
-import { isCachedConsentSnippet } from "./extractor.js";
+import { isCachedBotChallenge, isCachedCommentLoginGate, isCachedConsentSnippet } from "./extractor.js";
 import { refreshLead } from "./lead.js";
 import { db } from "../db/index.js";
 import { hasUserCapability } from "../auth/capabilities.js";
@@ -138,6 +138,7 @@ const listeners = new Map<number, Set<Listener>>();
 let listenerCount = 0;
 let timer: NodeJS.Timeout | undefined;
 let seedTimer: NodeJS.Timeout | undefined;
+let repairTimer: NodeJS.Timeout | undefined;
 let stopping = false;
 let scheduled = false;
 let lastScheduledAt = 0;
@@ -345,6 +346,55 @@ export async function runFullTextQueue(): Promise<void> {
   pump();
   await Promise.all(active.values());
 }
+const CACHE_REPAIR_BATCH = 500;
+const CACHE_REPAIR_PAUSE_MS = 50;
+
+function scheduleFullTextCacheRepair(): void {
+  if (repairTimer) return;
+  const maxId = (db.prepare<[], { maxId: number }>("SELECT COALESCE(MAX(id), 0) AS maxId FROM items").get()?.maxId) ?? 0;
+  if (maxId <= 0) return;
+  let cursor = 0;
+  const step = () => {
+    repairTimer = undefined;
+    if (stopping) return;
+    const upper = Math.min(cursor + CACHE_REPAIR_BATCH, maxId);
+    const rows = db.prepare<[number, number], { id: number; full_content_html: string }>(
+      "SELECT id, full_content_html FROM items WHERE id > ? AND id <= ? AND full_content_html IS NOT NULL",
+    ).all(cursor, upper);
+    const consentIds: number[] = [];
+    const blockedIds: number[] = [];
+    for (const row of rows) {
+      if (isCachedConsentSnippet(row.full_content_html)) {
+        consentIds.push(row.id);
+      } else if (
+        row.full_content_html.length < 2500 &&
+        (isCachedBotChallenge(row.full_content_html) || isCachedCommentLoginGate(row.full_content_html))
+      ) {
+        blockedIds.push(row.id);
+      }
+    }
+    if (consentIds.length > 0 || blockedIds.length > 0) {
+      db.transaction(() => {
+        for (const id of consentIds) {
+          db.prepare("UPDATE items SET full_content_html=NULL,extraction_status='pending',extraction_retry_at=NULL WHERE id=?").run(id);
+          refreshLead(id);
+        }
+        for (const id of blockedIds) {
+          db.prepare("UPDATE items SET full_content_html=NULL,extraction_status='failed',extraction_retry_at=NULL,content_revision=content_revision+1 WHERE id=?").run(id);
+          refreshLead(id);
+        }
+      })();
+    }
+    cursor = upper;
+    if (cursor < maxId && !stopping) {
+      repairTimer = setTimeout(step, CACHE_REPAIR_PAUSE_MS);
+      repairTimer.unref();
+    }
+  };
+  repairTimer = setTimeout(step, 5_000);
+  repairTimer.unref();
+}
+
 export function startFullTextScheduler(): NodeJS.Timeout {
   if (seedTimer) return seedTimer;
   stopping = false;
@@ -356,21 +406,16 @@ export function startFullTextScheduler(): NodeJS.Timeout {
     scheduleFullTexts(); wake();
     console.log(JSON.stringify({ event: "fulltext_queue", ...fullTextMetrics(), pausedHosts: pruneFullTextBlocks() }));
   };
-  // Repair old consent-only caches once; the normal bounded planner performs network work.
-  const cached = db.prepare<[], { id: number; full_content_html: string }>("SELECT id,full_content_html FROM items WHERE full_content_html IS NOT NULL AND (lower(full_content_html) LIKE '%cookie%' OR lower(full_content_html) LIKE '%consent%') LIMIT 100").all();
-  db.transaction(() => {
-    for (const item of cached) if (isCachedConsentSnippet(item.full_content_html)) {
-      db.prepare("UPDATE items SET full_content_html=NULL,extraction_status='pending',extraction_retry_at=NULL WHERE id=?").run(item.id);
-      refreshLead(item.id);
-    }
-  })();
+  scheduleFullTextCacheRepair();
   tick(); seedTimer = setInterval(tick, 15_000); seedTimer.unref(); return seedTimer;
 }
 export async function stopFullTextScheduler() {
   stopping = true;
   if (timer) clearTimeout(timer);
   if (seedTimer) clearInterval(seedTimer);
+  if (repairTimer) clearTimeout(repairTimer);
   seedTimer = undefined;
+  repairTimer = undefined;
   for (const id of listeners.keys()) finishListeners(id, { ok: false, error: "queue_full" });
   deferrals.clear();
   await articleWorkPool().close();

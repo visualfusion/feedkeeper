@@ -2,7 +2,6 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 import { config } from "../config.js";
 import { db } from "../db/index.js";
 import { articleText } from "./articleContent.js";
-import { LEAD_VERSION } from "./contentNoise.js";
 import { prepareLeadsInWorker, type PreparedLead } from "./extractorPool.js";
 import { isAvatarImageUrl } from "./feedParser.js";
 import { largerHeroImage, preferLargerImage } from "./heroImage.js";
@@ -530,10 +529,8 @@ function createItemBatchUpserter(feedId: number): (rows: UpsertItemInput[]) => n
             (row.link !== undefined && row.link !== previous.link) ||
             (row.title !== undefined && row.title !== previous.title) ||
             (!keptPrevious && row.contentSnippet !== undefined && row.contentSnippet !== previous.content_snippet);
-          if (previous.lead_version !== LEAD_VERSION || (leadChanged && !previous.full_content_html)) refreshLead(previous.id);
+          if (leadChanged && !previous.full_content_html) refreshLead(previous.id);
           else if (leadChanged) refreshGalleryClassification(previous.id);
-        } else if (previous.lead_version !== LEAD_VERSION && !previous.full_content_html) {
-          refreshLead(previous.id);
         }
       }
     }
@@ -1215,6 +1212,89 @@ export function repairEncodedText(): number {
     }
   })();
   return fixed;
+}
+
+const ENCODED_REPAIR_WINDOW = 2_000;
+const ENCODED_REPAIR_PAUSE_MS = 50;
+let encodedRepairTimer: NodeJS.Timeout | undefined;
+let encodedRepairStopped = false;
+
+/** Sweeps feeds/subscriptions once and items in primary-key windows so startup never blocks HTTP listening. */
+export function startEncodedTextRepair(): void {
+  if (encodedRepairTimer) return;
+  encodedRepairStopped = false;
+  let fixed = 0;
+  let cursor = 0;
+  let maxId = 0;
+  let initialized = false;
+  const step = () => {
+    encodedRepairTimer = undefined;
+    if (encodedRepairStopped) return;
+    if (!initialized) {
+      initialized = true;
+      db.transaction(() => {
+        for (const feed of db.prepare<[], { id: number; title: string }>("SELECT id, title FROM feeds WHERE title LIKE '%&%;%'").all()) {
+          const title = decodeEntities(feed.title);
+          if (title !== feed.title) {
+            db.prepare("UPDATE feeds SET title = ? WHERE id = ?").run(title, feed.id);
+            fixed++;
+          }
+        }
+        for (const sub of db.prepare<[], { id: number; label: string }>("SELECT id, label FROM subscriptions WHERE label LIKE '%&%;%'").all()) {
+          const label = decodeEntities(sub.label);
+          if (label !== sub.label) {
+            db.prepare("UPDATE subscriptions SET label = ? WHERE id = ?").run(label, sub.id);
+            fixed++;
+          }
+        }
+      })();
+      maxId = (db.prepare<[], { maxId: number }>("SELECT COALESCE(MAX(id), 0) AS maxId FROM items").get()?.maxId) ?? 0;
+      if (maxId <= 0) {
+        if (fixed > 0) console.log(`[db] decoded HTML entities in ${fixed} stored items`);
+        return;
+      }
+    }
+    const upper = Math.min(cursor + ENCODED_REPAIR_WINDOW, maxId);
+    const rows = db
+      .prepare<[number, number], { id: number; title: string | null; content_snippet: string | null; link: string | null }>(
+        `SELECT id, title, content_snippet, link FROM items
+         WHERE id > ? AND id <= ?
+           AND (title LIKE '%&%;%' OR title LIKE '%<%>%' OR content_snippet LIKE '%&%;%' OR link LIKE 'https://www.google.%/url?%')`,
+      )
+      .all(cursor, upper);
+    if (rows.length > 0) {
+      const update = db.prepare("UPDATE items SET title = ?, content_snippet = ?, link = ? WHERE id = ?");
+      db.transaction(() => {
+        for (const row of rows) {
+          const title = row.title === null ? null : (plainTitle(row.title) ?? row.title);
+          const snippet = decodeEntities(row.content_snippet);
+          const link = unwrapRedirectLink(row.link);
+          if (title !== row.title || snippet !== row.content_snippet || link !== row.link) {
+            update.run(title, snippet ?? null, link ?? null, row.id);
+            refreshLead(row.id);
+            fixed++;
+          }
+        }
+      })();
+    }
+    cursor = upper;
+    if (cursor < maxId && !encodedRepairStopped) {
+      encodedRepairTimer = setTimeout(step, ENCODED_REPAIR_PAUSE_MS);
+      encodedRepairTimer.unref();
+    } else if (fixed > 0) {
+      console.log(`[db] decoded HTML entities in ${fixed} stored items`);
+    }
+  };
+  encodedRepairTimer = setTimeout(step, 3_000);
+  encodedRepairTimer.unref();
+}
+
+export function stopEncodedTextRepair(): void {
+  encodedRepairStopped = true;
+  if (encodedRepairTimer) {
+    clearTimeout(encodedRepairTimer);
+    encodedRepairTimer = undefined;
+  }
 }
 
 // ---------------------------------------------------------------------------

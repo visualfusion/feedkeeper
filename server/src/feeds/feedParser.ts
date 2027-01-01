@@ -294,6 +294,7 @@ export function isAvatarImageUrl(url: string): boolean {
     const host = parsed.hostname.toLowerCase();
     return host === "avatars.githubusercontent.com" ||
       host.endsWith(".avatars.githubusercontent.com") ||
+      ((host === "gravatar.com" || host.endsWith(".gravatar.com")) && parsed.pathname.startsWith("/avatar/")) ||
       (host === "cdn.bsky.app" && parsed.pathname.startsWith("/img/avatar/")) ||
       parsed.pathname.includes("/accounts/avatars/");
   } catch {
@@ -790,7 +791,8 @@ export async function parseFeedBody(body: string): Promise<ParsedFeed> {
       const rawHtmlBase = item.contentEncoded ?? item["content:encoded"] ?? item.content ?? item.summary ?? null;
       const itemTitle = cleanItemTitle(item.title, feedTitle) ?? deriveTitleFromText(item.contentSnippet ?? rawHtmlBase ?? mediaDescription);
       const enhanced = enhanceStandaloneComicImage(rawHtmlBase, itemTitle);
-      const feedSnippet = typeof item.contentSnippet === "string" && item.contentSnippet.trim() !== ""
+      const hasRubyAnnotations = typeof rawHtmlBase === "string" && /<(?:rt|rp)\b/i.test(rawHtmlBase);
+      const feedSnippet = !hasRubyAnnotations && typeof item.contentSnippet === "string" && item.contentSnippet.trim() !== ""
         ? item.contentSnippet
         : undefined;
       const rawSnippet = feedSnippet ?? plainSnippetFrom(rawHtmlBase ?? undefined) ?? mediaDescription ?? enhanced.caption ?? undefined;

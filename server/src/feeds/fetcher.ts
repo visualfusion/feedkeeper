@@ -4,7 +4,8 @@ import { assertPublicFeedUrl } from "./blockedHosts.js";
 import { feedRequests, sourceHost, type RequestPriority } from "./requestGate.js";
 import { readPollSettings } from "./pollSettings.js";
 
-const MAX_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_RESPONSE_BYTES = 40 * 1024 * 1024; // 40 MB for large podcast and full-text feeds
+const MAX_HTML_RESPONSE_BYTES = 10 * 1024 * 1024; // 10 MB for HTML pages
 const MAX_REDIRECTS = 5;
 
 export class ResponseTooLargeError extends Error {
@@ -142,7 +143,7 @@ async function validateUrl(url: string, signal: AbortSignal): Promise<URL> {
 // its first slot in the shared gate, so a busy gate cannot use it up; waiting for a slot has its own limit (the poll attempt deadline).
 async function downloadPublic(
   url: string,
-  opts: { accept: string; maxBytes: number; etag?: string; lastModified?: string; signal?: AbortSignal; priority?: RequestPriority },
+  opts: { accept: string; maxBytes: number; maxHtmlBytes?: number; etag?: string; lastModified?: string; signal?: AbortSignal; priority?: RequestPriority },
 ): Promise<Download> {
   let currentUrl = url;
   let permanentChain = true;
@@ -181,6 +182,7 @@ async function downloadPublic(
           continue;
         }
         if (response.status === 304) {
+          feedRequests.clearThrottle(host);
           await response.body?.cancel();
           return {
             notModified: true,
@@ -206,16 +208,19 @@ async function downloadPublic(
         if (!response.ok) {
           let retryAt = parseRetryAfter(response.headers.get("retry-after"));
           if (response.status === 429 || response.status === 503) {
-            retryAt = Math.max(retryAt ?? 0, rateLimitUntil ?? 0, Date.now() + settings.rateLimitCooldownMs);
-            feedRequests.defer(host, retryAt);
+            retryAt = feedRequests.recordThrottle(host, settings.rateLimitCooldownMs, Math.max(retryAt ?? 0, rateLimitUntil ?? 0));
           }
           await response.body?.cancel();
           throw new FeedHttpError(response.status, retryAt, host, {
             retryAfter: response.headers.get("retry-after"), server: response.headers.get("server"), via: response.headers.get("via"),
           });
         }
+        const rawContentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+        const effectiveMaxBytes = opts.maxHtmlBytes !== undefined && /\b(?:text\/html|application\/xhtml\+xml)\b/.test(rawContentType)
+          ? Math.min(opts.maxBytes, opts.maxHtmlBytes)
+          : opts.maxBytes;
         const contentLength = response.headers.get("content-length");
-        if (contentLength && Number(contentLength) > opts.maxBytes) {
+        if (contentLength && Number(contentLength) > effectiveMaxBytes) {
           await response.body?.cancel();
           throw new ResponseTooLargeError();
         }
@@ -227,12 +232,13 @@ async function downloadPublic(
           const { done, value } = await reader.read();
           if (done) break;
           total += value.byteLength;
-          if (total > opts.maxBytes) {
+          if (total > effectiveMaxBytes) {
             await reader.cancel();
             throw new ResponseTooLargeError();
           }
           chunks.push(value);
         }
+        feedRequests.clearThrottle(host);
         const linkHints = parseWebSubLinkHeaders(response.headers.get("link"), currentUrl);
         return {
           cacheTtlMs: cacheLifetime(response.headers),
@@ -257,6 +263,7 @@ export async function fetchFeed(
   const download = await downloadPublic(url, {
     accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html, application/xhtml+xml;q=0.9, */*;q=0.5",
     maxBytes: MAX_RESPONSE_BYTES,
+    maxHtmlBytes: MAX_HTML_RESPONSE_BYTES,
     etag: opts.etag,
     lastModified: opts.lastModified,
     signal: opts.signal,

@@ -101,3 +101,11 @@ test("content preparation preserves text, tracks failures and synchronizes revis
     setCapabilitiesProvider(provider);
   } finally { await new Promise<void>(resolve => source.close(() => resolve())); }
 });
+
+test("improvesContent uses CJK length weighting for concise Japanese articles", async () => {
+  const { improvesContent } = await import("../src/feeds/articleContent.js");
+  const jaFull = "<p>強風の影響でJRの路線では、午後5時半ごろの時点で運転を見合わせている区間があります。JR東日本によりますと、宇都宮線は宇都宮駅と黒磯駅の間の上下線で運転を見合わせており、運転再開の見込みは立っていません。</p>";
+  const jaItem = { content_html: "<p>強風の影響で運転見合わせ。</p>", full_content_html: null } as unknown as Parameters<typeof improvesContent>[0];
+  assert.equal(improvesContent(jaItem, jaFull), true);
+  assert.equal(improvesContent(jaItem, "<p>Too short Latin stub.</p>"), false);
+});

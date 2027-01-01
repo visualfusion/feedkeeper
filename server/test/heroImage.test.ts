@@ -78,3 +78,24 @@ test("signed CDN variants match across signatures and social overlays do not ove
   assert.equal(largerHeroImage(gu700, "<p>Text without img</p>", null, [guOverlay]), null);
 });
 
+test("path-width CDN variants like BBC ichef upgrade while date paths are ignored", () => {
+  const small = "https://ichef.bbci.co.uk/ace/ws/240/cpsprodpb/f199/live/abc.png";
+  const large = "https://ichef.bbci.co.uk/ace/ws/800/cpsprodpb/f199/live/abc.png.webp";
+  assert.equal(largerHeroImage(small, `<img src="${large}">`, null), large);
+  assert.equal(imageVariant("https://example.test/uploads/2026/12/photo.jpg"), null);
+});
+
+test("named WxH thumbnails like wide__148x84 match and upgrade cleanly", () => {
+  const small = "https://img.example.test/news/2027-01/story-image-group/wide__148x84";
+  const large = "https://img.example.test/news/2027-01/story-image-group/wide__1300x731";
+  assert.equal(imageVariant(small)?.key, imageVariant(large)?.key);
+  assert.equal(largerHeroImage(small, `<img src="${large}">`, null), large);
+});
+
+test("rejects generic -default images and WordPress theme logos while keeping editorial photos", () => {
+  assert.equal(isGenericPlaceholderImageUrl("https://www.presseportal.de/some-default.jpg"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://www.lawblog.de/wp-content/themes/lawblog-neu/logo.png"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/wp-content/themes/news/site-logo.webp"), true);
+  assert.equal(isGenericPlaceholderImageUrl("https://example.test/wp-content/uploads/2026/12/article-photo.jpg"), false);
+});
+

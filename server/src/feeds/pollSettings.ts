@@ -3,19 +3,29 @@ import { APP_VERSION } from "../version.js";
 export const DEFAULT_POLL_USER_AGENT = `Mozilla/5.0 (compatible; FeedKeeper/${APP_VERSION}; +https://github.com/visualfusion/feedkeeper)`;
 export const PLAIN_POLL_USER_AGENT = `FeedKeeper/${APP_VERSION} (+https://github.com/visualfusion/feedkeeper)`;
 
+/** Converts `Mozilla/5.0 (compatible; Product/Ver; +https://...)` into `Product/Ver (+https://...)` for 403 fallback. */
+export function derivePlainUserAgent(ua: string): string | null {
+  const match = /^Mozilla\/5\.0\s*\(\s*compatible;\s*([^;)]+?)\s*;\s*(\+https?:\/\/[^)]+)\s*\)$/i.exec(ua.trim());
+  if (!match) return null;
+  return `${match[1].trim()} (${match[2].trim()})`;
+}
+
 /**
  * Hosts that rate-limit by source IP get a stricter budget than the global defaults.
  * Google News answers HTTP 429 above roughly 25 requests per minute from a data center address.
  */
 export interface HostPolicy { concurrency: number; minIntervalMinutes: number; requestGapMs: number }
 const HOST_POLICIES: Record<string, HostPolicy> = {
-  "news.google.com": { concurrency: 1, minIntervalMinutes: 30, requestGapMs: 2_000 },
+  "news.google.com": { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 4_000 },
   "hnrss.org": { concurrency: 1, minIntervalMinutes: 15, requestGapMs: 3_000 },
   "news.ycombinator.com": { concurrency: 1, minIntervalMinutes: 15, requestGapMs: 2_000 },
-  "www.youtube.com": { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 },
-  "youtube.com": { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 },
+  "www.youtube.com": { concurrency: 1, minIntervalMinutes: 120, requestGapMs: 10_000 },
+  "youtube.com": { concurrency: 1, minIntervalMinutes: 120, requestGapMs: 10_000 },
 };
 export function hostPolicy(host: string): HostPolicy | undefined { return HOST_POLICIES[host]; }
+
+/** Active WebSub feeds receive updates by push; keep a rare fallback poll to recover missed pushes. */
+export const WEBSUB_FALLBACK_POLL_INTERVAL_MINUTES = 24 * 60;
 
 /** Kept independent of application config so the guarded downloader also works in CLI tools. */
 function integer(name: string, fallback: number, min: number, max: number): number {
@@ -39,6 +49,7 @@ function userAgent(name: string, fallback: string): string {
 }
 
 export function readPollSettings() {
+  const resolvedUserAgent = userAgent("POLL_USER_AGENT", DEFAULT_POLL_USER_AGENT);
   return {
     concurrency: integer("POLL_CONCURRENCY", 4, 1, 32),
     hostConcurrency: integer("POLL_HOST_CONCURRENCY", 2, 1, 8),
@@ -50,8 +61,8 @@ export function readPollSettings() {
     retryMaxMs: integer("POLL_RETRY_MAX_MS", 300_000, 100, 3_600_000),
     tickMs: integer("POLL_TICK_MS", 1_000, 20, 60_000),
     maxItemsPerPoll: integer("POLL_MAX_ITEMS", 250, 10, 2_000),
-    userAgent: userAgent("POLL_USER_AGENT", DEFAULT_POLL_USER_AGENT),
-    fallbackUserAgent: process.env.POLL_USER_AGENT?.trim() ? null : PLAIN_POLL_USER_AGENT,
+    userAgent: resolvedUserAgent,
+    fallbackUserAgent: derivePlainUserAgent(resolvedUserAgent),
     rateLimitCooldownMs: integer("POLL_RATE_LIMIT_COOLDOWN_MS", 60_000, 10, 3_600_000),
   };
 }

@@ -40,7 +40,7 @@ interface WorkerResponse {
 const PARSE_TIMEOUT_MS = 15_000;
 const WORKER_MAX_OLD_SPACE_MB = 256;
 const MAX_QUEUE_TASKS = 256;
-const MAX_QUEUE_CHARS = 32 * 1024 * 1024;
+const MAX_QUEUE_CHARS = 48 * 1024 * 1024;
 
 function payloadSizeChars(payload: TaskPayload): number {
   switch (payload.type) {

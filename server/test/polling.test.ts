@@ -352,6 +352,17 @@ test("fetchFeed retries HTTP 403 once with PLAIN_POLL_USER_AGENT unless POLL_USE
       (err: unknown) => err instanceof FeedHttpError && err.status === 403,
     );
     assert.deepEqual(seenAgents, [DEFAULT_POLL_USER_AGENT, PLAIN_POLL_USER_AGENT]);
+
+    // 4. Compatible Mozilla/5.0 POLL_USER_AGENT overrides still derive a plain fallback UA on HTTP 403.
+    rejectAll = false;
+    seenAgents.length = 0;
+    process.env.POLL_USER_AGENT = "Mozilla/5.0 (compatible; FeedKeeper/1.0; +https://example.test/bot)";
+    const fetchedOverride = await fetchFeed(url);
+    assert.match(fetchedOverride.body, /<title>Guardian<\/title>/);
+    assert.deepEqual(seenAgents, [
+      "Mozilla/5.0 (compatible; FeedKeeper/1.0; +https://example.test/bot)",
+      "FeedKeeper/1.0 (+https://example.test/bot)",
+    ]);
   } finally {
     if (previous === undefined) delete process.env.POLL_USER_AGENT;
     else process.env.POLL_USER_AGENT = previous;
@@ -386,6 +397,122 @@ test("HTTP 429 without Retry-After applies POLL_RATE_LIMIT_COOLDOWN_MS (default 
     db.exec("DELETE FROM feed_poll_hosts");
     if (previous === undefined) delete process.env.POLL_RATE_LIMIT_COOLDOWN_MS;
     else process.env.POLL_RATE_LIMIT_COOLDOWN_MS = previous;
+    await close(source);
+  }
+});
+
+test("first poll heals neverSucceeded HTML page via alternate link and suggests on collision", async () => {
+  const source = createServer((req, res) => {
+    if (req.url === "/page" || req.url === "/page-collision") {
+      return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><html><head><link rel="alternate" type="application/rss+xml" href="/real.xml" title="Real Feed"></head><body>Hello</body></html>');
+    }
+    if (req.url === "/real.xml") {
+      return res.writeHead(200, { "content-type": "application/rss+xml" }).end('<rss version="2.0"><channel><title>Real Feed</title><item><guid>r1</guid><title>Healed Story</title></item></channel></rss>');
+    }
+    return res.writeHead(404).end();
+  });
+  const baseUrl = await listen(source);
+  try {
+    const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('heal@example.test','x','H')").run().lastInsertRowid);
+    const healedFeed = repo.createFeed(`${baseUrl}/page`, 15);
+    repo.subscribe(owner, healedFeed.id, null, null);
+    const res1 = await poller.pollFeed(healedFeed);
+    assert.equal(res1.error, null);
+    assert.equal(res1.newItems, 1);
+    const updated = repo.findFeedById(healedFeed.id)!;
+    assert.equal(updated.url, `${baseUrl}/real.xml`);
+    assert.equal(db.prepare("SELECT title FROM items WHERE feed_id = ?").get(healedFeed.id)!.title, "Healed Story");
+
+    const collisionFeed = repo.createFeed(`${baseUrl}/page-collision`, 15);
+    repo.subscribe(owner, collisionFeed.id, null, null);
+    const res2 = await poller.pollFeed(collisionFeed);
+    assert.equal(res2.error, "feed_invalid_or_unavailable");
+    const untouched = repo.findFeedById(collisionFeed.id)!;
+    assert.equal(untouched.url, `${baseUrl}/page-collision`);
+    assert.equal(untouched.suggested_url, `${baseUrl}/real.xml`);
+  } finally {
+    await close(source);
+  }
+});
+
+test("stored unsupported platform URLs fail immediately without network or retry job", async () => {
+  const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('feedly-skip@example.test','x','F')").run().lastInsertRowid);
+  const feed = repo.createFeed("https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5", 15);
+  repo.subscribe(owner, feed.id, null, null);
+  const result = await poller.pollFeed(feed);
+  assert.equal(result.error, "feedly_feeds_unsupported");
+  assert.equal(result.deferred, undefined);
+  assert.equal(db.prepare("SELECT 1 FROM feed_poll_jobs WHERE feed_id = ?").get(feed.id), undefined);
+  assert.equal(repo.findFeedById(feed.id)!.last_error, "feedly_feeds_unsupported");
+});
+
+test("orderItemsForInsertion inserts oldest items first so newest entries lead sortByAdded", async () => {
+  const ordered = poller.orderItemsForInsertion([
+    { guid: "newest", title: "Episode 280", publishedAt: "2026-12-11T20:34:37.000Z" },
+    { guid: "middle", title: "Episode 115", publishedAt: "2022-12-31T01:57:00.000Z" },
+    { guid: "oldest", title: "Episode 68", publishedAt: "2021-12-31T20:08:54.000Z" },
+  ]);
+  assert.deepEqual(ordered.map((item) => item.guid), ["oldest", "middle", "newest"]);
+
+  const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('order-test@example.test','x','O')").run().lastInsertRowid);
+  const feed = repo.createFeed("https://order.example.test/feed.xml", 15);
+  repo.subscribe(owner, feed.id, null, null);
+  await repo.upsertItemsBatched(feed.id, ordered);
+  const listed = repo.listItemsForUser(owner, { feedId: feed.id, limit: 10, sortByAdded: true });
+  assert.deepEqual(listed.map((item) => item.guid), ["newest", "middle", "oldest"]);
+});
+
+test("fetchFeed enforces 10 MB limit for HTML pages while accepting feeds over 10 MB", async () => {
+  const { ResponseTooLargeError } = await import("../src/feeds/fetcher.js");
+  const prefix = '<?xml version="1.0"?><rss version="2.0"><channel><title>Big</title><description>';
+  const suffix = "</description></channel></rss>";
+  const largeFeed = `${prefix}${"a".repeat(10 * 1024 * 1024 + 1024)}${suffix}`;
+  const source = createServer((req, res) => {
+    if (req.url === "/big.html") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-length": String(10 * 1024 * 1024 + 1024) });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/rss+xml; charset=utf-8", "content-length": String(Buffer.byteLength(largeFeed)) });
+    res.end(largeFeed);
+  });
+  try {
+    const base = await listen(source);
+    await assert.rejects(() => fetchFeed(`${base}/big.html`), (err: unknown) => err instanceof ResponseTooLargeError);
+    const fetched = await fetchFeed(`${base}/big.xml`);
+    assert.equal(fetched.body.length, largeFeed.length);
+  } finally {
+    await close(source);
+  }
+});
+
+test("previously healthy feed suggests replacement URL after repeated HTTP 404 errors", async () => {
+  let base = "";
+  const source = createServer((req, res) => {
+    if (req.url === "/old.xml") {
+      res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
+      return;
+    }
+    if (req.url === "/") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html><head><link rel="alternate" type="application/rss+xml" title="New" href="${base}/new.xml"></head><body></body></html>`);
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/rss+xml; charset=utf-8" });
+    res.end('<rss version="2.0"><channel><title>New Feed</title></channel></rss>');
+  });
+  try {
+    base = await listen(source);
+    const user = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES ('moved404@example.test','x','Moved')").run().lastInsertRowid);
+    const f = repo.createFeed(`${base}/old.xml`, 15);
+    repo.subscribe(user, f.id);
+    db.prepare("UPDATE feeds SET site_url = ?, last_success_at = ?, consecutive_errors = 3 WHERE id = ?")
+      .run(`${base}/`, new Date(Date.now() - 86_400_000).toISOString(), f.id);
+    const result = await poller.pollFeed(repo.findFeedById(f.id)!);
+    assert.equal(result.error, "feed_http_404");
+    const updated = repo.findFeedById(f.id)!;
+    assert.equal(updated.suggested_url, `${base}/new.xml`);
+  } finally {
     await close(source);
   }
 });
@@ -471,4 +598,39 @@ test("POLL_USER_AGENT defaults to a browser-shaped FeedKeeper agent and validate
     if (previous === undefined) delete process.env.POLL_USER_AGENT;
     else process.env.POLL_USER_AGENT = previous;
   }
+});
+
+test("errorBackoffMs caps recovered feeds at 24h and neverSucceeded feeds at 7 days", async () => {
+  const { errorBackoffMs } = await import("../src/feeds/pollQueue.js");
+  assert.equal(errorBackoffMs(15, 20, false), 24 * 60 * 60_000);
+  assert.equal(errorBackoffMs(15, 20, true), 7 * 24 * 60 * 60_000);
+  assert.equal(errorBackoffMs(15, 3, true), 15 * 60_000);
+});
+
+test("isInoreaderStreamNotFound detects deleted Inoreader streams without matching real feeds", async () => {
+  const { isInoreaderStreamNotFound } = await import("../src/feeds/poller.js");
+  assert.equal(isInoreaderStreamNotFound("https://www.inoreader.com/stream/user/1006076583/tag/SBJIno", "Stream not found!"), true);
+  assert.equal(isInoreaderStreamNotFound("https://inoreader.com/stream/user/123/tag/Test", "stream not found"), true);
+  assert.equal(isInoreaderStreamNotFound("https://www.inoreader.com/stream/user/123/tag/Test", "<rss version=\"2.0\"></rss>"), false);
+  assert.equal(isInoreaderStreamNotFound("https://example.test/stream/user/123", "Stream not found!"), false);
+});
+
+test("isTransientDiscoveryError and applyDeferredReplacement preserve YouTube channel URLs on transient failures", async () => {
+  const { isTransientDiscoveryError, applyDeferredReplacement } = await import("../src/feeds/poller.js");
+  const { FeedHttpError } = await import("../src/feeds/fetcher.js");
+  const { createFeed, findFeedById } = await import("../src/feeds/repository.js");
+
+  assert.equal(isTransientDiscoveryError(new FeedHttpError(503, undefined, "www.youtube.com")), true);
+  assert.equal(isTransientDiscoveryError(new FeedHttpError(429, undefined, "www.youtube.com")), true);
+  assert.equal(isTransientDiscoveryError(new FeedHttpError(404, undefined, "www.youtube.com")), false);
+  assert.equal(isTransientDiscoveryError(new FeedHttpError(403, undefined, "www.youtube.com")), false);
+
+  const handleFeed = createFeed("https://youtube.com/@somosgelatina", 15);
+  const canonical = "https://www.youtube.com/feeds/videos.xml?channel_id=UCWSfXECGo1qK_H7SXRaUSMg";
+  assert.equal(applyDeferredReplacement(handleFeed.id, canonical), "replaced");
+  assert.equal(findFeedById(handleFeed.id)!.url, canonical);
+
+  const otherHandle = createFeed("https://youtube.com/@somosgelatina-alt", 15);
+  assert.equal(applyDeferredReplacement(otherHandle.id, canonical), "suggested");
+  assert.equal(findFeedById(otherHandle.id)!.suggested_url, canonical);
 });

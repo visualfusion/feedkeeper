@@ -44,6 +44,14 @@ export const stateHidden: ContentRule = {
       count(stats, "state-hidden");
       changed = true;
     }
+    for (const dialog of [...root.querySelectorAll("dialog:not([open])")]) {
+      if (!root.contains(dialog) || dialog.querySelector("article, main")) continue;
+      const parent = dialog.parentNode;
+      dialog.remove();
+      pruneEmpty(parent);
+      count(stats, "state-hidden");
+      changed = true;
+    }
     return changed;
   },
 };

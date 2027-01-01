@@ -17,7 +17,7 @@ export function imageVariant(raw: string): Variant | null {
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
   const path = url.pathname;
-  const named = /^(.*__[a-z]+__)(\d{2,4})$/i.exec(path) ?? /^(.*[-_])(\d{2,4})x\d{2,4}(\.[a-z0-9]{2,5})?$/i.exec(path);
+  const named = /^(.*__[a-z]+__)(\d{2,4})(?:x\d{2,4})?$/i.exec(path) ?? /^(.*[-_])(\d{2,4})x\d{2,4}(\.[a-z0-9]{2,5})?$/i.exec(path);
   if (named) {
     // The query of such addresses is a cache version (`?v=…`), not part of the picture.
     return { key: `${url.origin}${named[1]}#${named[3] ?? ""}`, width: Number(named[2]) };
@@ -35,6 +35,18 @@ export function imageVariant(raw: string): Variant | null {
       .replace(/(?:\/[^/]+)?\/\d{1,4}x\d{1,4}(?:-[a-z0-9]+)?(?=\/[^/]+$)/i, "/_")
       .replace(/\.(?:webp|jpeg)$/i, ".jpg");
     return { key: `${url.origin}${normalizedPath}?${rest.toString()}`, width: Number(url.searchParams.get(widthParam)) };
+  }
+  const pathWidth = /^(.*)\/(\d{2,4})\/([^/]+(?:\/[^/]+){1,6})$/.exec(path);
+  if (pathWidth) {
+    const width = Number(pathWidth[2]);
+    const rest = pathWidth[3]!;
+    const looksLikeYear = width >= 1990 && width <= 2099 && width !== 2000 && width !== 2048;
+    if (width >= 60 && width <= 2400 && !looksLikeYear) {
+      const normalizedRest = rest
+        .replace(/\.(?:png|jpe?g)\.webp$/i, (match) => match.slice(0, -5))
+        .replace(/\.(?:webp|jpeg)$/i, ".jpg");
+      return { key: `${url.origin}${pathWidth[1]}/_/${normalizedRest}`, width };
+    }
   }
   return null;
 }
@@ -114,7 +126,7 @@ function imageAddresses(html: string, baseUrl: string | null): string[] {
 }
 
 const GENERIC_PLACEHOLDER_IMAGE_RE =
-  /(?:^|[/._-])(?:npr[_-]generic[_-]image|generic[_-]?image|vimeo[_-]logo(?:[_-][a-z]+)?|(?:twitter|facebook|social)[_-]icon[_-](?:large|default|og)|(?:social|og|share|wide)[_-]card|default[_-]?(?:(?:og|share|social|thumb|thumbnail|hero|article|news|feed)(?:[_-]?image)?|image)|placeholder[_-]?(?:image|hero|thumb)|no[-_]?image|fallback[-_]?image)(?:[_-]\d+)?\.(?:jpe?g|png|webp|gif|avif)$/i;
+  /(?:(?:^|[/._-])(?:npr[_-]generic[_-]image|generic[_-]?image|vimeo[_-]logo(?:[_-][a-z]+)?|(?:twitter|facebook|social)[_-]icon[_-](?:large|default|og)|(?:social|og|share|wide)[_-]card|default[_-]?(?:(?:og|share|social|thumb|thumbnail|hero|article|news|feed)(?:[_-]?image)?|image)|placeholder[_-]?(?:image|hero|thumb)|no[-_]?image|fallback[-_]?image)(?:[_-]\d+)?\.(?:jpe?g|png|webp|gif|avif)|[-_]default(?:[_-]\d+)?\.(?:jpe?g|png|webp|gif|avif)|\/wp-content\/themes\/[^/]+\/(?:site[-_]?)?logo(?:[-_][a-z0-9]+)?\.(?:jpe?g|png|webp|gif|avif|svg))$/i;
 
 /** Returns true when an image URL clearly points to a generic publisher fallback/placeholder asset. */
 export function isGenericPlaceholderImageUrl(raw: string | null | undefined): boolean {

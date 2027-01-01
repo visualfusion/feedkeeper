@@ -1,0 +1,48 @@
+/** Patterns for derived plain text (`derivedText`), in German. */
+export default {
+  credits: [
+    /\bBildrechte:\s*(Bildrechte:\s*)?[^.]{1,60}$/i,
+    /^Quelle:?\s*\S{0,40}$/i,
+    /^(?:Symbolbild|Archivbild)(?:\s*[-–—:]\s*[^.!?\n]{1,40})?$/i,
+    /\b(?:Bildquelle|Bildnachweis|Fotoquelle)\s*:\s*[^.!?\n]{2,60}$/i,
+  ],
+  headMeta: [
+    /^(Stand|Aktualisiert|Zuletzt aktualisiert|Ver(ö|oe)ffentlicht)\b.{0,40}\d/i,
+    /^von\s+.{2,40}\s[I|]\s+\d{1,2}\.\d{1,2}\.\d{2,4}/i,
+    /^(Kommentare|Kommentieren|Teilen|Drucken|Merken|Vorlesen)$/i,
+    /^(Schlagw(ö|oe)rter|Schlagworte|Themen)\s*:?\s+[^.!?]{0,160}$/i,
+    /^inhaltsverzeichnis\s*[:：]?$/i,
+  ],
+  ctas: [
+    /\b(?:bevorzugte[nr]?\s+(?:Google-)?Quelle|bei Google bevorzugen)\b/i,
+    /\bWo du uns folgen kannst\b/i,
+    /^Folge[nt]? uns\b/i,
+    /\bFolge uns auch auf\b/i,
+    /\bUns auf Google folgen\b/i,
+    /\bFügt uns doch bei Google\b/i,
+    /\bAuf dem Laufenden bleiben\?/i,
+    /\bNewsletter\b.{0,240}\b(?:Anmeldung|anmelden|abonnier\w*)\b/i,
+    /\babonnier\w+\b.{0,60}\b(?:newsletter|YouTube|channel|Kanal)\b/i,
+    /^Hier geht'?s zur Anmeldung!?$/i,
+  ],
+  comments: [
+    /\bNur angemeldete Benutzer können kommentieren\b/i,
+  ],
+  tagLabels: ["Schlagw(?:ö|oe)rter", "Schlagworte", "Themen"],
+  sectionLabels: [
+    "Auch interessant",
+    "Das könnte (?:dich|Sie|euch) (?:auch )?interessieren",
+    "Mehr zum Thema",
+    "Lesen Sie auch",
+    "Lies auch",
+    "Lest auch",
+    "Aktuelle News",
+    "Top-Artikel",
+    "Weitere (?:Artikel|Meldungen|News)",
+    "Meistgelesen",
+    "Topaktuell",
+    "Regeln für Kommentare",
+    "Kommentare",
+  ],
+  leadingKickers: ["Hintergrund", "Marktbericht", "Analyse", "Kommentar", "Interview", "Gastbeitrag", "Einordnung", "Faktencheck", "Presseschau"],
+};

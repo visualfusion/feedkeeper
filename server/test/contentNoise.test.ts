@@ -1107,6 +1107,7 @@ test("Japanese book-excerpt reprint notices and posted-at datelines are removed"
 test("leading em-dash, media prefixes, section tags, agency captions, follow promos, and inline reading-time bylines are stripped", () => {
   assert.equal(cleanSnippet("— Das in den Niederlanden ausgesprochene Verkaufsverbot."), "Das in den Niederlanden ausgesprochene Verkaufsverbot.");
   assert.equal(cleanSnippet("Video Die Towers aus Hamburg gewinnen am 14. Spieltag."), "Die Towers aus Hamburg gewinnen am 14. Spieltag.");
+  assert.equal(cleanSnippet("Video Die 20-jährige Anna-Fay Scharfenberg sorgt für eine Überraschung."), "Die 20-jährige Anna-Fay Scharfenberg sorgt für eine Überraschung.");
   assert.equal(cleanSnippet("offbeat — BORK!BORK!BORK! Chrome wants Windows services."), "BORK!BORK!BORK! Chrome wants Windows services.");
   assert.equal(
     cleanSnippet("In an aerial view, Zorro Ranch is shown outside Santa Fe. Roberto E. Rosales/Getty Images North AmericaRoberto E. Rosales/Getty Images North America — Years after the probe began."),
@@ -1251,4 +1252,425 @@ test("removes html comments, newsletter skip links, trailing follow/copyright li
 
   const withSummary = BODY + "<h2>Comments</h2><p>Reader discussion summary paragraph inside the article itself.</p>";
   assert.match(cleanReaderHtml(withSummary, "Title"), /<h2>Comments<\/h2>/);
+});
+
+test("inlineCalls leaves mid-sentence subscribe links intact instead of mangling the sentence", () => {
+  const html = BODY + '<div><b><a href="https://example.test/subscribe">Subscribe</a><strong> to Example Media for daily science dispatches, in-depth reporting, interviews, and discoveries from around the world.</strong></b></div>';
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.match(cleaned, /Subscribe.*to Example Media for daily science/i);
+});
+
+test("removes trailing 'The article ... appeared first on ...' footer cleanly while keeping preceding text", () => {
+  const standalone = BODY + "<p>The article <a href=\"https://example.test/story\">Title</a> appeared first on <a href=\"https://example.test\">Example</a>.</p>";
+  assert.doesNotMatch(cleanReaderHtml(standalone, "Title"), /appeared first on/i);
+
+  const appended = BODY + '<p>Support independent arts publishing. The article <a href="https://example.test/story">Title</a> appeared first on <a href="https://example.test">Example</a>.</p>';
+  const cleanedAppended = cleanReaderHtml(appended, "Title");
+  assert.match(cleanedAppended, /Support independent arts publishing\./);
+  assert.doesNotMatch(cleanedAppended, /appeared first on/i);
+
+  const snippet = cleanSnippet("Support independent arts publishing. The article Title appeared first on Example.", "Title");
+  assert.equal(snippet, "Support independent arts publishing.");
+});
+
+test("removes BBC-style byline metadata lists, empty rtl paragraphs and empty nbsp links", () => {
+  const html =
+    '<section><ul><li><ul><li>Author, </li><li>Role, Example Monitoring</li></ul></li><li><p>مدة القراءة: 6 دقائق</p></li></ul></section>' +
+    '<p dir="rtl"></p><p>&nbsp;</p>' +
+    '<p dir="rtl">هذا نص عربي طويل نسبياً يمثل فقرة من المقال يجب أن تبقى سليمة بالكامل داخل القارئ.</p>' +
+    '<p><img src="https://example.test/photo.jpg" alt="Photo"></p>' +
+    '<a href="https://example.test/feed.opml">&nbsp;</a>';
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.doesNotMatch(cleaned, /Author,|Role,|مدة القراءة|feed\.opml|<p dir="rtl"><\/p>|<p>&nbsp;<\/p>/i);
+  assert.match(cleaned, /هذا نص عربي طويل/);
+  assert.match(cleaned, /photo\.jpg/);
+});
+
+test("derivedText strips ruby annotations while cleanReaderHtml preserves them", () => {
+  const html = '<p><ruby>羽田空港<rt>はねだくうこう</rt></ruby>で<ruby>雪<rp>（</rp><rt>ゆき</rt><rp>）</rp></ruby>を片づける訓練がありました。</p>';
+  assert.match(cleanReaderHtml(html, "Title"), /<ruby>羽田空港<rt>はねだくうこう<\/rt><\/ruby>/);
+  const plain = derivedText(html, "Title");
+  assert.equal(plain, "羽田空港で雪を片づける訓練がありました。");
+});
+
+test("cleans Top-100 reader noise while keeping donation/support calls intact", () => {
+  const html =
+    '<header><p><a href="https://example.test/author/kat/">Kat Example</a> December 31, 2026 8 min</p></header>' +
+    BODY +
+    '<p>So verpassen Sie unsere Updates bei Google nicht mehr: Klicken Sie auf den Link, setzen Sie im Google-Menue das Haekchen neben example.de und speichern Sie.</p>' +
+    '<p>Never miss our updates on Google News: follow Example Media in your preferences.</p>' +
+    '<p>Googleニュースで最新記事を見逃さないようにフォローしてください。</p>' +
+    '<img src="data:image/png;base64,AAAA" alt="tiny icon">' +
+    '<p>None</p>' +
+    '<section><div><p>Mentioned in this article</p></div><div><p><img src="https://example.test/cover.jpg" alt=""></p></div></section>' +
+    '<p>Our best editor-vetted tech deals right now</p>' +
+    '<p>Deals are selected by our commerce team</p>' +
+    '<p>Donating = Loving</p>' +
+    '<p>The Example has a free weekly newsletter. Sign up.</p>' +
+    '<p><a href="https://example.test/typo">Report a typo</a></p>';
+  const cleaned = cleanReaderHtml(html, "Title", {}, "Kat Example");
+  assert.doesNotMatch(cleaned, /So verpassen Sie|Never miss our updates|見逃さない|data:image|Mentioned in this article|editor-vetted|commerce team|free weekly newsletter|Report a typo|Kat Example December/i);
+  assert.doesNotMatch(cleaned, /<p>None<\/p>/);
+  assert.match(cleaned, /Donating = Loving/);
+  assert.match(cleaned, /ministry confirmed/);
+
+  assert.equal(cleanReaderHtml('<a href="https://example.test/story"><img src="https://example.test/t.jpg"></a> None', "Title"), '<a href="https://example.test/story"><img src="https://example.test/t.jpg"></a>');
+});
+
+test("cleans Top-100 lead noise: glued bylines, img-alt captions, inline hide caption, ORCID headers, AFP-JIJI and #ad", () => {
+  const bbcHtml =
+    '<figure><p><img src="https://example.test/hero.jpg" alt="A commuter waiting at the station during the morning rush hour"></p><p>Image source, Getty Images</p></figure>' +
+    '<div><p>ByJane Doe</p><p>Business reporter</p></div>' +
+    '<p>The new rules take effect across the country on Monday after months of consultation with consumer groups and regulators. Companies must provide clearer cancellation notices before renewing annual plans, and customers gain a fourteen-day cooling-off period after free trials end.</p>';
+  const bbcLead = derivedText(bbcHtml, "Title");
+  assert.doesNotMatch(bbcLead, /ByJane Doe|Business reporter|Image source|commuter waiting/i);
+  assert.match(bbcLead, /^The new rules take effect/);
+
+  const nprHtml =
+    '<div><img src="https://example.test/golf.jpg" alt="A golfer moves along the fairway past the stump of a felled tree in Washington."></div>' +
+    '<div><p>A golfer moves along the fairway past the stump of a felled tree in Washington. <b><b>hide caption</b></b></p></div>' +
+    '<p>The planning commission approved the renovation project after a heated public hearing late on Thursday evening. Opponents argued that the redesign threatens historic parkland, while supporters said upgrades are overdue after decades of deferred maintenance.</p>';
+  assert.doesNotMatch(cleanReaderHtml(nprHtml, "Title"), /hide caption/i);
+  assert.match(derivedText(nprHtml, "Title"), /^The planning commission approved/);
+
+  const natureHtml =
+    '<header><ul><li>Author Correction</li></ul><ul><li><a href="#a1">Alice Smith</a><sup>1</sup>, <a href="#a2">Bob Lee</a> ORCID: orcid.org/0000-0001-2345-6789<sup>2</sup></li></ul><p>Nature (2026) Cite this article</p></header>' +
+    '<p>In the originally published article, an error occurred in the temperature calibration equation used for the deep-ocean measurements.</p>';
+  assert.match(derivedText(natureHtml, "Title"), /^In the originally published article/);
+
+  assert.equal(
+    cleanSnippet("People gather in Tokyo on Thursday. | AFP-JIJI Reuters — TOKYO — Officials announced a new trade framework on Friday.", "Title"),
+    "TOKYO — Officials announced a new trade framework on Friday.",
+  );
+  assert.equal(
+    cleanSnippet("#ad ExampleCorp sponsored this video. Get 15% off with code DEMO: https://example.test/go (I may earn a commission.) Twenty practical tips worth trying this year.", "Title"),
+    "Twenty practical tips worth trying this year.",
+  );
+});
+
+test("cleans Japanese reader boilerplate, empty TOC paragraphs, datelines, and publisher tags without removing real prose", () => {
+  const story = "東京都内で新しい交通システムの試験運用が始まり、利用者からは移動時間の短縮を評価する声が上がっている。今後の拡大に向けて関係機関が検証を進めている。";
+
+  // 1. Google Search preferred-source callout (removed), editorial mention (kept).
+  assert.doesNotMatch(
+    cleanReaderHtml(`<p>${story}</p><p>Google検索で「毎日新聞」の記事を優先的に表示できます。</p>`, "Title"),
+    /優先的に表示できます/,
+  );
+  assert.match(
+    cleanReaderHtml(`<p>Google検索で情報を調べる利用者も多い。${story}</p>`, "Title"),
+    /Google検索で情報を調べる/,
+  );
+
+  // 2. Reading-time + publish-date header line.
+  const dated = cleanReaderHtml(`<p>12分で読める <time>公開日時：2027/01/01 10:00</time></p><p>${story}</p>`, "Title");
+  assert.doesNotMatch(dated, /12分で読める|公開日時/);
+  assert.match(dated, /新しい交通システム/);
+
+  // 3. Related-box leftovers and orphan recommendation heading (removed without list, kept with list).
+  const toyokeizai = cleanReaderHtml(`<p>${story}${story}</p><p>下に関連記事が続きます</p><h2>あなたにおすすめ</h2>`, "Title");
+  assert.doesNotMatch(toyokeizai, /下に関連記事が続きます|あなたにおすすめ/);
+  const withList = cleanReaderHtml(`<p>${story}${story}</p><h2>あなたにおすすめ</h2><ul><li><a href="https://example.jp/a">別記事A</a></li></ul>`, "Title");
+  assert.match(withList, /あなたにおすすめ/);
+
+  // 4. Series link and trailing orphan author heading (removed), author heading with bio (kept).
+  const itmediaTail = cleanReaderHtml(
+    `<p>${story}${story}</p><p><a href="https://www.itmedia.co.jp/news/series/1/">この連載の記事をもっと見る</a></p><p>この記事の著者</p>`,
+    "Title",
+  );
+  assert.doesNotMatch(itmediaTail, /この連載の記事をもっと見る|この記事の著者/);
+  const withBio = cleanReaderHtml(
+    `<p>${story}${story}</p><p>この記事の著者</p><p>山田太郎：テックライターとして活動。</p>`,
+    "Title",
+  );
+  assert.match(withBio, /この記事の著者/);
+  assert.match(withBio, /山田太郎/);
+
+  // 5. "Other articles by source" and WIRED-style trailing related pointer.
+  assert.doesNotMatch(
+    cleanReaderHtml(`<p>${story}${story}</p><p>仙台放送の他の記事</p>`, "Title"),
+    /仙台放送の他の記事/,
+  );
+  assert.doesNotMatch(
+    cleanReaderHtml(`<p>${story}${story}</p><p>※『WIRED』による<a href="https://wired.jp/tag/space/">宇宙の関連記事はこちら</a>。</p>`, "Title"),
+    /関連記事はこちら/,
+  );
+
+  // 6. Empty TOC `<p>目次</p>` removed; TOC followed by a list stays.
+  assert.doesNotMatch(cleanReaderHtml(`<p>目次</p><p>${story}</p>`, "Title"), /目次/);
+  assert.match(cleanReaderHtml(`<p>目次</p><ul><li><a href="#s1">概要</a></li></ul><p>${story}</p>`, "Title"), /目次/);
+
+  // 7. Bracketed publisher tag removed only when it matches the source host brand.
+  const matchedTag = cleanReaderHtml(`<p>[ITmedia]</p><p>${story}</p>`, "Title", {}, null, "https://www.itmedia.co.jp/news/article/2612/31/1/");
+  assert.doesNotMatch(matchedTag, /\[ITmedia\]/);
+  const unmatchedTag = cleanReaderHtml(`<p>[PR TIMES]</p><p>${story}</p>`, "Title", {}, null, "https://www.itmedia.co.jp/news/article/2612/31/1/");
+  assert.match(unmatchedTag, /\[PR TIMES\]/);
+});
+
+test("preserves details TOC lists, drops empty details, upgrades unsupported picture formats, and removes JS-required notices", () => {
+  const tocHtml =
+    '<details><summary>Contents 4 sections</summary><ol>' +
+    '<li><a href="#s1">Section 1</a></li>' +
+    '<li><a href="#s2">Section 2</a></li>' +
+    '</ol></details><p>Long article body explaining the full technical background.</p>';
+  const cleanedToc = cleanReaderHtml(tocHtml, "Title");
+  assert.match(cleanedToc, /<details>/);
+  assert.match(cleanedToc, /href="#s1"/);
+  assert.match(cleanedToc, /href="#s2"/);
+
+  const emptyDetails = cleanReaderHtml('<details><summary>Empty</summary></details><p>Story text stays.</p>', "Title");
+  assert.doesNotMatch(emptyDetails, /<details>/);
+  assert.match(emptyDetails, /Story text stays\./);
+
+  const jxlPicture =
+    '<figure><picture>' +
+    '<source type="image/jxl" srcset="https://cdn.example.test/pic.jxl 1x">' +
+    '<source type="image/avif" media="(max-width: 400px)" srcset="https://cdn.example.test/pic-sm.avif 1x">' +
+    '<source type="image/avif" srcset="https://cdn.example.test/pic.avif 1x">' +
+    '<source type="image/webp" media="(max-width: 400px)" srcset="https://cdn.example.test/pic-sm.webp 1x">' +
+    '<source type="image/webp" srcset="https://cdn.example.test/pic-1x.webp 1x, https://cdn.example.test/pic-2x.webp 2x">' +
+    '<img src="https://cdn.example.test/pic.jxl" alt="Diagram">' +
+    '</picture></figure>';
+  const cleanedJxl = cleanReaderHtml(jxlPicture, "Title");
+  assert.doesNotMatch(cleanedJxl, /\.jxl/);
+  assert.match(cleanedJxl, /src="https:\/\/cdn\.example\.test\/pic-2x\.webp"/);
+
+  const jpgUntouched = cleanReaderHtml(
+    '<picture><source type="image/webp" srcset="https://cdn.example.test/pic.webp"><img src="https://cdn.example.test/pic.jpg" alt="Photo"></picture>',
+    "Title",
+  );
+  assert.match(jpgUntouched, /src="https:\/\/cdn\.example\.test\/pic\.jpg"/);
+
+  const jsNotices = cleanReaderHtml(
+    '<p>Article paragraph mentioning JavaScript frameworks in context.</p>' +
+    '<p>(JavaScript is required to see this. Or maybe my stuff broke)</p>' +
+    '<p>Bitte aktivieren Sie JavaScript, um diesen Inhalt zu sehen.</p>' +
+    '<p>JavaScriptを有効にしてください。</p>',
+    "Title",
+  );
+  assert.match(jsNotices, /Article paragraph mentioning JavaScript frameworks/);
+  assert.doesNotMatch(jsNotices, /JavaScript is required|Bitte aktivieren Sie JavaScript|JavaScriptを有効にしてください/);
+});
+
+test("cleans German/EN/JA audit boilerplate, forms, dialogs, Deezer embeds, taxonomy rows, signup boxes, and ad custom elements while preserving editorial disclosures", () => {
+  const story = "A detailed paragraph about science, software engineering, and European technology policy with enough length to serve as genuine article prose inside the reader. ".repeat(2);
+
+  // 1. Google Preferred Source boxes (structural URL + small icon wrapper + linkless DE/EN text).
+  const gBlock = cleanReaderHtml(
+    `<p>${story}</p>` +
+    `<div><p><img src="https://cdn.example.test/google_g.svg" width="44" height="44"></p>` +
+    `<div><p>Example bei Google bevorzugt anzeigen</p>` +
+    `<p>Lege example.de in deinem Google-Konto als bevorzugte Quelle fest - dann erscheinen unsere Artikel weiter oben.</p>` +
+    `<p><a href="https://www.google.com/preferences/source?q=example.de">Als bevorzugte Quelle festlegen</a></p></div></div>`,
+    "Title",
+  );
+  assert.match(gBlock, /detailed paragraph about science/);
+  assert.doesNotMatch(gBlock, /bevorzugte Quelle|google_g\.svg/);
+
+  const gInline = cleanReaderHtml(
+    `<p>${story}</p><p>Ihr wollt mehr News? Einfach das <a href="https://www.google.com/preferences/source?q=example.de">Häkchen bei Example setzen</a>, uns als eure bevorzugte Quelle einstellen und fertig.</p>`,
+    "Title",
+  );
+  assert.doesNotMatch(gInline, /bevorzugte Quelle|Häkchen/);
+
+  const gLinkless = cleanReaderHtml(
+    `<p>Set Example News as your preferred source on Google.</p><p>${story}</p>` +
+    `<p>Hat dir der Beitrag gefallen? Folge uns auf MSN oder bevorzuge uns auf Google und verpasse keine Neuigkeit.</p>`,
+    "Title",
+  );
+  assert.doesNotMatch(gLinkless, /preferred source|bevorzuge uns auf Google/);
+
+  // 2. Interactive <form> and closed <dialog> removed; <dialog open> and prose-wrapping <form> kept.
+  const formHtml = cleanReaderHtml(
+    `<p>${story}</p><form action="/wp-comments-post.php" method="post"><p><label for="c">Kommentar *</label></p></form>` +
+    `<dialog><p>Wie berechnen wir die Nährwerte?</p></dialog>` +
+    `<dialog open><p>Important open disclosure stays visible.</p></dialog>`,
+    "Title",
+  );
+  assert.doesNotMatch(formHtml, /<form|Kommentar \*|Wie berechnen wir die Nährwerte/);
+  assert.match(formHtml, /Important open disclosure stays visible\./);
+
+  // 3. Deezer iframe converts to audio card with clean Deezer label.
+  const deezerHtml = cleanReaderHtml(
+    `<p>${story}</p><iframe title="deezer-widget" src="https://widget.deezer.com/widget/dark/playlist/16134925543" frameborder="0"></iframe>`,
+    "Title",
+  );
+  assert.doesNotMatch(deezerHtml, /<iframe/);
+  assert.match(deezerHtml, /href="https:\/\/www\.deezer\.com\/playlist\/16134925543"/);
+  assert.match(deezerHtml, /data-media="audio"/);
+  assert.match(deezerHtml, /data-source="Deezer"/);
+  assert.match(deezerHtml, />Deezer</);
+
+  // 4. Widget error line and compact multi-block JS warning box (DE/EN/JA).
+  const widgetErr = cleanReaderHtml(
+    `<p>${story}</p><div><h2>Weitere Beiträge zum Thema</h2><div><p>Something went wrong. Please refresh the page and/or try again.</p></div></div>` +
+    `<div><h3>Optimieren Sie Ihre Browsereinstellungen</h3><p>Example.ch benötigt JavaScript für wichtige Funktionen.</p><p>Bitte passen Sie die Einstellungen an.</p></div>`,
+    "Title",
+  );
+  assert.doesNotMatch(widgetErr, /Something went wrong|Weitere Beiträge zum Thema|Optimieren Sie Ihre Browsereinstellungen|benötigt JavaScript/);
+
+  // 5. Orphan headings & trailing empty Top-Kommentare.
+  const orphans = cleanReaderHtml(
+    `<p>${story}</p><p>Passend zum Artikel</p><p>Empfehlungen der Redaktion</p><h2>Kommentare</h2><h3>Top-Kommentare</h3>`,
+    "Title",
+  );
+  assert.doesNotMatch(orphans, /Passend zum Artikel|Empfehlungen der Redaktion|Top-Kommentare|Kommentare/);
+
+  // 6. Datelines ("am <Date> •"), reading time ("3 Leseminuten"), and labelled WP taxonomy rows with preceding <hr>.
+  const metaHtml = cleanReaderHtml(
+    `<p><em>am</em> <a href="https://example.test/post/" rel="bookmark"><time datetime="2026-12-31T14:54:15+01:00">Dezember 31, 2026</time></a> •</p>` +
+    `<p>3 Leseminuten</p><p>${story}</p>` +
+    `<hr><p>Kategorien: <a href="https://example.test/cat/a/" rel="category tag">Tech</a></p>` +
+    `<p>Schlagwörter: <a href="https://example.test/tag/b/" rel="tag">AI</a>, <a href="https://example.test/tag/c/" rel="tag">Cloud</a></p>`,
+    "Title",
+  );
+  assert.doesNotMatch(metaHtml, /Dezember 31, 2026|3 Leseminuten|Kategorien:|Schlagwörter:|<hr>/);
+
+  // 7. Trailing newsletter signup paragraphs remain preserved in Reader HTML (existing policy contract).
+  const brNewsletter = cleanReaderHtml(
+    `<p>${story}</p><p><em>"Morgenlage": Der Example Newsletter informiert Sie immer montags bis freitags zum Feierabend über das Wichtigste vom Tag auf einen Blick – kompakt und direkt in Ihrem privaten Postfach. </em><a href="https://example.test/nl">Hier geht’s zur Anmeldung!</a></p>`,
+    "Title",
+  );
+  assert.match(brNewsletter, /Newsletter informiert Sie/);
+
+  // 8. Trailing registration promo box (EN/DE/JA).
+  const signupPromo = cleanReaderHtml(
+    `<p>${story}</p><div><p>Register as a new user and use Example more conveniently</p><ol><li>You get articles that match your needs</li><li>You can use dark theme</li></ol><p><a href="https://help.example.test/signup">What you can do with signing up</a></p></div>`,
+    "Title",
+  );
+  assert.doesNotMatch(signupPromo, /Register as a new user|What you can do with signing up/);
+
+  // 9. Ad custom elements removed while prose-wrapping custom elements stay intact.
+  const customEls = cleanReaderHtml(
+    `<app-static-advertisements><app-page-content><article><p>${story}</p></article><app-storyline-advertisement></app-storyline-advertisement><app-outbrain></app-outbrain><app-related-content-teaser-group><hmg-headline>Mehr zum Thema</hmg-headline></app-related-content-teaser-group></app-page-content></app-static-advertisements>`,
+    "Title",
+  );
+  assert.match(customEls, /detailed paragraph about science/);
+  assert.doesNotMatch(customEls, /app-storyline-advertisement|app-outbrain|Mehr zum Thema/);
+
+  // 10. Editorial disclosures, donation calls, and genuine source lists must be preserved.
+  const preserved = cleanReaderHtml(
+    `<p>Präsentiert von: Partner GmbH</p><p>${story}</p>` +
+    `<p><strong>Quellen:</strong></p><ul><li><a href="https://doi.org/10.1038/example">Studie</a></li></ul>` +
+    `<p>Hat euch dieser Text gefallen? Dann unterstützt unsere Arbeit einmalig oder regelmäßig!</p>`,
+    "Title",
+  );
+  assert.match(preserved, /Präsentiert von:/);
+  assert.match(preserved, /Quellen:/);
+  assert.match(preserved, /unterstützt unsere Arbeit/);
+});
+
+test("cleans podcast privacy/AdChoices footers, bare trailing WP footers, empty <p><br></p> spacers, and Ready for more? headings", () => {
+  const showNotes = "In this episode we discuss operating systems, local-first software, hardware design, and the future of independent podcasting across Europe and Japan. ".repeat(6);
+
+  const podFooters = cleanReaderHtml(
+    `<p>${showNotes}</p>` +
+    `<p>This episode is sponsored by: Example Corp.</p>` +
+    `<p>00:12:30 Chapter Topic</p>` +
+    `<p><br></p>` +
+    `<p>Line 1<br>Line 2</p>` +
+    `<hr><p>Hébergé par Acast. Visitez <a href="https://acast.com/privacy">acast.com/privacy</a> pour plus d'informations.</p>` +
+    `<p>Hosted by Simplecast, an AdsWizz company. See <a href="https://pcm.adswizz.com">pcm.adswizz.com</a> for information about our collection and use of personal data for advertising.</p>` +
+    `<p>Learn more about your ad choices. Visit <a href="https://megaphone.fm/adchoices">megaphone.fm/adchoices</a></p>` +
+    `<p>Learn more about your ad choices. Visit <a href="https://podcastchoices.com/adchoices">podcastchoices.com/adchoices</a></p>` +
+    `<p>See <a href="https://omnystudio.com/listener">omnystudio.com/listener</a> for privacy information.</p>` +
+    `<p>See Privacy Policy at <a href="https://art19.com/privacy">https://art19.com/privacy</a> and California Privacy Notice at <a href="https://art19.com/privacy#do-not-sell-my-info">https://art19.com/privacy#do-not-sell-my-info</a>.</p>` +
+    `<p>Erfahre mehr über deine Werbeoptionen. Besuche example.de/adchoices</p>` +
+    `<p>広告の選択について詳しくは example.jp/adchoices をご覧ください。</p>` +
+    `<p>Ready for more?</p>`,
+    "Episode 42",
+  );
+  assert.match(podFooters, /This episode is sponsored by: Example Corp\./);
+  assert.match(podFooters, /00:12:30 Chapter Topic/);
+  assert.match(podFooters, /Line 1<br>Line 2/);
+  assert.doesNotMatch(podFooters, /<p><br><\/p>/);
+  assert.doesNotMatch(podFooters, /<hr>|acast\.com\/privacy|adswizz|megaphone\.fm|podcastchoices|omnystudio|art19\.com|Werbeoptionen|広告の選択|Ready for more\?/);
+
+  const bareWp = cleanReaderHtml(
+    `<p>${showNotes}</p> The post <a href="https://example.test/ep-1/">Episode 1</a> first appeared on <a href="https://example.test">Example Podcast Network</a>.`,
+    "Episode 1",
+  );
+  assert.match(bareWp, /local-first software/);
+  assert.doesNotMatch(bareWp, /first appeared on|Example Podcast Network/);
+});
+
+test("strips parenthesized Japanese update datelines near the start of an article", () => {
+  const jaBody = "<p>強風の影響でJRの路線では、午後5時半ごろの時点で運転を見合わせている区間があります。JR東日本によりますと、宇都宮線は宇都宮駅と黒磯駅の間の上下線で運転を見合わせています。</p>";
+  const cleaned = cleanReaderHtml(
+    `<p>(<time datetime="2027-01-01T18:15:43+09:00">2027年1月1日 18:15</time>更新)</p>${jaBody}`,
+    "首都圏の鉄道",
+  );
+  assert.doesNotMatch(cleaned, /2027年1月1日|更新\)/);
+  assert.match(cleaned, /強風の影響でJRの路線では/);
+});
+
+test("cleans Substack and newsletter share/refer CTAs in EN/DE/JA while keeping normal links", () => {
+  const prose = "An in-depth analysis of media business models, independent journalism, and subscription economics across North America and Europe. ".repeat(3);
+  const html =
+    `<p><a href="https://example.substack.com/?utm_source=substack&amp;action=share">Share Example Newsletter</a></p>` +
+    `<p>${prose}</p>` +
+    `<p><a href="https://example.test/report">Read the full report</a></p>` +
+    `<p>Refer a friend</p>` +
+    `<p>Thanks for reading Example News! This post is public so feel free to share it.</p>` +
+    `<p>Freunde einladen</p>` +
+    `<p>Danke fürs Lesen von Beispiel News! Dieser Beitrag ist öffentlich, du kannst ihn gerne teilen.</p>` +
+    `<p>友達に紹介する</p>` +
+    `<p>サンプルニュースをお読みいただきありがとうございます！この記事は公開されているので、自由に共有してください。</p>`;
+  const cleaned = cleanReaderHtml(html, "Title");
+  assert.match(cleaned, /Read the full report/);
+  assert.doesNotMatch(cleaned, /Share Example Newsletter|Refer a friend|Thanks for reading|Freunde einladen|Danke fürs Lesen|友達に紹介|お読みいただきありがとうございます/);
+});
+
+test("cleans weekday-prefixed datelines, liked-this-article social follows, and orphan share headings", () => {
+  const prose = "A detailed engineering update describing search indexing changes, crawler guidelines, and structured data updates published for web developers. ".repeat(3);
+  const html =
+    `<p>Tuesday, December 1, 2026</p><p>Dienstag, 1. Dezember 2026</p><p>${prose}</p>` +
+    `<p>If you liked this article, follow us on LinkedIn, Reddit, X, Facebook, and YouTube.</p>` +
+    `<p>Wenn dir dieser Artikel gefallen hat, folge uns auf LinkedIn, Reddit, X und YouTube.</p>` +
+    `<p>この記事が気に入ったら、LinkedInやYouTubeでフォローしてください。</p>` +
+    `<p>Share this story:</p><p>Diesen Artikel teilen:</p><p>この記事をシェア:</p>`;
+  const cleaned = cleanReaderHtml(html, "Search Update");
+  assert.match(cleaned, /detailed engineering update/);
+  assert.doesNotMatch(cleaned, /Tuesday, December 1, 2026|Dienstag, 1\. Dezember 2026|follow us on LinkedIn|folge uns auf LinkedIn|LinkedInやYouTubeでフォロー|Share this story|Diesen Artikel teilen|この記事をシェア/);
+});
+
+test("cleans trailing author avatars, inline newsletter boxes, subscription appeals, and thumbnail-only sidebars", () => {
+  const prose = "A detailed engineering update describing search indexing changes, crawler guidelines, and structured data updates published for web developers. ".repeat(3);
+
+  const itmedia = cleanReaderHtml(
+    `<p>${prose}</p><h2>この記事の著者</h2><div><p><img src="https://image.example.test/author.jpg" alt="岡田有花" width="180" height="180"></p></div>`,
+    "ITmedia Story",
+  );
+  assert.match(itmedia, /detailed engineering update/);
+  assert.doesNotMatch(itmedia, /この記事の著者|author\.jpg/);
+
+  const netzpolitik = cleanReaderHtml(
+    `<p>Introductory paragraph describing the legal context and historical works entering the public domain in Europe.</p>` +
+    `<div><h3>Alles netzpolitisch Relevante</h3><p>Drei Mal pro Woche als Newsletter in deiner Inbox.</p></div>` +
+    `<p>${prose}</p>`,
+    "Public Domain Day",
+  );
+  assert.match(netzpolitik, /Introductory paragraph/);
+  assert.match(netzpolitik, /detailed engineering update/);
+  assert.doesNotMatch(netzpolitik, /Alles netzpolitisch Relevante|Newsletter in deiner Inbox/);
+
+  const japanTimes = cleanReaderHtml(
+    `<p>${prose}</p>` +
+    `<p>In a time of both misinformation and too much information,<br> quality journalism is more crucial than ever.<br>By subscribing, you can help us get the story right.</p>` +
+    `<p>In Zeiten von Desinformation ist Qualitätsjournalismus wichtiger denn je. Mit einem Abo hilfst du uns, unabhängig zu berichten.</p>` +
+    `<p>誤情報が広がる時代だからこそ、質の高いジャーナリズムが重要です。定期購読することで、私たちの報道を支援できます。</p>`,
+    "Japan Elections",
+  );
+  assert.match(japanTimes, /detailed engineering update/);
+  assert.doesNotMatch(japanTimes, /By subscribing, you can help us|Mit einem Abo hilfst du uns|定期購読することで/);
+
+  const bbcArabic = cleanReaderHtml(
+    `<p>${prose}</p>` +
+    `<div><p><strong>الأكثر قراءة</strong></p><ul>` +
+    `<li><div><p><img src="https://ichef.example.test/1.webp" alt="Story 1"></p></div></li>` +
+    `<li><div><p><img src="https://ichef.example.test/2.webp" alt="Story 2"></p></div></li>` +
+    `</ul></div>`,
+    "BBC Story",
+  );
+  assert.match(bbcArabic, /detailed engineering update/);
+  assert.doesNotMatch(bbcArabic, /الأكثر قراءة|ichef\.example\.test/);
 });

@@ -268,11 +268,13 @@ test("poll queue: queue breakdown lists hosts by due jobs and active cooldowns",
   await q.stop();
 });
 
-test("poll queue: news.google.com is polled at most every 30 minutes, one request at a time and 2 seconds apart", async () => {
+test("poll queue: news.google.com is polled at most every 60 minutes, one request at a time and 4 seconds apart", async () => {
   reset();
   db.exec("DELETE FROM feed_poll_jobs");
-  const recent = new Date(Date.now() - 20 * 60_000).toISOString();
-  const old = new Date(Date.now() - 40 * 60_000).toISOString();
+  const { hostPolicy } = await import("../src/feeds/pollSettings.js");
+  assert.deepEqual(hostPolicy("news.google.com"), { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 4_000 });
+  const recent = new Date(Date.now() - 45 * 60_000).toISOString();
+  const old = new Date(Date.now() - 70 * 60_000).toISOString();
   const young = feed("news.google.com", "young"); const aged = feed("news.google.com", "aged"); const other = feed("other.example.test", "other");
   db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id IN (?, ?)").run(recent, young.id, other.id);
   db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id = ?").run(old, aged.id);
@@ -281,9 +283,26 @@ test("poll queue: news.google.com is polled at most every 30 minutes, one reques
   await q.seedDue();
   await until(() => seen.length >= 2);
   await q.stop();
-  assert.ok(!seen.includes(young.id), "polled 20 minutes ago, below the 30 minute minimum for this host");
+  assert.ok(!seen.includes(young.id), "polled 45 minutes ago, below the 60 minute minimum for this host");
   assert.ok(seen.includes(aged.id));
   assert.ok(seen.includes(other.id), "other hosts keep the feed's own 15 minute interval");
+});
+
+test("poll queue: seedDue immediately marks queued unsupported platform feeds and drops their backoff jobs", async () => {
+  reset();
+  db.exec("DELETE FROM feed_poll_jobs");
+  const feedly = feed("feedly.com", "f/alert/95406669-9967-4a76-92b6-b4b40a066b13");
+  const proxy = feed("feedproxy.feedly.com", "dba27ba2-e4b2-4f32-a0de-4e78ebebee90");
+  const future = Date.now() + 7 * 24 * 60 * 60_000;
+  db.prepare("UPDATE feeds SET last_error = 'feed_http_403' WHERE id IN (?, ?)").run(feedly.id, proxy.id);
+  db.prepare("INSERT INTO feed_poll_jobs(feed_id, host, enqueued_at, available_at) VALUES (?, ?, ?, ?)").run(feedly.id, "feedly.com", Date.now(), future);
+  db.prepare("INSERT INTO feed_poll_jobs(feed_id, host, enqueued_at, available_at) VALUES (?, ?, ?, ?)").run(proxy.id, "feedproxy.feedly.com", Date.now(), future);
+  const q = new PollQueue(async () => ({ newItems: 0, error: null }), () => true, settings);
+  await q.seedDue();
+  await q.stop();
+  assert.equal(db.prepare("SELECT last_error FROM feeds WHERE id = ?").get(feedly.id)!.last_error, "feedly_feeds_unsupported");
+  assert.equal(db.prepare("SELECT last_error FROM feeds WHERE id = ?").get(proxy.id)!.last_error, "feedly_feeds_unsupported");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM feed_poll_jobs WHERE feed_id IN (?, ?)").get(feedly.id, proxy.id)!.n, 0);
 });
 
 test("request gate: hosts with a policy run one request at a time with a gap between starts", async () => {
@@ -293,7 +312,7 @@ test("request gate: hosts with a policy run one request at a time with a gap bet
   const starts: number[] = [];
   let running = 0; let maximum = 0;
   await Promise.all([1, 2, 3].map(async () => {
-    const release = await gate.acquire("news.google.com", controller.signal);
+    const release = await gate.acquire("news.ycombinator.com", controller.signal);
     starts.push(Date.now()); running++; maximum = Math.max(maximum, running);
     await sleep(10); running--; release();
   }));
@@ -304,8 +323,8 @@ test("request gate: hosts with a policy run one request at a time with a gap bet
 
 test("poll settings and fetcher: YouTube uses conservative host policy and HTTP 503 applies full cooldown", async () => {
   const { hostPolicy } = await import("../src/feeds/pollSettings.js");
-  assert.deepEqual(hostPolicy("www.youtube.com"), { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 });
-  assert.deepEqual(hostPolicy("youtube.com"), { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 });
+  assert.deepEqual(hostPolicy("www.youtube.com"), { concurrency: 1, minIntervalMinutes: 120, requestGapMs: 10_000 });
+  assert.deepEqual(hostPolicy("youtube.com"), { concurrency: 1, minIntervalMinutes: 120, requestGapMs: 10_000 });
 
   const { createServer } = await import("node:http");
   const { fetchFeed } = await import("../src/feeds/fetcher.js");
@@ -332,5 +351,66 @@ test("poll settings and fetcher: YouTube uses conservative host policy and HTTP 
     server.close();
     if (prevPrivate === undefined) delete process.env.ALLOW_PRIVATE_FEEDS; else process.env.ALLOW_PRIVATE_FEEDS = prevPrivate;
     if (prevCooldown === undefined) delete process.env.POLL_RATE_LIMIT_COOLDOWN_MS; else process.env.POLL_RATE_LIMIT_COOLDOWN_MS = prevCooldown;
+  }
+});
+
+test("poll queue: active WebSub feeds stretch fallback polling to 24 hours", async () => {
+  const prevWebSub = process.env.WEBSUB_ENABLED;
+  try {
+    reset();
+    db.exec("DELETE FROM feed_poll_jobs; DELETE FROM websub_subscriptions");
+    const addWebSub = (feedId: number, status: string, expiresOffsetMs: number) => {
+      db.prepare(
+        `INSERT INTO websub_subscriptions (feed_id, hub_url, topic_url, callback_token, secret, status, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        feedId,
+        "https://pubsubhubbub.appspot.com/",
+        `https://www.youtube.com/feeds/videos.xml?channel_id=UC${feedId}`,
+        `token-${feedId}`,
+        `secret-${feedId}`,
+        status,
+        new Date(Date.now() + expiresOffsetMs).toISOString(),
+      );
+    };
+
+    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+    const twentyFiveHoursAgo = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
+    const futureLease = 5 * 24 * 60 * 60_000;
+    const expiredLease = -60_000;
+
+    const activeRecent = feed("www.youtube.com", "feeds/videos.xml?channel_id=UCactiveRecent");
+    const activeFallback = feed("www.youtube.com", "feeds/videos.xml?channel_id=UCactiveFallback");
+    const expired = feed("www.youtube.com", "feeds/videos.xml?channel_id=UCexpired");
+    const initial = feed("www.youtube.com", "feeds/videos.xml?channel_id=UCinitial");
+
+    db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id IN (?, ?)").run(threeHoursAgo, activeRecent.id, expired.id);
+    db.prepare("UPDATE feeds SET last_polled_at = ? WHERE id = ?").run(twentyFiveHoursAgo, activeFallback.id);
+    addWebSub(activeRecent.id, "active", futureLease);
+    addWebSub(activeFallback.id, "active", futureLease);
+    addWebSub(expired.id, "active", expiredLease);
+    addWebSub(initial.id, "active", futureLease);
+
+    process.env.WEBSUB_ENABLED = "true";
+    const enqueuedWhenEnabled: number[] = [];
+    const q1 = new PollQueue(async (f) => { enqueuedWhenEnabled.push(f.id); return { newItems: 0, error: null }; }, () => true, settings);
+    await q1.seedDue();
+    await until(() => enqueuedWhenEnabled.length >= 3);
+    await q1.stop();
+    assert.ok(!enqueuedWhenEnabled.includes(activeRecent.id), "active WebSub feed polled 3h ago must wait for 24h fallback");
+    assert.ok(enqueuedWhenEnabled.includes(activeFallback.id), "active WebSub feed polled 25h ago must run fallback poll");
+    assert.ok(enqueuedWhenEnabled.includes(expired.id), "expired WebSub lease must use normal host interval");
+    assert.ok(enqueuedWhenEnabled.includes(initial.id), "never-polled feed must run initial poll immediately");
+
+    db.exec("DELETE FROM feed_poll_jobs");
+    process.env.WEBSUB_ENABLED = "false";
+    const enqueuedWhenDisabled: number[] = [];
+    const q2 = new PollQueue(async (f) => { enqueuedWhenDisabled.push(f.id); return { newItems: 0, error: null }; }, () => true, settings);
+    await q2.seedDue();
+    await until(() => enqueuedWhenDisabled.includes(activeRecent.id));
+    await q2.stop();
+    assert.ok(enqueuedWhenDisabled.includes(activeRecent.id), "disabled WebSub must fall back to normal host interval");
+  } finally {
+    if (prevWebSub === undefined) delete process.env.WEBSUB_ENABLED; else process.env.WEBSUB_ENABLED = prevWebSub;
   }
 });

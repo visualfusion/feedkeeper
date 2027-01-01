@@ -1,6 +1,6 @@
 {
   "name": "feedkeeper",
-  "version": "0.67.13",
+  "version": "0.68.2",
   "private": true,
   "description": "Self-hosted, multi-user RSS/Atom feed manager with a remote-capable MCP server.",
   "license": "MIT",

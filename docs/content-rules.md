@@ -9,9 +9,14 @@ Rules live in `server/src/feeds/content/`:
 ```
 content/
   shared.ts              the rule interface and small helpers
-  index.ts               the list of rules and the order they run in
+  dom.ts                 shared DOM helpers and date/byline constants
+  index.ts               the page rules and the order they run in
+  images.ts              custom image wrappers, duplicate and variant collapsing
+  typography.ts          presentational tag and attribute stripping
+  derived.ts             derivedText, cleanSnippet, leadText, LEAD_VERSION
   embeds/                rules that turn embeds into one marked link
   noise/                 rules that remove clutter around the story
+  reader/                reader-stage cleanup modules orchestrated by reader/index.ts
   patterns/              patterns, hosts and labels, one file per language where words are involved
 ```
 
@@ -47,6 +52,9 @@ Most contributions are a pattern in one of the files under `patterns/`:
 - A line a site puts into its own text ("Follow us on Google", the words of a download button, "first appeared on", related links under a story): `patterns/boilerplate/`. `ANYWHERE` holds lines that are noise wherever they stand, `TRAILING` footers that count only in the second half of the text. A block, or a run of text between two `<br>`, goes only when its whole text is one of these lines.
 - The label of a block that a script fills, such as "wird geladen …" or "Loading…", or the heading of a comment box ("What do you think so far?"): `patterns/loading/`.
 - The heading of a table of contents that a script builds, such as "Table of Contents" or "Inhaltsverzeichnis": `patterns/contents/`. The heading goes only when no list of links follows it.
+- Advertisement, sponsorship, and affiliate disclosure labels: `patterns/ad-labels/`.
+- Tail headings, comment/consent walls, signup promos, and taxonomy prefixes: `patterns/tail-sections/`.
+- Credits, head metadata, CTAs, section labels, and snippet/lead cleanup rules: `patterns/derived/` and `patterns/snippets/`.
 
 To support a new language, add a file next to the existing ones and list it in the folder's `index.ts`. Every language
 is searched at once, because an article in one language can sit on a site in another.

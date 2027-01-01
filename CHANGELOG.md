@@ -2,10 +2,98 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
-## [Unreleased]
+## [0.68.2] - 2027-01-01
+
+### Changed
+- Stretched background fallback polling to 24 hours for feeds with an active, unexpired WebSub push lease while keeping normal intervals for initial polls and expired leases.
+
+### Fixed
+- Expanded the semantic full-text extraction fallback to `[itemprop="articleBody"]`, `.instapaper_body`, and `[role="main"]` inside a clean `<article>` wrapper so pages behind hostile outer classes extract their full text.
+- Preserved canonical YouTube `videos.xml?channel_id=...` URLs discovered from channel page HTML even when the first verification fetch hits a transient HTTP 503 or 429 error.
+- Classified deleted or private Inoreader `/stream/` endpoints that return HTTP 200 `"Stream not found!"` as HTTP 404 instead of a parser failure.
+- Removed trailing empty author headings together with their textless avatar blocks, compact inline newsletter promo boxes without forms, trailing editorial subscription appeals in German, English, and Japanese, and Arabic or thumbnail-only most-read sidebars from reader HTML.
+
+## [0.68.1] - 2027-01-01
+
+### Fixed
+- Offloaded background lead backfill from the main thread to the worker pool so version bumps no longer stall HTTP requests or health checks on large databases.
+- Served previously stored leads while a lead-version backfill is in progress instead of recomputing them synchronously during API sync requests or unchanged feed polls.
+
+## [0.68.0] - 2027-01-01
 
 ### Added
-- Discover release feeds from GitLab.com projects and find feeds for DEV profiles, Hashnode publications and PeerTube channels and accounts.
+- Converted Deezer (`widget.deezer.com`) embeds into audio media cards in reader HTML.
+- Added a semantic `<article>` and `<main>` fallback during full-text extraction for pages whose outer wrapper classes confuse Readability.
+- Weighted CJK text length at 2.5x during full-text extraction and feed-vs-fulltext comparisons so concise Japanese articles are kept instead of discarded as too short.
+
+### Changed
+- Updated starter feed list URLs for NHK, heise Developer, Swift by Sundell, and Creative Bloq to their current canonical addresses.
+- Split reader cleanup passes and German, English, and Japanese boilerplate rules into modular per-language rule sets with automated idempotency checks.
+
+### Fixed
+- Detected German and Japanese JavaScript-cookie bot challenges as `bot_blocked` and short member-only gates as `paywall` so full-text extraction falls back to feed content.
+- Removed interactive `<form>` elements, closed `<dialog>` elements, empty `<p><br></p>` spacers, ad and related-content custom elements, compact widget error notices, and trailing signup promo boxes from reader output.
+- Stripped podcast ad-privacy footers (Megaphone, PodcastChoices, Simplecast, AdsWizz, Omny, ART19, Acast) in English, German, French, and Japanese along with trailing bare WordPress and Yoast footers.
+- Removed Google Preferred Source callouts, Substack share and referral prompts, liked-article follow banners, orphan share/comment/continuation headings, and labelled WordPress taxonomy rows across German, English, and Japanese feeds.
+- Stripped weekday datelines, reading-time lines, and parenthesized Japanese update timestamps near the top of articles, and skipped default WordPress theme logos as hero images.
+
+## [0.67.19] - 2027-01-01
+
+### Fixed
+- Preserved table-of-contents lists inside `<details>` blocks and in-page `#fragment` anchor lists instead of dropping them as breadcrumbs, section chips, jump links, or repeated titles, and removed genuinely empty `<details>` elements with no body after `<summary>`.
+- Resolved `<picture>` `<source>` fallbacks (preferring default `image/webp`, `image/png`, `image/jpeg`, or `image/avif` sources) when `<img src>` uses an unsupported format such as `.jxl`, `.heic`, or `.heif`.
+- Removed standalone JavaScript-required placeholder notices in English, German, and Japanese without affecting editorial prose.
+- Allowed digits after the first word in leading media prefix cleanup.
+
+## [0.67.18] - 2027-01-01
+
+### Changed
+- Tightened `www.youtube.com` and `youtube.com` polling to a 10-second gap between requests and a 120-minute minimum interval.
+- Escalated per-host cooldowns after consecutive HTTP 429 or 503 responses (doubling from the base cooldown up to 30 minutes) and reset the streak on the next successful 2xx or 304 response.
+- Lowered the lead backfill batch size to 10 items with an adaptive pause (at least 400 ms, scaled to 4x the last batch duration up to 5 seconds) to avoid blocking the event loop on large databases.
+
+### Fixed
+- Deferred full-text cache repair and encoded-text repair into chunked background sweeps after startup so the HTTP server begins listening right away.
+
+## [0.67.17] - 2027-01-01
+
+### Fixed
+- Removed Japanese Google Search preferred-source callouts, trailing related-article notices, series index links, and "other articles by" footers from reader HTML.
+- Removed orphaned Japanese recommendation headings (`あなたにおすすめ`) and trailing orphaned author headings (`この記事の著者`, `About the author`, `Über den Autor`) when no list or biography follows them.
+- Removed empty table-of-contents `<p>` labels (such as `<p>目次</p>`) when no list follows them, while keeping headings and labels followed by real lists.
+- Stripped Japanese reading-time and publication datelines near the top of articles and skipped them in leads.
+- Dropped standalone bracketed publisher tags near the start of an article when the tag matches the source host name.
+
+## [0.67.16] - 2027-01-01
+
+### Changed
+- Tightened `news.google.com` polling to one request every 4 seconds and a 60-minute minimum interval to avoid HTTP 429 rate limits.
+- Raised the decompressed feed download limit to 40 MB (while keeping 10 MB for HTML pages) and expanded the parser worker queue buffer to 48 MB so large podcast and full-text feeds load properly.
+- Rejected `feedly.com/f/...` and `feedproxy.feedly.com/...` URLs as `feedly_feeds_unsupported`, and cleared queued backoff jobs for unsupported platforms immediately when seeding due polls.
+- Checked for replacement feed URLs on repeated HTTP 404 responses (3 or more consecutive errors) for previously healthy feeds as well as feeds that have never succeeded.
+- Inserted newly polled and WebSub-pushed items oldest-first so the latest articles and episodes appear first after an initial sync.
+
+### Fixed
+- Purged previously cached bot-challenge and comment login-gate full-text entries on startup so affected articles fall back to feed content.
+- Stripped `<rt>` and `<rp>` ruby annotations from plain-text snippets while retaining ruby markup in reader HTML, skipped Gravatar avatars as article hero images, and recognized path-width CDN image variants (such as BBC `ichef`) and `WxH` named variants.
+- Preserved mid-sentence links during boilerplate cleanup while removing trailing `appeared first on` syndication lines, BBC Simorgh byline lists, Arabic reading times, and empty filler paragraphs.
+- Removed additional reader noise and lead boilerplate across feeds: Google Preferred Source callouts, orphan commerce headings, typo-report links, pure trailing newsletter signup boxes, empty related-item lists, bare `None` and `null` placeholders, unresolved inline `data:image/` URIs, NPR `hide caption` toggles, inline author/date/reading-time headers, wire-service photo credits, glued bylines, author affiliation headers, and leading `#ad` tags in snippets.
+
+## [0.67.15] - 2026-12-31
+
+### Changed
+- Reject proprietary Feedly URLs (`feedly.com/web/...`, `feedly.com/i/...`, `cloud.feedly.com/v3/...`) as `feedly_feeds_unsupported` across OPML imports, `POST /subscriptions/batch`, and single-feed subscriptions, and stop polling already stored unsupported URLs without network traffic.
+- Rewrite unambiguous platform page URLs (YouTube channels and playlists, GitHub and Codeberg repositories, Bluesky profiles, Substack roots and handles, Medium profiles) to their canonical feed URL during OPML and batch imports.
+- Auto-discover and replace feed URLs on the first failed parse of a feed that has never succeeded by checking YouTube channel IDs, HTML alternate feed links, and Fediverse handles in the fetched response (or set `suggested_url` when another feed already owns that address), and check replacement feeds on HTTP 404 for feeds that have never succeeded.
+- Extend maximum error backoff from 24 hours to 7 days for feeds that have never succeeded, while keeping the 24-hour cap for previously healthy feeds.
+
+### Fixed
+- Serialize deferred `retryAt` timestamps from the MCP `refresh_feed` tool as ISO-8601 strings (or `null`) to match its output schema.
+
+## [0.67.14] - 2026-12-31
+
+### Fixed
+- Derived the plain HTTP 403 fallback user agent from `Mozilla/5.0 (compatible; ...)` `POLL_USER_AGENT` overrides instead of disabling the fallback when `POLL_USER_AGENT` is set.
 
 ## [0.67.13] - 2026-12-31
 

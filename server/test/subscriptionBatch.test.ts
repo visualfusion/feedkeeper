@@ -114,21 +114,22 @@ test("subscribing in a batch answers at once, keeps working on the feeds and can
     assert.equal((await call("/subscriptions/batch", device, { method: "POST", body: { items: tooMany } })).status, 400);
     assert.equal((await call("/subscriptions/batch", readOnly, { method: "POST", body: { items: items.slice(0, 1) } })).status, 403);
 
-    // Unsupported platforms (Reddit, X) are rejected without creating feeds.
+    // Unsupported platforms (Reddit, X, Feedly pseudo-URLs) are rejected without creating feeds.
     const unsupported = await call("/subscriptions/batch", device, {
       method: "POST",
       body: {
         items: [
           { url: "https://www.reddit.com/r/technology/.rss" },
           { url: "https://x.com/visualfusion" },
+          { url: "https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5" },
         ],
       },
     });
     assert.equal(unsupported.status, 200);
-    assert.deepEqual([unsupported.body.added, unsupported.body.exists, unsupported.body.invalid], [0, 0, 2]);
+    assert.deepEqual([unsupported.body.added, unsupported.body.exists, unsupported.body.invalid], [0, 0, 3]);
     assert.deepEqual(
       unsupported.body.results.map((r: { status: string; reason?: string }) => [r.status, r.reason]),
-      [["invalid", "reddit_feeds_unsupported"], ["invalid", "x_feeds_unsupported"]],
+      [["invalid", "reddit_feeds_unsupported"], ["invalid", "x_feeds_unsupported"], ["invalid", "feedly_feeds_unsupported"]],
     );
   } finally {
     await poller.stopPollingScheduler();

@@ -5,8 +5,10 @@ import { findFeedById, updateFeedAfterPoll, type Feed } from "./repository.js";
 import { FeedHttpError } from "./fetcher.js";
 import { FEED_BLOCKED_ERROR, FeedBlockedError } from "./blockedHosts.js";
 import { feedRequests, PollDeferredError, PollShutdownError, RequestQueueFullError, sourceHost } from "./requestGate.js";
-import { hostPolicy, readPollSettings, type PollSettings } from "./pollSettings.js";
+import { hostPolicy, readPollSettings, WEBSUB_FALLBACK_POLL_INTERVAL_MINUTES, type PollSettings } from "./pollSettings.js";
 import { pushOutboxMetrics } from "../pushOutbox.js";
+import { unsupportedPlatformErrorCode, unsupportedPlatformReason, type UnsupportedPlatform } from "./platformFeeds.js";
+import { isWebSubEnabled } from "./websub.js";
 
 // Created when the core is loaded at startup, outside HTTP middleware. Background attempts
 // must not inherit a request's cached capabilities (or keep that request context alive).
@@ -23,16 +25,33 @@ const HOST_METRICS_LIMIT = 15;
 const THROTTLE_LOG_INTERVAL_MS = 60_000;
 
 const MAX_ERROR_BACKOFF_MS = 24 * 60 * 60_000;
+const MAX_NEVER_SUCCEEDED_BACKOFF_MS = 7 * 24 * 60 * 60_000;
+
+export class UnsupportedFeedPlatformError extends Error {
+  constructor(readonly platform: UnsupportedPlatform) {
+    super(unsupportedPlatformErrorCode(platform));
+    this.name = "UnsupportedFeedPlatformError";
+  }
+}
+
+function unsupportedFeedPlatform(url: string): UnsupportedPlatform | null {
+  try {
+    return unsupportedPlatformReason(new URL(url));
+  } catch {
+    return null;
+  }
+}
 
 export function retryDelay(attempt: number, settings: PollSettings, random = Math.random()): number {
   return Math.ceil(Math.min(settings.retryMaxMs, settings.retryBaseMs * 2 ** attempt) * (0.5 + random * 0.5));
 }
 /** Exponentially back off feeds that fail repeatedly so permanently broken sources do not starve healthy ones. */
-export function errorBackoffMs(pollIntervalMinutes: number, consecutiveErrors: number): number {
+export function errorBackoffMs(pollIntervalMinutes: number, consecutiveErrors: number, neverSucceeded = false): number {
   const baseMs = Math.max(1, pollIntervalMinutes) * 60_000;
   if (consecutiveErrors <= 3) return baseMs;
-  const factor = 2 ** Math.min(consecutiveErrors - 3, 10);
-  return Math.min(MAX_ERROR_BACKOFF_MS, baseMs * factor);
+  const cap = neverSucceeded ? MAX_NEVER_SUCCEEDED_BACKOFF_MS : MAX_ERROR_BACKOFF_MS;
+  const factor = 2 ** Math.min(consecutiveErrors - 3, 14);
+  return Math.min(cap, baseMs * factor);
 }
 function isTransient(error: unknown): boolean {
   return error instanceof FeedHttpError ? [408, 425, 429, 500, 502, 503, 504].includes(error.status)
@@ -50,6 +69,7 @@ export function networkCause(error: unknown): string | null {
   return "unknown";
 }
 export function pollErrorCode(error: unknown): string {
+  if (error instanceof UnsupportedFeedPlatformError) return error.message;
   if (error instanceof FeedBlockedError) return FEED_BLOCKED_ERROR;
   if (error instanceof FeedHttpError) return `feed_http_${error.status}`;
   if (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)) return "feed_timeout";
@@ -132,9 +152,27 @@ export class PollQueue {
   seedDue(): Promise<void> {
     if (this.seed) return this.seed;
     this.seed = (async () => {
+      const queuedUnsupported = db.prepare<[], Feed>("SELECT f.* FROM feed_poll_jobs j JOIN feeds f ON f.id = j.feed_id").all();
+      if (queuedUnsupported.length > 0) {
+        db.transaction(() => {
+          for (const feed of queuedUnsupported) {
+            if (this.active.has(feed.id)) continue;
+            const unsupported = unsupportedFeedPlatform(feed.url);
+            if (!unsupported) continue;
+            const expectedError = unsupportedPlatformErrorCode(unsupported);
+            if (feed.last_error !== expectedError) {
+              updateFeedAfterPoll(feed.id, { error: expectedError });
+            }
+            db.prepare("DELETE FROM feed_poll_jobs WHERE feed_id = ?").run(feed.id);
+          }
+        })();
+      }
       let after = 0;
+      type SeedFeedRow = Feed & { websub_status: string | null; websub_expires_at: string | null };
       while (!this.stopped) {
-        const rows = db.prepare<[number], Feed>(`SELECT f.* FROM feeds f
+        const rows = db.prepare<[number], SeedFeedRow>(`SELECT f.*, w.status AS websub_status, w.expires_at AS websub_expires_at
+          FROM feeds f
+          LEFT JOIN websub_subscriptions w ON w.feed_id = f.id
           WHERE f.id > ? AND f.is_system_inbox = 0
           AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id)
           AND NOT EXISTS (SELECT 1 FROM feed_poll_jobs j WHERE j.feed_id = f.id)
@@ -142,11 +180,22 @@ export class PollQueue {
           ORDER BY f.id LIMIT 200`).all(after);
         if (!rows.length) break;
         const now = Date.now();
+        const websubEnabled = isWebSubEnabled();
         db.transaction(() => {
           for (const feed of rows) {
             if (this.active.has(feed.id)) continue;
-            if (feed.last_polled_at && Date.parse(feed.last_polled_at) + errorBackoffMs(feed.poll_interval_minutes, feed.consecutive_errors ?? 0) > now) continue;
-            const minIntervalMs = (hostPolicy(sourceHost(feed.url))?.minIntervalMinutes ?? 0) * 60_000;
+            const unsupported = unsupportedFeedPlatform(feed.url);
+            if (unsupported) {
+              const expectedError = unsupportedPlatformErrorCode(unsupported);
+              if (feed.last_error !== expectedError) {
+                updateFeedAfterPoll(feed.id, { error: expectedError });
+              }
+              continue;
+            }
+            if (feed.last_polled_at && Date.parse(feed.last_polled_at) + errorBackoffMs(feed.poll_interval_minutes, feed.consecutive_errors ?? 0, !feed.last_success_at) > now) continue;
+            const hostMinMs = (hostPolicy(sourceHost(feed.url))?.minIntervalMinutes ?? 0) * 60_000;
+            const websubActive = websubEnabled && feed.websub_status === "active" && feed.websub_expires_at !== null && Date.parse(feed.websub_expires_at) > now;
+            const minIntervalMs = Math.max(hostMinMs, websubActive ? WEBSUB_FALLBACK_POLL_INTERVAL_MINUTES * 60_000 : 0);
             if (feed.last_polled_at && Date.parse(feed.last_polled_at) + minIntervalMs > now) continue;
             this.enqueue(feed);
           }
@@ -269,11 +318,18 @@ export class PollQueue {
       this.recordHost(job.host, message, error instanceof FeedHttpError ? error.retryAt : undefined, cause);
       if (cause) this.logNetworkError(job.host, feed.id, cause, Date.now() - startedAt);
       if (error instanceof FeedHttpError && [429, 503].includes(error.status)) this.logThrottle(job.host, feed.id, error);
+      if (error instanceof UnsupportedFeedPlatformError) {
+        db.transaction(() => {
+          updateFeedAfterPoll(feed.id, { error: message });
+          db.prepare("DELETE FROM feed_poll_jobs WHERE feed_id = ?").run(feed.id);
+        })();
+        return { newItems: 0, error: message };
+      }
       const transient = isTransient(error);
       const retry = transient && job.attempts < this.settings.maxRetries;
       const retryAt = Math.max(Date.now() + retryDelay(job.attempts, this.settings), error instanceof FeedHttpError ? error.retryAt ?? 0 : 0);
       const nextErrors = (feed.consecutive_errors ?? 0) + 1;
-      const resumeAt = retry ? retryAt : Math.max(retryAt, Date.now() + errorBackoffMs(feed.poll_interval_minutes, nextErrors));
+      const resumeAt = retry ? retryAt : Math.max(retryAt, Date.now() + errorBackoffMs(feed.poll_interval_minutes, nextErrors, !feed.last_success_at));
       db.transaction(() => {
         updateFeedAfterPoll(feed.id, { error: message });
         if (retry) {
