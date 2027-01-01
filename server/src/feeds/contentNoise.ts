@@ -871,7 +871,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   }
   for (const paragraph of [...root.querySelectorAll("p")]) {
     if (!root.contains(paragraph)) continue;
-    if (flat(paragraph.textContent) === "" && !paragraph.querySelector("img, picture, svg, video, audio, iframe, a[href], hr, br")) {
+    if (flat(paragraph.textContent) === "" && !paragraph.querySelector("img, picture, svg, video, audio, iframe, a[href], hr")) {
       const parent = paragraph.parentNode;
       paragraph.remove();
       pruneEmpty(parent);

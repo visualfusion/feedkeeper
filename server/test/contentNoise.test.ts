@@ -1558,3 +1558,37 @@ test("cleans German/EN/JA audit boilerplate, forms, dialogs, Deezer embeds, taxo
   assert.match(preserved, /Quellen:/);
   assert.match(preserved, /unterstützt unsere Arbeit/);
 });
+
+test("cleans podcast privacy/AdChoices footers, bare trailing WP footers, empty <p><br></p> spacers, and Ready for more? headings", () => {
+  const showNotes = "In this episode we discuss operating systems, local-first software, hardware design, and the future of independent podcasting across Europe and Japan. ".repeat(6);
+
+  const podFooters = cleanReaderHtml(
+    `<p>${showNotes}</p>` +
+    `<p>This episode is sponsored by: Example Corp.</p>` +
+    `<p>00:12:30 Chapter Topic</p>` +
+    `<p><br></p>` +
+    `<p>Line 1<br>Line 2</p>` +
+    `<hr><p>Hébergé par Acast. Visitez <a href="https://acast.com/privacy">acast.com/privacy</a> pour plus d'informations.</p>` +
+    `<p>Hosted by Simplecast, an AdsWizz company. See <a href="https://pcm.adswizz.com">pcm.adswizz.com</a> for information about our collection and use of personal data for advertising.</p>` +
+    `<p>Learn more about your ad choices. Visit <a href="https://megaphone.fm/adchoices">megaphone.fm/adchoices</a></p>` +
+    `<p>Learn more about your ad choices. Visit <a href="https://podcastchoices.com/adchoices">podcastchoices.com/adchoices</a></p>` +
+    `<p>See <a href="https://omnystudio.com/listener">omnystudio.com/listener</a> for privacy information.</p>` +
+    `<p>See Privacy Policy at <a href="https://art19.com/privacy">https://art19.com/privacy</a> and California Privacy Notice at <a href="https://art19.com/privacy#do-not-sell-my-info">https://art19.com/privacy#do-not-sell-my-info</a>.</p>` +
+    `<p>Erfahre mehr über deine Werbeoptionen. Besuche example.de/adchoices</p>` +
+    `<p>広告の選択について詳しくは example.jp/adchoices をご覧ください。</p>` +
+    `<p>Ready for more?</p>`,
+    "Episode 42",
+  );
+  assert.match(podFooters, /This episode is sponsored by: Example Corp\./);
+  assert.match(podFooters, /00:12:30 Chapter Topic/);
+  assert.match(podFooters, /Line 1<br>Line 2/);
+  assert.doesNotMatch(podFooters, /<p><br><\/p>/);
+  assert.doesNotMatch(podFooters, /<hr>|acast\.com\/privacy|adswizz|megaphone\.fm|podcastchoices|omnystudio|art19\.com|Werbeoptionen|広告の選択|Ready for more\?/);
+
+  const bareWp = cleanReaderHtml(
+    `<p>${showNotes}</p> The post <a href="https://example.test/ep-1/">Episode 1</a> first appeared on <a href="https://example.test">Example Podcast Network</a>.`,
+    "Episode 1",
+  );
+  assert.match(bareWp, /local-first software/);
+  assert.doesNotMatch(bareWp, /first appeared on|Example Podcast Network/);
+});

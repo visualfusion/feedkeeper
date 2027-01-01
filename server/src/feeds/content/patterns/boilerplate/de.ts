@@ -24,12 +24,12 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Verwaiste Empfehlungs-/Rubrik-Überschriften ohne nachfolgende Liste. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:Topaktuell|Mehr zum Thema|Weitere (?:Artikel|Meldungen|Beiträge(?: zum Thema)?)|Ähnliche Artikel|Verwandte Artikel|Passend zum Artikel|Empfehlungen der Redaktion|Auch interessant|Meistgelesen(?:e Artikel)?|Beliebte Artikel|Top-Kommentare|Newsletter\s*[:：]?)$/i,
+  /^(?:Topaktuell|Mehr zum Thema|Weitere (?:Artikel|Meldungen|Beiträge(?: zum Thema)?)|Ähnliche Artikel|Verwandte Artikel|Passend zum Artikel|Empfehlungen der Redaktion|Auch interessant|Meistgelesen(?:e Artikel)?|Beliebte Artikel|Top-Kommentare|Bereit für mehr\?|Newsletter\s*[:：]?)$/i,
 ];
 
 /** Fußzeilen am Ende des Textes; sie zählen nur in der zweiten Hälfte. */
 export const TRAILING: readonly RegExp[] = [
-  /^(?:Der Beitrag|Dieser Beitrag|Der Artikel|Dieser Artikel) .{3,200} (?:erschien|erschien zuerst|erschien erstmals) (?:zuerst )?(?:auf|bei) .{2,60}$/i,
+  /^(?:Der Beitrag|Dieser Beitrag|Der Artikel|Dieser Artikel) .{3,200} (?:erschien|erschien zuerst|erschien erstmals) (?:zuerst )?(?:auf|bei) .{2,100}\.?$/i,
   /^Der Beitrag .{3,200} wurde (?:zuerst|erstmals) (?:auf|bei) .{2,60} veröffentlicht\.?$/i,
   /^Diskutiere (?:diesen|den) (?:Artikel|Beitrag) .{0,40}$/i,
   // Autoren-Follow-Zeilen am Artikelende.
@@ -40,8 +40,10 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:Hat (?:dir|euch|Ihnen) der (?:Beitrag|Artikel) gefallen\?\s*)?(?:Folge|Folgen Sie) uns auf (?:MSN|Google|Facebook|X|Instagram|Bluesky|Mastodon|WhatsApp)\b[^.!?\n]{0,160}(?:bevorzuge|bevorzugen|Google|Neuigkeit|verpasse)[^.!?\n]{0,120}[.!]?$/i,
   // Social-Follow-Aufrufe am Artikelende.
   /^(?:(?:Bilder?|Fotos?)\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:Du möchtest [^.!?]{0,100}\?\s*|Möchtest du [^.!?]{0,100}\?\s*)?(?:Folge|Folgen Sie)\s+uns\s+auf\s+(?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|WhatsApp|Google News)\b[^.!?\n]{0,120}[.!]?(?:\s*\[\s*(?:Weiterlesen|Mehr)\b[^\]]*\])?$/i,
-  // Podcast-Hoster-Datenschutz-Fußzeilen (z. B. Acast).
+  // Podcast-Hoster-Datenschutz- und Werbeoptionen-Fußzeilen (z. B. Acast, Megaphone).
   /^(?:Gehostet|Bereitgestellt) (?:auf|von) [A-Za-z0-9 .-]{2,40}\.\s+(?:Weitere Informationen|Infos) zum Datenschutz unter [^\s]{3,100}\.?$/i,
+  /^(?:Erfahre|Erfahren Sie) mehr über (?:deine|Ihre) Werbe(?:optionen|einstellungen)\.?\s*(?:Besuche|Besuchen Sie|Unter|Mehr unter)\s+[^\s]{3,100}\.?$/i,
+  /^(?:Siehe|Weitere) Datenschutz(?:hinweise|informationen) unter [^\s]{3,120}\.?$/i,
   // Abschließende mehrwortige Teaser-Link-Zeilen (niemals bloßes „Mehr“).
   /^(?:Weiterlesen|Mehr lesen|Zum Artikel|Vollständigen Artikel lesen)(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
   /^(?:Tippfehler|Fehler) melden\.?$/i,

@@ -22,12 +22,12 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Orphaned recommendation headings without a following list. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:Top Stories|Trending(?: Now| Stories)?|More (?:Stories|Articles|on this topic)|Related (?:Articles|Stories|Posts)|Editors'? Picks|Editorial Recommendations|Most (?:Read|Popular)|Recommended(?: for you)?|Top Comments|Newsletter\s*[:：]?)$/i,
+  /^(?:Top Stories|Trending(?: Now| Stories)?|More (?:Stories|Articles|on this topic)|Related (?:Articles|Stories|Posts)|Editors'? Picks|Editorial Recommendations|Most (?:Read|Popular)|Recommended(?: for you)?|Top Comments|Ready for more\?|Newsletter\s*[:：]?)$/i,
 ];
 
 /** Footers at the end of the text; they count only in the second half. */
 export const TRAILING: readonly RegExp[] = [
-  /^(?:This|The) (?:article|post),? .{3,200} (?:first )?appeared (?:first )?on .{2,60}$/i,
+  /^(?:This|The) (?:article|post),? .{3,200} (?:first )?appeared (?:first )?on .{2,100}\.?$/i,
   /^Discuss this (?:article|story|post)\b.{0,40}$/i,
   // MacRumors: the related links under every article.
   /^Related Roundups?:.{0,300}$/i,
@@ -41,8 +41,11 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:Want more [^.!?]{2,50}\?\s*)?(?:Then\s+)?follow\s+[^.!?]{2,50}\s+on\s+Google(?:\s+News|\s+Discover)?(?:\s+or\s+(?:get|download)\s+our\s+app)?\.?$/i,
   // Social follow prompts at the end of an article.
   /^(?:Images?\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:(?:Want to (?:hear|know|read) (?:about|more)[^.!?]{0,120}\?|Found this (?:article|story|post) interesting\?)\s*)?Follow us on (?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Google News|LinkedIn)\b[^.!?\n]{0,140}[.!]?(?:\s*\[\s*Read[^\]]*\])?$/i,
-  // Podcast host privacy footers (e.g. Acast).
-  /^Hosted on [A-Za-z0-9 .-]{2,40}\.\s+See [^\s]{3,80}privacy[^\s]{0,40} for more information\.?$/i,
+  // Podcast host privacy and AdChoices footers (Acast, Simplecast/AdsWizz, Megaphone, PodcastChoices, Omny Studio, ART19).
+  /^Hosted (?:on|by) [A-Za-z0-9 .,'’-]{2,60}\.\s+See [^\s]{3,100} for (?:more )?information\b[^\n]{0,140}\.?$/i,
+  /^Learn more about your ad choices\.?\s*Visit [^\s]{3,100}(?:adchoices|privacy)[^\s]{0,40}\.?$/i,
+  /^See (?:Privacy Policy at )?[^\s]{3,120}(?:privacy|\/listener)[^\s]{0,60}(?: for privacy information| and California Privacy Notice at [^\s]{3,140})?\.?$/i,
+  /^Hébergé par [A-Za-z0-9 .-]{2,40}\.\s+Visitez [^\s]{3,100}privacy[^\s]{0,40} pour plus d['’]informations\.?$/i,
   // Medium cross-post footer.
   /^.{3,200} was originally published in .{2,80} on Medium(?:, where people are continuing the conversation.*)?\.?$/i,
   // Trailing copyright notice line (keeps adjacent editorial notices intact when separated by <br>).

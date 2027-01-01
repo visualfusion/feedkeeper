@@ -84,14 +84,27 @@ export const boilerplate: ContentRule = {
       const isOrphanHeading = trailing && !trailingCommentLink && BOILERPLATE_ORPHAN_HEADINGS.some(pattern => pattern.test(text));
       if (isOrphanHeading && followingNameList(block)) continue;
       const parent = block.parentNode;
+      const prev = block.previousElementSibling;
       if (!isOrphanHeading) followingNameList(block)?.remove();
       block.remove();
+      if (trailing && prev && (prev.tagName === "HR" || prev.tagName === "BR") && prev.parentNode) {
+        let hasAfter = false;
+        for (let sib = prev.nextSibling; sib; sib = sib.nextSibling) {
+          if (sib.nodeType === 1 && (sib as Element).tagName !== "BR") { hasAfter = true; break; }
+          if (sib.nodeType === 3 && flat(sib.textContent) !== "") { hasAfter = true; break; }
+        }
+        if (!hasAfter) {
+          while (prev.nextSibling) prev.nextSibling.remove();
+          prev.remove();
+        }
+      }
       pruneEmpty(parent);
       count(stats, "boilerplate");
       changed = true;
     }
     if (inlineCalls(root, stats)) changed = true;
     if (newsletterBoxes(root, stats)) changed = true;
+    if (trailingBareNodes(root, stats, total)) changed = true;
     return lineFooters(root, stats, total) || changed;
   },
 };
@@ -200,6 +213,39 @@ function inlineCalls(root: ContentRoot, stats: NoiseStats): boolean {
     if (beforeText && /[\p{L},;]$/u.test(beforeText)) continue;
     if (afterText && /^\p{Ll}/u.test(afterText)) continue;
     link.remove();
+    count(stats, "boilerplate");
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * Bare trailing footer nodes (text and inline links) appended directly after the last block element without a `<p>` or `<br>`
+ * wrapper, e.g. WordPress/Yoast "The post <a>Title</a> first appeared on <a>Site</a>.".
+ */
+function trailingBareNodes(root: ContentRoot, stats: NoiseStats, total: number): boolean {
+  if (total <= 0) return false;
+  let changed = false;
+  const containers: ParentNode[] = [root];
+  const children = [...root.childNodes].filter(n => n.nodeType === 1 || (n.nodeType === 3 && flat(n.textContent) !== ""));
+  if (children.length === 1 && children[0]!.nodeType === 1 && (children[0] as Element).matches("div, article, section")) {
+    containers.push(children[0] as Element);
+  }
+  const BLOCK_STOP = /^(?:P|DIV|UL|OL|H[1-6]|TABLE|BLOCKQUOTE|FIGURE|SECTION|ARTICLE|HR)$/;
+  for (const container of containers) {
+    const tail: Node[] = [];
+    for (let node = container.lastChild; node; node = node.previousSibling) {
+      if (node.nodeType === 1 && BLOCK_STOP.test((node as Element).tagName)) break;
+      tail.unshift(node);
+    }
+    if (tail.length === 0) continue;
+    const hasMedia = tail.some(n => n.nodeType === 1 && Boolean((n as Element).matches("img, picture, video, audio, iframe") || (n as Element).querySelector("img, picture, video, audio, iframe")));
+    if (hasMedia) continue;
+    const text = flat(tail.map(n => n.textContent ?? "").join(""));
+    if (!text || text.length > 400) continue;
+    if (textBefore(root, tail[0]!) / total < AFTER_SHARE) continue;
+    if (!BOILERPLATE_TRAILING.some(pattern => pattern.test(text))) continue;
+    tail.forEach(n => n.parentNode?.removeChild(n));
     count(stats, "boilerplate");
     changed = true;
   }
