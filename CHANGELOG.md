@@ -2,6 +2,16 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.18] - 2027-01-01
+
+### Changed
+- Tightened `www.youtube.com` and `youtube.com` polling to a 10-second gap between requests and a 120-minute minimum interval.
+- Escalated per-host cooldowns after consecutive HTTP 429 or 503 responses (doubling from the base cooldown up to 30 minutes) and reset the streak on the next successful 2xx or 304 response.
+- Lowered the lead backfill batch size to 10 items with an adaptive pause (at least 400 ms, scaled to 4x the last batch duration up to 5 seconds) to avoid blocking the event loop on large databases.
+
+### Fixed
+- Deferred full-text cache repair and encoded-text repair into chunked background sweeps after startup so the HTTP server begins listening right away.
+
 ## [0.67.17] - 2027-01-01
 
 ### Fixed
