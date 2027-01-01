@@ -152,13 +152,50 @@ async function trySuggestReplacementForGoneFeed(feed: Feed, signal?: AbortSignal
 
 const MAX_HTML_HEAL_CANDIDATES = 3;
 
+/** Inoreader returns HTTP 200 with a 17-byte "Stream not found!" text body for deleted/private streams. */
+export function isInoreaderStreamNotFound(rawUrl: string, body: string): boolean {
+  if (!body || body.length > 64) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (host !== "inoreader.com" || !parsed.pathname.startsWith("/stream/")) return false;
+    return /^stream not found!?$/i.test(body.trim());
+  } catch {
+    return false;
+  }
+}
+
+export function isTransientDiscoveryError(error: unknown): boolean {
+  if (error instanceof FeedHttpError) return [408, 425, 429, 500, 502, 503, 504].includes(error.status);
+  if (error instanceof PollDeferredError || error instanceof TypeError) return true;
+  if (error instanceof Error && (error.name === "RequestQueueFullError" || error.name === "TimeoutError" || error.name === "AbortError")) return true;
+  return false;
+}
+
+/** Saves a verified replacement URL discovered from HTML, or records it as suggested if another feed already owns it. */
+export function applyDeferredReplacement(feedId: number, replacementUrl: string): "replaced" | "suggested" {
+  const collision = findFeedByUrl(replacementUrl);
+  if (collision && collision.id !== feedId) {
+    setFeedSuggestedUrl(feedId, replacementUrl);
+    return "suggested";
+  }
+  if (!collision) {
+    replaceFeedUrl(feedId, replacementUrl);
+  }
+  return "replaced";
+}
+
+type HtmlDiscoveryResult =
+  | { kind: "healed"; url: string; fetched: Awaited<ReturnType<typeof fetchFeed>>; parsed: ParsedFeed }
+  | { kind: "deferred"; url: string; error: unknown };
+
 async function tryDiscoverReplacementFromHtml(
   feed: Feed,
   html: string,
   baseUrl: string,
   signal: AbortSignal,
   priority: "interactive" | "background",
-): Promise<{ url: string; fetched: Awaited<ReturnType<typeof fetchFeed>>; parsed: ParsedFeed } | null> {
+): Promise<HtmlDiscoveryResult | null> {
   if (signal.aborted) return null;
   let parsedBase: URL;
   try {
@@ -166,8 +203,9 @@ async function tryDiscoverReplacementFromHtml(
   } catch {
     return null;
   }
+  const youtubeCandidate = youtubeChannelFeedFromHtml(html, parsedBase);
   const rawCandidates = [
-    youtubeChannelFeedFromHtml(html, parsedBase),
+    youtubeCandidate,
     ...extractFeedsFromHtml(html, baseUrl).map((entry) => entry.url),
     fediverseFeedCandidate(parsedBase),
   ].filter((candidate): candidate is string => Boolean(candidate));
@@ -187,6 +225,7 @@ async function tryDiscoverReplacementFromHtml(
     if (candidates.length >= MAX_HTML_HEAL_CANDIDATES) break;
   }
 
+  let deferredYoutube: { kind: "deferred"; url: string; error: unknown } | null = null;
   for (const candidate of candidates) {
     if (signal.aborted) return null;
     try {
@@ -195,13 +234,16 @@ async function tryDiscoverReplacementFromHtml(
       if (candFetched.notModified || !candFetched.body) continue;
       const candParsed = await parseFeedBodyAdaptive(candFetched.body, signal);
       if (candParsed.title || candParsed.description || candParsed.items.length > 0) {
-        return { url: candFetched.finalUrl || validated, fetched: candFetched, parsed: candParsed };
+        return { kind: "healed", url: candFetched.finalUrl || validated, fetched: candFetched, parsed: candParsed };
       }
-    } catch {
+    } catch (error) {
+      if (candidate === youtubeCandidate && !signal.aborted && isTransientDiscoveryError(error)) {
+        deferredYoutube = { kind: "deferred", url: candidate, error };
+      }
       // Try next candidate.
     }
   }
-  return null;
+  return deferredYoutube;
 }
 
 /** Orders feed items oldest-first for batch insertion so newest articles receive the highest id and latest created_at. */
@@ -275,9 +317,12 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
       try {
         parsed = await parseFeedBodyAdaptive(fetched.body, signal);
       } catch (parseError) {
+        if (fetched.body && isInoreaderStreamNotFound(fetched.finalUrl || feed.url, fetched.body)) {
+          throw new FeedHttpError(404, undefined, sourceHost(fetched.finalUrl || feed.url));
+        }
         if (!feed.last_success_at && fetched.body) {
           const healed = await tryDiscoverReplacementFromHtml(feed, fetched.body, fetched.finalUrl || feed.url, signal, priority);
-          if (healed) {
+          if (healed?.kind === "healed") {
             const collision = findFeedByUrl(healed.url);
             if (collision && collision.id !== feed.id) {
               setFeedSuggestedUrl(feed.id, healed.url);
@@ -286,6 +331,9 @@ async function pollAttempt(feed: Feed, signal: AbortSignal, interactive: boolean
             discoveredReplacementUrl = healed.url;
             fetched = healed.fetched;
             parsed = healed.parsed;
+          } else if (healed?.kind === "deferred") {
+            applyDeferredReplacement(feed.id, healed.url);
+            throw healed.error;
           } else {
             throw parseError;
           }

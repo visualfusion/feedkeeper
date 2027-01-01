@@ -186,7 +186,7 @@ const MEMBER_PAYWALL_RE =
   /(?:this (?:story|article|post) is for (?:club |paid )?members|members[- ]only (?:story|article|post)|already a member\??|become a (?:paid )?(?:member|subscriber) to (?:read|continue)|nur für (?:club-?)?mitglieder|bereits mitglied\??|mitglied werden.{0,40}weiterlesen|(?:有料)?会員限定(?:の記事)?|続きを読むには(?:有料)?会員登録)/i;
 
 function extractSemanticFallbackHtml(doc: Document): string | null {
-  for (const selector of ["article", "main"]) {
+  for (const selector of ["article", "[itemprop='articleBody']", ".instapaper_body", "main", "[role='main']"]) {
     let bestHtml: string | null = null;
     let bestScore = 0;
     for (const el of doc.querySelectorAll(selector)) {
@@ -195,7 +195,7 @@ function extractSemanticFallbackHtml(doc: Document): string | null {
       const hasLongParagraph = [...el.querySelectorAll("p")].some((p) => effectiveTextLength(p.textContent ?? "") >= 60);
       if (!hasLongParagraph) continue;
       bestScore = score;
-      bestHtml = el.outerHTML;
+      bestHtml = `<article>${el.innerHTML}</article>`;
     }
     if (bestHtml) return bestHtml;
   }

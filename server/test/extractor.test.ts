@@ -307,4 +307,21 @@ test("uses semantic <article> fallback, CJK length weighting, DE/JA bot challeng
   const freeWithMemberFooter =
     `<html><body><article><p>${bodyPara}${bodyPara}</p><p>Already a member? Manage your account.</p></article></body></html>`;
   assert.equal(parseArticleHtml(freeWithMemberFooter, "https://example.test/free").status, "ok");
+
+  // 5. Semantic fallback recovers .instapaper_body and [itemprop="articleBody"] behind unlikely wrapper classes.
+  const instapaperHtml =
+    `<html><head><title>Research Note</title></head><body>` +
+    `<div class="sidebar-wrapper"><div class="PostsPage-postContent instapaper_body"><p>${bodyPara}${bodyPara}</p></div></div>` +
+    `</body></html>`;
+  const instapaperResult = parseArticleHtml(instapaperHtml, "https://example.test/research");
+  assert.equal(instapaperResult.status, "ok");
+  assert.match(instapaperResult.article.contentHtml, /raises significant capital/);
+
+  const schemaBodyHtml =
+    `<html><head><title>Schema Story</title></head><body>` +
+    `<div class="modal-overlay"><div itemprop="articleBody"><p>${bodyPara}${bodyPara}</p></div></div>` +
+    `</body></html>`;
+  const schemaResult = parseArticleHtml(schemaBodyHtml, "https://example.test/schema");
+  assert.equal(schemaResult.status, "ok");
+  assert.match(schemaResult.article.contentHtml, /raises significant capital/);
 });

@@ -606,3 +606,31 @@ test("errorBackoffMs caps recovered feeds at 24h and neverSucceeded feeds at 7 d
   assert.equal(errorBackoffMs(15, 20, true), 7 * 24 * 60 * 60_000);
   assert.equal(errorBackoffMs(15, 3, true), 15 * 60_000);
 });
+
+test("isInoreaderStreamNotFound detects deleted Inoreader streams without matching real feeds", async () => {
+  const { isInoreaderStreamNotFound } = await import("../src/feeds/poller.js");
+  assert.equal(isInoreaderStreamNotFound("https://www.inoreader.com/stream/user/1006076583/tag/SBJIno", "Stream not found!"), true);
+  assert.equal(isInoreaderStreamNotFound("https://inoreader.com/stream/user/123/tag/Test", "stream not found"), true);
+  assert.equal(isInoreaderStreamNotFound("https://www.inoreader.com/stream/user/123/tag/Test", "<rss version=\"2.0\"></rss>"), false);
+  assert.equal(isInoreaderStreamNotFound("https://example.test/stream/user/123", "Stream not found!"), false);
+});
+
+test("isTransientDiscoveryError and applyDeferredReplacement preserve YouTube channel URLs on transient failures", async () => {
+  const { isTransientDiscoveryError, applyDeferredReplacement } = await import("../src/feeds/poller.js");
+  const { FeedHttpError } = await import("../src/feeds/fetcher.js");
+  const { createFeed, findFeedById } = await import("../src/feeds/repository.js");
+
+  assert.equal(isTransientDiscoveryError(new FeedHttpError(503, undefined, "www.youtube.com")), true);
+  assert.equal(isTransientDiscoveryError(new FeedHttpError(429, undefined, "www.youtube.com")), true);
+  assert.equal(isTransientDiscoveryError(new FeedHttpError(404, undefined, "www.youtube.com")), false);
+  assert.equal(isTransientDiscoveryError(new FeedHttpError(403, undefined, "www.youtube.com")), false);
+
+  const handleFeed = createFeed("https://youtube.com/@somosgelatina", 15);
+  const canonical = "https://www.youtube.com/feeds/videos.xml?channel_id=UCWSfXECGo1qK_H7SXRaUSMg";
+  assert.equal(applyDeferredReplacement(handleFeed.id, canonical), "replaced");
+  assert.equal(findFeedById(handleFeed.id)!.url, canonical);
+
+  const otherHandle = createFeed("https://youtube.com/@somosgelatina-alt", 15);
+  assert.equal(applyDeferredReplacement(otherHandle.id, canonical), "suggested");
+  assert.equal(findFeedById(otherHandle.id)!.suggested_url, canonical);
+});
