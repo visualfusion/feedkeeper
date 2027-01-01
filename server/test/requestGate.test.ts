@@ -39,3 +39,26 @@ test("RequestGate reschedules its gap timer when another host has a shorter rema
   assert.equal(hnAcquired, true);
   gate.stop();
 });
+
+test("RequestGate escalates repeated throttle cooldowns per host and resets on clearThrottle", () => {
+  const gate = new RequestGate(readPollSettings());
+  const deferred: Array<[string, number]> = [];
+  gate.defer = (host, until) => { deferred.push([host, until]); };
+  const base = 60_000;
+  const now = 1_000_000;
+
+  assert.equal(gate.recordThrottle("www.youtube.com", base, undefined, now), now + 60_000);
+  assert.equal(gate.recordThrottle("www.youtube.com", base, undefined, now + 61_000), now + 61_000 + 120_000);
+  assert.equal(gate.recordThrottle("www.youtube.com", base, undefined, now + 182_000), now + 182_000 + 240_000);
+  // Caps at 30 minutes even after many consecutive throttles.
+  assert.equal(gate.recordThrottle("www.youtube.com", base, undefined, now + 430_000), now + 430_000 + 480_000);
+  assert.equal(gate.recordThrottle("www.youtube.com", base, undefined, now + 920_000), now + 920_000 + 960_000);
+  assert.equal(gate.recordThrottle("www.youtube.com", base, undefined, now + 1_900_000), now + 1_900_000 + 1_800_000);
+  assert.equal(gate.recordThrottle("www.youtube.com", base, undefined, now + 3_750_000), now + 3_750_000 + 1_800_000);
+
+  // A successful response resets the streak back to base cooldown.
+  gate.clearThrottle("www.youtube.com");
+  assert.equal(gate.recordThrottle("www.youtube.com", base, undefined, now + 3_800_000), now + 3_800_000 + 60_000);
+  assert.equal(deferred.length, 8);
+  gate.stop();
+});

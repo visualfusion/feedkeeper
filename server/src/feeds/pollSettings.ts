@@ -19,8 +19,8 @@ const HOST_POLICIES: Record<string, HostPolicy> = {
   "news.google.com": { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 4_000 },
   "hnrss.org": { concurrency: 1, minIntervalMinutes: 15, requestGapMs: 3_000 },
   "news.ycombinator.com": { concurrency: 1, minIntervalMinutes: 15, requestGapMs: 2_000 },
-  "www.youtube.com": { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 },
-  "youtube.com": { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 },
+  "www.youtube.com": { concurrency: 1, minIntervalMinutes: 120, requestGapMs: 10_000 },
+  "youtube.com": { concurrency: 1, minIntervalMinutes: 120, requestGapMs: 10_000 },
 };
 export function hostPolicy(host: string): HostPolicy | undefined { return HOST_POLICIES[host]; }
 

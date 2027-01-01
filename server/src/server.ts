@@ -17,7 +17,7 @@ import { websubPublicRouter } from "./feeds/websub.js";
 import { startFullTextScheduler } from "./feeds/fullTextQueue.js";
 import { installPollingShutdown, startPollingScheduler } from "./feeds/poller.js";
 import { startCleanupScheduler } from "./feeds/cleanup.js";
-import { repairEncodedText } from "./feeds/repository.js";
+import { startEncodedTextRepair } from "./feeds/repository.js";
 import { pruneArchive, scheduleMissingArchives } from "./feeds/archive.js";
 import { startNativeRequestCleanup } from "./native/requests.js";
 import { startLeadBackfill } from "./feeds/lead.js";
@@ -27,8 +27,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEB_DIST = join(__dirname, "../../web/dist");
 
 runMigrations();
-const repairedItems = repairEncodedText();
-if (repairedItems > 0) console.log(`[db] decoded HTML entities in ${repairedItems} stored items`);
+startEncodedTextRepair();
 const blockedFeeds = purgeBlockedFeeds();
 if (blockedFeeds.feeds > 0) console.log(`[feeds] ${blockedFeeds.feeds} feeds are on the block list; removed ${blockedFeeds.items} of their articles`);
 startLeadBackfill();

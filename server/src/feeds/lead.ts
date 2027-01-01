@@ -7,8 +7,8 @@ import { isEmptyGallery } from "./galleryContent.js";
 type LeadSource = Pick<Item, "title" | "content_snippet" | "content_html" | "full_content_html">;
 type StoredLead = LeadSource & Pick<Item, "content_lead" | "lead_version">;
 
-const BACKFILL_BATCH = 15;
-const BACKFILL_PAUSE_MS = 100;
+const BACKFILL_BATCH = 10;
+const BACKFILL_PAUSE_MS = 400;
 const COMPUTED_LIMIT = 300;
 const computed = new Map<string, string>();
 
@@ -73,10 +73,13 @@ export function startLeadBackfill(): void {
   const step = () => {
     leadBackfillTimer = undefined;
     if (leadBackfillStopped) return;
+    const started = Date.now();
     const handled = backfillLeads();
+    const elapsed = Date.now() - started;
     total += handled;
     if (handled === BACKFILL_BATCH && !leadBackfillStopped) {
-      leadBackfillTimer = setTimeout(step, BACKFILL_PAUSE_MS);
+      const pauseMs = Math.min(5_000, Math.max(BACKFILL_PAUSE_MS, elapsed * 4));
+      leadBackfillTimer = setTimeout(step, pauseMs);
       leadBackfillTimer.unref();
     } else if (total > 0) {
       console.log(`[db] derived the lead of ${total} stored items`);

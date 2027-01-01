@@ -462,12 +462,14 @@ export async function stopPollingScheduler(options: { permanent?: boolean } = {}
   const { stopCleanupScheduler } = await import("./cleanup.js");
   const { stopNativeRequestCleanup } = await import("../native/requests.js");
   const { stopLeadBackfill } = await import("./lead.js");
+  const { stopEncodedTextRepair } = await import("./repository.js");
   const { archiveIdle, stopImageCache } = await import("./archive.js");
   const { stopFullTextScheduler } = await import("./fullTextQueue.js");
   const { stopExtractorPool } = await import("./extractorPool.js");
   stopCleanupScheduler();
   stopNativeRequestCleanup();
   stopLeadBackfill();
+  stopEncodedTextRepair();
   // Drain queues, active poll/full-text/push work, icon checks, archiving, and WebSub before tearing down the worker pool.
   feedRequests.stop();
   await Promise.all([

@@ -323,8 +323,8 @@ test("request gate: hosts with a policy run one request at a time with a gap bet
 
 test("poll settings and fetcher: YouTube uses conservative host policy and HTTP 503 applies full cooldown", async () => {
   const { hostPolicy } = await import("../src/feeds/pollSettings.js");
-  assert.deepEqual(hostPolicy("www.youtube.com"), { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 });
-  assert.deepEqual(hostPolicy("youtube.com"), { concurrency: 1, minIntervalMinutes: 60, requestGapMs: 3_000 });
+  assert.deepEqual(hostPolicy("www.youtube.com"), { concurrency: 1, minIntervalMinutes: 120, requestGapMs: 10_000 });
+  assert.deepEqual(hostPolicy("youtube.com"), { concurrency: 1, minIntervalMinutes: 120, requestGapMs: 10_000 });
 
   const { createServer } = await import("node:http");
   const { fetchFeed } = await import("../src/feeds/fetcher.js");

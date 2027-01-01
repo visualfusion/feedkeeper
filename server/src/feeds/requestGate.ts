@@ -25,12 +25,32 @@ export class RequestGate {
   private running = 0;
   private hosts = new Map<string, number>();
   private lastStart = new Map<string, number>();
+  private throttleStreak = new Map<string, { count: number; lastAt: number }>();
   private gapTimer: NodeJS.Timeout | undefined;
   private gapDueAt = 0;
   private waiting: Waiter[] = [];
   private stopped = false;
   cooldown: (host: string) => number = () => 0;
   defer: (host: string, until: number) => void = () => {};
+
+  /** Escalates repeated 429/503 cooldowns per host (base -> 2x -> 4x ... capped at 30 min) until a request succeeds. */
+  recordThrottle(host: string, baseCooldownMs: number, explicitRetryAt?: number, now = Date.now()): number {
+    const prev = this.throttleStreak.get(host);
+    const count = prev && now - prev.lastAt <= 60 * 60_000 ? Math.min(prev.count + 1, 6) : 1;
+    if (!prev && this.throttleStreak.size >= 2000) {
+      this.throttleStreak.delete(this.throttleStreak.keys().next().value!);
+    }
+    this.throttleStreak.set(host, { count, lastAt: now });
+    const escalatedMs = Math.min(30 * 60_000, baseCooldownMs * 2 ** (count - 1));
+    const until = Math.max(explicitRetryAt ?? 0, now + escalatedMs);
+    this.defer(host, until);
+    return until;
+  }
+
+  /** Resets a host's throttle streak after a successful 2xx/304 response. */
+  clearThrottle(host: string): void {
+    this.throttleStreak.delete(host);
+  }
   // Integrations can load their .env after importing core modules. Freeze limits on first use,
   // after startup configuration, rather than capturing defaults during module evaluation.
   constructor(private settings?: ReturnType<typeof readPollSettings>) {}
@@ -128,6 +148,7 @@ export class RequestGate {
   stop() {
     this.stopped = true;
     this.clearGapTimer();
+    this.throttleStreak.clear();
     for (const waiter of this.waiting.splice(0)) {
       waiter.signal.removeEventListener("abort", waiter.abort);
       waiter.reject(new PollShutdownError());

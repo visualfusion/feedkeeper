@@ -182,6 +182,7 @@ async function downloadPublic(
           continue;
         }
         if (response.status === 304) {
+          feedRequests.clearThrottle(host);
           await response.body?.cancel();
           return {
             notModified: true,
@@ -207,8 +208,7 @@ async function downloadPublic(
         if (!response.ok) {
           let retryAt = parseRetryAfter(response.headers.get("retry-after"));
           if (response.status === 429 || response.status === 503) {
-            retryAt = Math.max(retryAt ?? 0, rateLimitUntil ?? 0, Date.now() + settings.rateLimitCooldownMs);
-            feedRequests.defer(host, retryAt);
+            retryAt = feedRequests.recordThrottle(host, settings.rateLimitCooldownMs, Math.max(retryAt ?? 0, rateLimitUntil ?? 0));
           }
           await response.body?.cancel();
           throw new FeedHttpError(response.status, retryAt, host, {
@@ -238,6 +238,7 @@ async function downloadPublic(
           }
           chunks.push(value);
         }
+        feedRequests.clearThrottle(host);
         const linkHints = parseWebSubLinkHeaders(response.headers.get("link"), currentUrl);
         return {
           cacheTtlMs: cacheLifetime(response.headers),
