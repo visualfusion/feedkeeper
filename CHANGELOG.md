@@ -2,6 +2,12 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.68.3] - 2027-01-01
+
+### Added
+- Discovered release feeds from GitLab.com projects (including nested group namespaces), profile and tag feeds from DEV (`dev.to`), publication feeds from `*.hashnode.dev`, and scoped channel or account feeds from PeerTube pages before falling back to instance-wide feeds (thanks @Bynlk, #114).
+- Extended first-poll HTML auto-healing to resolve imported PeerTube channel and account pages to their scoped video feeds.
+
 ## [0.68.2] - 2027-01-01
 
 ### Changed
