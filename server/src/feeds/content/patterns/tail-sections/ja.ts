@@ -13,7 +13,7 @@ export default {
     "アカウントを作成して",
     "登録するとできること",
   ],
-  emptyAuthorHeading: ["この記事の著者", "著者情報", "執筆者"],
+  emptyAuthorHeading: ["この記事の著者", "著者プロフィール", "著者情報", "執筆者"],
   emptyCommentHeading: ["コメント", "トップコメント"],
   taxonomyPrefix: ["カテゴリー?", "タグ"],
   mentionedHeading: ["この記事で紹介した[^\\n]{0,20}"],

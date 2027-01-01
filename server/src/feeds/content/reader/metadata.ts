@@ -72,7 +72,6 @@ function stripTrailingAppearedFirstSentence(block: Element): boolean {
 /** A whole line that is a reading time: `2 min`, `5 Min. Lesezeit`, `Lesezeit: 3 Minuten`, `4 min read`. */
 
 const BRACKETED_PUBLISHER_TAG = /^\[([A-Za-z0-9._ -]{2,30})\]$/;
-const TRAILING_EMPTY_AUTHOR_HEADING = /^(?:この記事の著者|著者プロフィール|About the author|Über den Autor|Über die Autorin)\s*[:：]?$/i;
 
 function matchesSourceHostBrand(label: string, sourceUrl: string | null | undefined): boolean {
   if (!sourceUrl) return false;
@@ -255,10 +254,6 @@ export function cleanBylinesAndMetadata(root: DocumentFragment, ctx: ReaderConte
         continue;
       }
       if (total - chars.before(block) <= 400 && !block.querySelector("a[href]") && /^(?:Details|Last Updated|Location|Related Terms|Share)$/i.test(text)) {
-        drop(block, "empty-meta-tail");
-        continue;
-      }
-      if (total - chars.before(block) - text.length <= 5 && !block.querySelector("a[href]") && TRAILING_EMPTY_AUTHOR_HEADING.test(text)) {
         drop(block, "empty-meta-tail");
         continue;
       }

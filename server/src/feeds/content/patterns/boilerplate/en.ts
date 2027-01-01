@@ -56,6 +56,8 @@ export const TRAILING: readonly RegExp[] = [
   /^Deals are selected by our commerce team\.?$/i,
   /^Report (?:a )?(?:typo|error|mistake)\.?$/i,
   /^Thanks for reading [^.!?]{1,80}!\s*This post is public so feel free to share it\.?$/i,
+  /^(?:[^.!?\n]{0,180}\b(?:quality|independent|trusted)\s+journalism\b[^.!?\n]{0,120}[.!]\s*)?By subscribing,\s+you can help us\b[^.!?\n]{0,120}[.!]?$/i,
+  /^Support\s+(?:our\s+)?(?:independent|quality)\s+journalism\b[^.!?\n]{0,160}(?:subscrib|member|donat)[^.!?\n]{0,120}[.!]?$/i,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */

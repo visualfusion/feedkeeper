@@ -79,16 +79,20 @@ export function cleanTailCutsAndLabels(root: DocumentFragment, ctx: ReaderContex
   }
 
   // A trailing author heading ("この記事の著者", "About the author", ...) whose sibling holds no text (only an avatar image or nothing).
-  for (const heading of [...root.querySelectorAll("h2, h3, h4")]) {
-    if (!root.contains(heading)) continue;
-    if (total - chars.before(heading) > TAIL_CHARACTERS) continue;
-    if (!TRAILING_EMPTY_AUTHOR_HEADING.test(flat(heading.textContent))) continue;
+  for (const heading of [...root.querySelectorAll("h2, h3, h4, p")]) {
+    if (!root.contains(heading) || heading.querySelector("a[href], img, picture, video, audio, iframe")) continue;
+    const text = flat(heading.textContent);
+    if (!TRAILING_EMPTY_AUTHOR_HEADING.test(text)) continue;
+    const afterRange = root.ownerDocument.createRange();
+    afterRange.setStartAfter(heading);
+    afterRange.setEndAfter(root.lastChild ?? heading);
+    if (flat(afterRange.toString()) !== "") continue;
     const next = heading.nextElementSibling;
     if (!next) {
       drop(heading, "author-bio");
       continue;
     }
-    if (flat(next.textContent) === "" && !next.querySelector("video, audio, iframe, p a[href]")) {
+    if (flat(next.textContent) === "" && !next.querySelector("video, audio, iframe, a[href]")) {
       drop(next, "author-bio");
       drop(heading, "author-bio");
     }
@@ -97,12 +101,26 @@ export function cleanTailCutsAndLabels(root: DocumentFragment, ctx: ReaderContex
 
 export function cleanSignupBoxes(root: DocumentFragment, ctx: ReaderContext): void {
   const { drop, total, chars } = ctx;
-  // Orphaned newsletter signup boxes and registration promo boxes in the second half.
+  // Orphaned newsletter signup boxes and registration promo boxes.
   if (total > 0) {
     for (const box of [...root.querySelectorAll("section, aside, div")]) {
       if (!box.parentNode || box.querySelector("article, main, img, picture, video, audio, iframe")) continue;
       const text = flat(box.textContent);
-      if (text === "" || chars.before(box) / total < 0.5) continue;
+      if (text === "") continue;
+      const paragraphs = [...box.querySelectorAll("p")];
+      if (
+        !box.querySelector("ul, ol, table, blockquote, div, section, aside") &&
+        text.length <= 220 &&
+        box.querySelector("h2, h3, h4") &&
+        paragraphs.length >= 1 &&
+        paragraphs.length <= 2 &&
+        paragraphs.every(p => flat(p.textContent).length <= 160) &&
+        BOILERPLATE_NEWSLETTER.some(pattern => pattern.test(text))
+      ) {
+        drop(box, "newsletter-box");
+        continue;
+      }
+      if (chars.before(box) / total < 0.5) continue;
       if (text.length <= 400 && box.querySelectorAll("p, h2, h3, h4").length >= 2 && BOILERPLATE_NEWSLETTER.some(pattern => pattern.test(text))) {
         drop(box, "newsletter-box");
         continue;

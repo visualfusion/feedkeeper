@@ -1632,3 +1632,45 @@ test("cleans weekday-prefixed datelines, liked-this-article social follows, and 
   assert.match(cleaned, /detailed engineering update/);
   assert.doesNotMatch(cleaned, /Tuesday, December 1, 2026|Dienstag, 1\. Dezember 2026|follow us on LinkedIn|folge uns auf LinkedIn|LinkedInやYouTubeでフォロー|Share this story|Diesen Artikel teilen|この記事をシェア/);
 });
+
+test("cleans trailing author avatars, inline newsletter boxes, subscription appeals, and thumbnail-only sidebars", () => {
+  const prose = "A detailed engineering update describing search indexing changes, crawler guidelines, and structured data updates published for web developers. ".repeat(3);
+
+  const itmedia = cleanReaderHtml(
+    `<p>${prose}</p><h2>この記事の著者</h2><div><p><img src="https://image.example.test/author.jpg" alt="岡田有花" width="180" height="180"></p></div>`,
+    "ITmedia Story",
+  );
+  assert.match(itmedia, /detailed engineering update/);
+  assert.doesNotMatch(itmedia, /この記事の著者|author\.jpg/);
+
+  const netzpolitik = cleanReaderHtml(
+    `<p>Introductory paragraph describing the legal context and historical works entering the public domain in Europe.</p>` +
+    `<div><h3>Alles netzpolitisch Relevante</h3><p>Drei Mal pro Woche als Newsletter in deiner Inbox.</p></div>` +
+    `<p>${prose}</p>`,
+    "Public Domain Day",
+  );
+  assert.match(netzpolitik, /Introductory paragraph/);
+  assert.match(netzpolitik, /detailed engineering update/);
+  assert.doesNotMatch(netzpolitik, /Alles netzpolitisch Relevante|Newsletter in deiner Inbox/);
+
+  const japanTimes = cleanReaderHtml(
+    `<p>${prose}</p>` +
+    `<p>In a time of both misinformation and too much information,<br> quality journalism is more crucial than ever.<br>By subscribing, you can help us get the story right.</p>` +
+    `<p>In Zeiten von Desinformation ist Qualitätsjournalismus wichtiger denn je. Mit einem Abo hilfst du uns, unabhängig zu berichten.</p>` +
+    `<p>誤情報が広がる時代だからこそ、質の高いジャーナリズムが重要です。定期購読することで、私たちの報道を支援できます。</p>`,
+    "Japan Elections",
+  );
+  assert.match(japanTimes, /detailed engineering update/);
+  assert.doesNotMatch(japanTimes, /By subscribing, you can help us|Mit einem Abo hilfst du uns|定期購読することで/);
+
+  const bbcArabic = cleanReaderHtml(
+    `<p>${prose}</p>` +
+    `<div><p><strong>الأكثر قراءة</strong></p><ul>` +
+    `<li><div><p><img src="https://ichef.example.test/1.webp" alt="Story 1"></p></div></li>` +
+    `<li><div><p><img src="https://ichef.example.test/2.webp" alt="Story 2"></p></div></li>` +
+    `</ul></div>`,
+    "BBC Story",
+  );
+  assert.match(bbcArabic, /detailed engineering update/);
+  assert.doesNotMatch(bbcArabic, /الأكثر قراءة|ichef\.example\.test/);
+});

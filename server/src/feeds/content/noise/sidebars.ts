@@ -19,6 +19,12 @@ export function isDurationOnlyList(element: Element | null): boolean {
   return items.length >= MIN_LINKS && items.every(item => DURATION_ONLY_ITEM.test(flat(item.textContent)));
 }
 
+export function isImageOnlyList(element: Element | null): boolean {
+  if (!element || (element.tagName !== "UL" && element.tagName !== "OL")) return false;
+  const items = [...element.querySelectorAll(":scope > li")];
+  return items.length >= MIN_LINKS && items.every(item => flat(item.textContent) === "" && Boolean(item.querySelector("img, picture")));
+}
+
 function level(heading: Element): number {
   return Number(heading.tagName.slice(1));
 }
@@ -83,7 +89,9 @@ export const sidebars: ContentRule = {
       const section = sectionOf(anchor, level(heading));
       const links = section.reduce((sum, element) => sum + element.querySelectorAll("a[href]").length + (element.matches("a[href]") ? 1 : 0), 0);
       const durationOnly = section.some(isDurationOnlyList);
-      if (!durationOnly && (links < MIN_LINKS || textBefore(root, anchor) / total < AFTER_SHARE)) continue;
+      const imageOnly = section.some(isImageOnlyList);
+      const inSecondHalf = textBefore(root, anchor) / total >= AFTER_SHARE;
+      if (!durationOnly && !(inSecondHalf && (imageOnly || links >= MIN_LINKS))) continue;
       section.forEach(element => element.remove());
       removeBlock(anchor, stats);
       changed = true;
@@ -95,7 +103,9 @@ export const sidebars: ContentRule = {
       if (!next || (next.tagName !== "UL" && next.tagName !== "OL")) continue;
       const links = next.querySelectorAll("a[href]").length;
       const durationOnly = isDurationOnlyList(next);
-      if (!durationOnly && (links < MIN_LINKS || textBefore(root, anchor) / total < AFTER_SHARE)) continue;
+      const imageOnly = isImageOnlyList(next);
+      const inSecondHalf = textBefore(root, anchor) / total >= AFTER_SHARE;
+      if (!durationOnly && !(inSecondHalf && (imageOnly || links >= MIN_LINKS))) continue;
       next.remove();
       removeBlock(anchor, stats);
       changed = true;

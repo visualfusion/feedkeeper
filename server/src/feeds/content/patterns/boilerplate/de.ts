@@ -49,9 +49,11 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:Weiterlesen|Mehr lesen|Zum Artikel|Vollständigen Artikel lesen)(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
   /^(?:Tippfehler|Fehler) melden\.?$/i,
   /^Danke fürs Lesen von [^.!?]{1,80}!\s*Dieser Beitrag ist öffentlich[^.!?\n]{0,60}teilen\.?$/i,
+  /^(?:[^.!?\n]{0,180}\b(?:Qualitätsjournalismus|unabhängige[rn]?\s+Journalismus)\b[^.!?\n]{0,120}[.!]\s*)?(?:Mit einem Abo|Indem (?:du|Sie) abonnier(?:st|en))\s+(?:hilfst du|helfen Sie|unterstützt du|unterstützen Sie)\s+uns\b[^.!?\n]{0,120}[.!]?$/i,
+  /^(?:Unterstütze|Unterstützen Sie)\s+(?:unseren\s+)?(?:unabhängigen\s+)?(?:Qualitäts)?journalismus\b[^.!?\n]{0,160}(?:Abo|abonnier|Mitglied|spende)[^.!?\n]{0,120}[.!]?$/i,
 ];
 
 /** Hinweise einer Newsletter-Anmeldebox (Container mit Formular vor Readability oder verwaiste Box danach). */
 export const NEWSLETTER_BOX: readonly RegExp[] = [
-  /(?:\b(?:täglicher?|wöchentlicher?|monatlicher?|kostenloser?)\b.{0,30}Newsletter|\bNewsletter.{0,240}(?:Postfach|E-Mail|anmelden|Anmeldung|abonnieren|kostenlos))/i,
+  /(?:\b(?:täglicher?|wöchentlicher?|monatlicher?|kostenloser?)\b.{0,30}Newsletter|\bNewsletter.{0,240}(?:Postfach|Inbox|E-Mail|anmelden|Anmeldung|abonnieren|kostenlos))/i,
 ];
