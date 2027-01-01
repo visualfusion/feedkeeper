@@ -2,6 +2,21 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.16] - 2027-01-01
+
+### Changed
+- Tightened `news.google.com` polling to one request every 4 seconds and a 60-minute minimum interval to avoid HTTP 429 rate limits.
+- Raised the decompressed feed download limit to 40 MB (while keeping 10 MB for HTML pages) and expanded the parser worker queue buffer to 48 MB so large podcast and full-text feeds load properly.
+- Rejected `feedly.com/f/...` and `feedproxy.feedly.com/...` URLs as `feedly_feeds_unsupported`, and cleared queued backoff jobs for unsupported platforms immediately when seeding due polls.
+- Checked for replacement feed URLs on repeated HTTP 404 responses (3 or more consecutive errors) for previously healthy feeds as well as feeds that have never succeeded.
+- Inserted newly polled and WebSub-pushed items oldest-first so the latest articles and episodes appear first after an initial sync.
+
+### Fixed
+- Purged previously cached bot-challenge and comment login-gate full-text entries on startup so affected articles fall back to feed content.
+- Stripped `<rt>` and `<rp>` ruby annotations from plain-text snippets while retaining ruby markup in reader HTML, skipped Gravatar avatars as article hero images, and recognized path-width CDN image variants (such as BBC `ichef`) and `WxH` named variants.
+- Preserved mid-sentence links during boilerplate cleanup while removing trailing `appeared first on` syndication lines, BBC Simorgh byline lists, Arabic reading times, and empty filler paragraphs.
+- Removed additional reader noise and lead boilerplate across feeds: Google Preferred Source callouts, orphan commerce headings, typo-report links, pure trailing newsletter signup boxes, empty related-item lists, bare `None` and `null` placeholders, unresolved inline `data:image/` URIs, NPR `hide caption` toggles, inline author/date/reading-time headers, wire-service photo credits, glued bylines, author affiliation headers, and leading `#ad` tags in snippets.
+
 ## [0.67.15] - 2026-12-31
 
 ### Changed
