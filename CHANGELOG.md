@@ -2,6 +2,15 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.67.17] - 2027-01-01
+
+### Fixed
+- Removed Japanese Google Search preferred-source callouts, trailing related-article notices, series index links, and "other articles by" footers from reader HTML.
+- Removed orphaned Japanese recommendation headings (`あなたにおすすめ`) and trailing orphaned author headings (`この記事の著者`, `About the author`, `Über den Autor`) when no list or biography follows them.
+- Removed empty table-of-contents `<p>` labels (such as `<p>目次</p>`) when no list follows them, while keeping headings and labels followed by real lists.
+- Stripped Japanese reading-time and publication datelines near the top of articles and skipped them in leads.
+- Dropped standalone bracketed publisher tags near the start of an article when the tag matches the source host name.
+
 ## [0.67.16] - 2027-01-01
 
 ### Changed
