@@ -7,6 +7,7 @@ export const ANYWHERE: readonly RegExp[] = [
   /^(?:Follow us|Follow [^.!?]{2,40}) on Google(?: News| Discover)?$/i,
   /^Add [^.!?]{1,40} (?:on|to) Google:?$/i,
   /^Add(?: [^.!?]{2,50})? as a preferred (?:source|publisher)(?: on Google)?[^.!?]{0,80}\.?$/i,
+  /^(?:Never|Don't) miss our updates on Google\b[\s\S]{0,300}$/i,
   // The text of download buttons whose picture is gone.
   /^(?:Download on the (?:App|Mac App) Store|Get it on Google Play|Available on Google Play|[^.!?]{2,40} (?:for Android )?on Google Play)$/i,
   // A picture's filename shown as text.
@@ -20,7 +21,7 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Orphaned recommendation headings without a following list. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:Top Stories|Trending(?: Now| Stories)?|More (?:Stories|Articles)|Related (?:Articles|Stories|Posts)|Most (?:Read|Popular)|Recommended(?: for you)?)$/i,
+  /^(?:Top Stories|Trending(?: Now| Stories)?|More (?:Stories|Articles)|Related (?:Articles|Stories|Posts)|Most (?:Read|Popular)|Recommended(?: for you)?|Newsletter\s*[:：]?)$/i,
 ];
 
 /** Footers at the end of the text; they count only in the second half. */
@@ -47,9 +48,12 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:Copyright\s*)?©\s*[^\n]{2,120}All Rights Reserved\.?$/i,
   // Trailing multi-word teaser link blocks (never bare "More").
   /^(?:Read more|Continue reading|Read (?:the )?full (?:story|article))(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
+  /^Our best editor-vetted [^.!?]{2,50} deals right now\.?$/i,
+  /^Deals are selected by our commerce team\.?$/i,
+  /^Report (?:a )?(?:typo|error|mistake)\.?$/i,
 ];
 
 /** Copy of a newsletter signup box (container with a form before Readability, or orphaned box afterwards). */
 export const NEWSLETTER_BOX: readonly RegExp[] = [
-  /(?:\b(?:daily|weekly|monthly|free)\b.{0,30}newsletter|\bnewsletter.{0,120}(?:inbox|e-?mail|subscribe|sign up|free))/i,
+  /(?:\b(?:daily|weekly|monthly|free)\b.{0,30}newsletter|\bnewsletter.{0,120}(?:inbox|e-?mail|subscribe|sign up|free)|\bfree\s+(?:daily|weekly|monthly)\s+newsletter\b[\s\S]{0,160}\b(?:sign up|subscribe)\b)/i,
 ];

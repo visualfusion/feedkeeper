@@ -75,7 +75,10 @@ export const boilerplate: ContentRule = {
       const links = block.querySelectorAll("a[href]");
       const trailingCommentLink = !anywhere && inSecondHalf && links.length === 1 && flat(links[0]!.textContent) === text && TRAILING_COMMENT_LINK.test(text);
       const trailing = !anywhere && inSecondHalf && (trailingCommentLink || BOILERPLATE_TRAILING.some(pattern => pattern.test(text)));
-      if (!anywhere && !trailing) continue;
+      const trailingNewsletter = !anywhere && !trailing && inSecondHalf && text.length <= 180 &&
+        /\b(?:sign up|subscribe|anmelden|abonnieren)\b|(?:登録|購読)/i.test(text) &&
+        BOILERPLATE_NEWSLETTER.some(pattern => pattern.test(text));
+      if (!anywhere && !trailing && !trailingNewsletter) continue;
       // An orphan heading is only dropped when it has no list following it; headings with a list belong to the story/sidebar pass.
       const isOrphanHeading = trailing && !trailingCommentLink && BOILERPLATE_ORPHAN_HEADINGS.some(pattern => pattern.test(text));
       if (isOrphanHeading && followingNameList(block)) continue;

@@ -13,6 +13,8 @@ export const ANYWHERE: readonly RegExp[] = [
   /^[^.!?]{1,40} bei Google hinzufügen:?$/i,
   // „★ ifun.de bei Google bevorzugen ★“ und ähnliche Bitten, die Seite als bevorzugte Quelle zu wählen.
   /^★?\s*[^★!?]{2,40} bei Google bevorzugen\s*★?$/i,
+  /^So verpassen Sie unsere Updates bei Google nicht mehr\b[\s\S]{0,300}$/i,
+  /^(?:Klicken Sie auf den Link|Setzen Sie im Google-Men[üu]e? das H[äa]kchen)[\s\S]{0,240}Google[\s\S]{0,120}$/i,
   // Texte von Download-Schaltflächen, deren Grafik nicht mehr da ist.
   /^(?:Laden im (?:App|Mac App|Google Play) Store|Im (?:App|Mac App) Store laden|Jetzt bei Google Play|Bei Google Play herunterladen|Laden bei Google Play|[^.!?]{2,40} für (?:Android|iOS|iPhone|iPad) bei Google Play)$/i,
   // Der Dateiname eines Bildes, den ein Link oder eine Beschriftung als Text zeigt.
@@ -21,7 +23,7 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Verwaiste Empfehlungs-/Rubrik-Überschriften ohne nachfolgende Liste. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:Topaktuell|Mehr zum Thema|Weitere (?:Artikel|Meldungen)|Ähnliche Artikel|Verwandte Artikel|Auch interessant|Meistgelesen(?:e Artikel)?|Beliebte Artikel)$/i,
+  /^(?:Topaktuell|Mehr zum Thema|Weitere (?:Artikel|Meldungen)|Ähnliche Artikel|Verwandte Artikel|Auch interessant|Meistgelesen(?:e Artikel)?|Beliebte Artikel|Newsletter\s*[:：]?)$/i,
 ];
 
 /** Fußzeilen am Ende des Textes; sie zählen nur in der zweiten Hälfte. */
@@ -40,6 +42,7 @@ export const TRAILING: readonly RegExp[] = [
   /^(?:Gehostet|Bereitgestellt) (?:auf|von) [A-Za-z0-9 .-]{2,40}\.\s+(?:Weitere Informationen|Infos) zum Datenschutz unter [^\s]{3,100}\.?$/i,
   // Abschließende mehrwortige Teaser-Link-Zeilen (niemals bloßes „Mehr“).
   /^(?:Weiterlesen|Mehr lesen|Zum Artikel|Vollständigen Artikel lesen)(?:\s*(?:…|\.\.\.|»|>|→))?$/i,
+  /^(?:Tippfehler|Fehler) melden\.?$/i,
 ];
 
 /** Hinweise einer Newsletter-Anmeldebox (Container mit Formular vor Readability oder verwaiste Box danach). */

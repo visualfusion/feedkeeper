@@ -85,3 +85,10 @@ test("path-width CDN variants like BBC ichef upgrade while date paths are ignore
   assert.equal(imageVariant("https://example.test/uploads/2026/12/photo.jpg"), null);
 });
 
+test("named WxH thumbnails like wide__148x84 match and upgrade cleanly", () => {
+  const small = "https://img.example.test/news/2027-01/story-image-group/wide__148x84";
+  const large = "https://img.example.test/news/2027-01/story-image-group/wide__1300x731";
+  assert.equal(imageVariant(small)?.key, imageVariant(large)?.key);
+  assert.equal(largerHeroImage(small, `<img src="${large}">`, null), large);
+});
+

@@ -244,6 +244,28 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       drop(heading, "empty-heading");
     }
   }
+  // Inline caption toggle labels (e.g. NPR's nested `<b><b>hide caption</b></b>`).
+  for (const inline of [...root.querySelectorAll("b, strong, span, em")]) {
+    if (!root.contains(inline) || inline.querySelector("img, picture, video, audio, a[href]")) continue;
+    if (/^(?:hide|show|toggle)\s+caption$|^Bildunterschrift\s+(?:ein|aus)blenden$|^キャプションを(?:表示|閉じる)$/i.test(flat(inline.textContent))) {
+      drop(inline, "caption-toggle");
+    }
+  }
+  // Unresolved `data:image/...` URIs left after lazy-image resolution carry no usable picture.
+  for (const img of [...root.querySelectorAll("img[src^='data:image/' i]")]) {
+    if (!root.contains(img)) continue;
+    const srcset = img.getAttribute("srcset") ?? "";
+    if (!/\bhttps?:\/\//i.test(srcset)) drop(img, "data-image");
+  }
+  // Bare placeholder text nodes ("None", "null", "undefined") next to feed teaser thumbnails.
+  for (const child of [...root.childNodes]) {
+    if (child.nodeType === 3 && PLACEHOLDER.test(flat(child.textContent))) {
+      child.parentNode?.removeChild(child);
+      chars.invalidate();
+      stats["placeholder"] = (stats["placeholder"] ?? 0) + 1;
+      changed = true;
+    }
+  }
 
   for (const selector of BREADCRUMB_MARKERS) {
     try { root.querySelectorAll(selector).forEach(element => drop(element, "breadcrumb")); } catch { /* selector unsupported by the DOM */ }
@@ -430,6 +452,12 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
           // When the feed names the author, the reader shows the name in its head: a byline that only says that goes.
           cleanByline(block, text);
           if (!root.contains(block)) continue;
+          // Inline "<Author> <Month DD, YYYY> <N> min" metadata line near the start.
+          if (/^[\p{L}'’.-]+(?:\s+[\p{L}'’.-]+){1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},\s+\d{4}\s+\d{1,3}\s+min(?:\s+read)?$/iu.test(text)) {
+            const hasAuthorLink = [...block.querySelectorAll("a[href]")].some(a => authorHref.test(a.getAttribute("href") ?? ""));
+            const matchesAuthor = authorKeys.some(name => normalized(text).includes(name));
+            if (hasAuthorLink || matchesAuthor) { drop(block, "byline"); continue; }
+          }
         }
       }
     }
@@ -463,6 +491,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       if (/^\d{4}\.\d{1,2}\.\d{1,2}\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+posted\s+at\s+\d{1,2}:\d{2}(?:\s+[A-Z]{2,5})?$/i.test(text)) { drop(block, "dateline"); continue; }
     }
     if (/^[（(]関連記事[）)]$/u.test(text)) { drop(block, "related-inline"); continue; }
+    if (!block.querySelector("img, picture, video, audio, iframe, a[href]") && PLACEHOLDER.test(text)) { drop(block, "placeholder"); continue; }
     // Standalone caption toggle buttons (e.g. NPR "hide caption").
     if (/^(?:hide|show|toggle)\s+caption$|^Bildunterschrift\s+(?:ein|aus)blenden$|^キャプションを(?:表示|閉じる)$/i.test(text)) { drop(block, "caption-toggle"); continue; }
     // Broken voting widget progress text (e.g. "0 / 10 picked").
@@ -566,6 +595,17 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     } else if (!block.querySelector("a[href], img, picture, video, iframe") && block.nextElementSibling === null) {
       drop(block, "empty-section-label");
     }
+  }
+
+  // Trailing broken "Mentioned in this article" sections that contain only a heading and image(s) without any link.
+  for (const section of [...root.querySelectorAll("section, div")]) {
+    if (!root.contains(section) || total - chars.before(section) > TAIL_CHARACTERS) continue;
+    if (section.querySelector("a[href], video, audio, iframe")) continue;
+    const text = flat(section.textContent);
+    if (!text || text.length > 80) continue;
+    const hasHeading = [...section.querySelectorAll("p, h2, h3, h4, h5, h6")].some(el =>
+      /^(?:Mentioned in this article|In diesem Artikel erwähnt|この記事で紹介した[^\n]{0,20})$/i.test(flat(el.textContent)));
+    if (hasHeading) drop(section, "empty-section-label");
   }
 
   // A trailing author heading ("この記事の著者", "About the author", ...) whose sibling holds no text (only an avatar image or nothing).
@@ -937,16 +977,18 @@ const PLACEHOLDER = /^(none|null|undefined|nan|n\/a|\(null\)|\[object Object\])$
 const CREDIT_PATTERNS: RegExp[] = [
   /^(©|\(c\)\s|copyright\b)/i,
   /^[([]?(Bild|Foto|Fotos|Bildquelle|Bildrechte|Bildnachweis|Titelbild|Beitragsbild|Photo|Image|Credits?|Grafik|Illustration|Source|Quelle)[)\]]?\s*[:/|]/i,
+  /^(?:Image|Photo)\s+source\s*[,:]/i,
+  /^صدر الصورة\s*[،,:]/,
   /\|\s*(Image|Photo|Foto|Bild|Credit)s?\s*:/i,
   /\(\s*(Bildquelle|Bildrechte|Foto|Bild|Photo|Image|Credit|Quelle)\s*:[^)]{1,60}\)\s*\.?$/i,
   /\bBildrechte:\s*(Bildrechte:\s*)?[^.]{1,60}$/i,
   /©[^\n]{1,40}$/,
-  /\/\s*(Getty Images|Reuters|AP|AFP|dpa|Imago)\s*$/i,
-  /\bvia (REUTERS|Reuters|AP|AFP|dpa|Getty Images|Imagen)\s*$/,
+  /\/\s*(Getty Images|Reuters|AP|AFP|AFP-JIJI|Kyodo|Jiji(?: Press)?|dpa|Imago)\s*$/i,
+  /\bvia (REUTERS|Reuters|AP|AFP|AFP-JIJI|Kyodo|Jiji(?: Press)?|dpa|Getty Images|Imagen)\s*$/,
   /^Quelle:?\s*\S{0,40}$/i,
   /^(?:Symbolbild|Archivbild)(?:\s*[-–—:]\s*[^.!?\n]{1,40})?$/i,
   /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+for\s+[\p{Lu}][\p{L}\p{N}.'’ -]{1,35}$/u,
-  /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*(?:Getty Images|Shutterstock|Reuters|AP|AFP|dpa|Imago|Alamy|Unsplash|iStock)\s*$/iu,
+  /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*(?:Getty Images|Shutterstock|Reuters|AP|AFP|AFP-JIJI|Kyodo|Jiji(?: Press)?|dpa|Imago|Alamy|Unsplash|iStock)\s*$/iu,
   /^(?:by|By)\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}\s+Illustration\s+by\s+[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,3}\s*\/\s*[\p{Lu}][\p{L}\p{N}.'&-]{1,20}(?:\s+[\p{Lu}][\p{L}\p{N}.'&-]{1,20}){0,2}$/u,
   /\b(?:Bildquelle|Bildnachweis|Fotoquelle|Photo credit|Image credit)\s*:\s*[^.!?\n]{2,60}$/i,
 ];
@@ -1029,7 +1071,17 @@ function isLinkOnly(block: Element, text: string): boolean {
 export function derivedText(html: string | null | undefined, title?: string | null, stats: NoiseStats = {}): string {
   if (!html) return "";
   const root = JSDOM.fragment(html);
+  const headImgAlts = [...root.querySelectorAll("img[alt]")]
+    .slice(0, 3)
+    .map(img => normalized(flat(img.getAttribute("alt"))))
+    .filter(alt => alt.length >= 25);
   root.querySelectorAll("script, style, noscript, nav, footer, iframe, rt, rp").forEach(node => node.remove());
+  for (const header of [...root.querySelectorAll("header")]) {
+    const headerText = flat(header.textContent);
+    if (headerText.includes("ORCID:") || headerText.includes("Cite this article") || header.querySelectorAll("ul sup").length >= 4) {
+      header.remove();
+    }
+  }
   root.querySelectorAll("br").forEach(node => node.replaceWith(" "));
   const plain = () => {
     root.querySelectorAll("p, div, li, h1, h2, h3, h4, h5, h6, blockquote").forEach(node => node.append(" "));
@@ -1081,7 +1133,17 @@ export function derivedText(html: string | null | undefined, title?: string | nu
     else if (early && text.length <= 300 && matchesAny(text, DISCLOSURE_PATTERNS)) mark(index, "disclosure");
     else if (PLACEHOLDER.test(text)) mark(index, "placeholder");
     else if (early && text.length <= 160 && matchesAny(text, HEAD_META_PATTERNS)) mark(index, "head-meta");
-    else if (early && text.length <= 60 && BYLINE.test(text) && !/[.!?。！？]/.test(text) && text.split(/\s+/).length <= 6) mark(index, "byline");
+    else if (early && headImgAlts.some(alt => {
+      const norm = normalized(text);
+      return norm.length >= 25 && (norm === alt || norm.startsWith(alt));
+    })) mark(index, "credit");
+    else if (early && text.length <= 60 && (BYLINE.test(text) || /^By(?=\p{Lu})[\p{L}'’.-]+(?:\s+[\p{L}'’.-]+){1,3}$/u.test(text)) && !/[.!?。！？]/.test(text) && text.split(/\s+/).length <= 6) {
+      mark(index, "byline");
+      const next = entries[index + 1];
+      if (next && next.text.length <= 45 && !/[.!?。！？]/.test(next.text) && /\b(?:reporter|correspondent|editor|writer|journalist|analyst|columnist|redakteur(?:in)?|korrespondent(?:in)?)\b/i.test(next.text)) {
+        mark(index + 1, "byline");
+      }
+    }
     else if ((early || late) && text.length <= 300 && matchesAny(text, CREDIT_PATTERNS)) {
       mark(index, "credit");
       // In the head a credit line follows the caption it belongs to.
@@ -1162,7 +1224,10 @@ const SNIPPET_INLINE_PATTERNS: RegExp[] = [
   // Leading section/kicker tag separated by a dash (e.g. "offbeat — ").
   /^(?:science|politics|economy|tech|opinion|analysis|review|news|offbeat)\s+[—–-]\s+(?=\S)/i,
   // Leading photo caption ending with an agency credit (incl. duplicated Getty credit) before " — ".
-  /^(?!.*?\b(?:hide|toggle)\s+caption\b)[^\n]{15,260}\/(?:Getty Images(?:\s+North America)?|AP|Reuters|AFP|dpa|Shutterstock|Imago|Alamy)[^\n—]{0,80}\s+[—–-]\s+(?=\S)/i,
+  /^(?!.*?\b(?:hide|toggle)\s+caption\b)[^\n]{15,280}\s*\|\s*(?:AFP-JIJI|AFP|AP|Reuters|Kyodo|Jiji(?: Press)?|Getty Images|dpa)[^\n—]{0,40}\s+(?:(?:Reuters|AP|AFP|dpa)\s+[—–-]\s+)?(?=\S)/i,
+  /^(?!.*?\b(?:hide|toggle)\s+caption\b)[^\n]{15,260}\/(?:Getty Images(?:\s+North America)?|AP|Reuters|AFP|AFP-JIJI|Kyodo|Jiji(?: Press)?|dpa|Shutterstock|Imago|Alamy)[^\n—]{0,80}\s+[—–-]\s+(?=\S)/i,
+  // Leading sponsor disclosure on video descriptions (kept visible in the full description).
+  /^#(?:ad|sponsored|werbung|anzeige)\b[^\n]{5,240}?(?:\.\s*(?:(?:Get|Use|Save|Try|Visit|Check out)\b[^\n]{5,200}?(?:\([^)]*(?:commission|affiliate|provision)[^)]*\)\s*|\.\s+))?|\)\s+)(?=\S)/i,
   // Leading broadcaster follow-station promo sentence (e.g. NPR member stations).
   /^(?:[—–-]\s+)?For\s+all\s+the\s+latest\s+news,\s+follow\s+[^.\n]{5,120}\.\s+(?=\S)/i,
   // Inline byline + English month date + reading time (e.g. "thomai tsimpou December 30, 2026 11 min — ").

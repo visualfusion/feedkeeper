@@ -1291,3 +1291,58 @@ test("derivedText strips ruby annotations while cleanReaderHtml preserves them",
   const plain = derivedText(html, "Title");
   assert.equal(plain, "羽田空港で雪を片づける訓練がありました。");
 });
+
+test("cleans Top-100 reader noise while keeping donation/support calls intact", () => {
+  const html =
+    '<header><p><a href="https://example.test/author/kat/">Kat Example</a> December 31, 2026 8 min</p></header>' +
+    BODY +
+    '<p>So verpassen Sie unsere Updates bei Google nicht mehr: Klicken Sie auf den Link, setzen Sie im Google-Menue das Haekchen neben example.de und speichern Sie.</p>' +
+    '<p>Never miss our updates on Google News: follow Example Media in your preferences.</p>' +
+    '<p>Googleニュースで最新記事を見逃さないようにフォローしてください。</p>' +
+    '<img src="data:image/png;base64,AAAA" alt="tiny icon">' +
+    '<p>None</p>' +
+    '<section><div><p>Mentioned in this article</p></div><div><p><img src="https://example.test/cover.jpg" alt=""></p></div></section>' +
+    '<p>Our best editor-vetted tech deals right now</p>' +
+    '<p>Deals are selected by our commerce team</p>' +
+    '<p>Donating = Loving</p>' +
+    '<p>The Example has a free weekly newsletter. Sign up.</p>' +
+    '<p><a href="https://example.test/typo">Report a typo</a></p>';
+  const cleaned = cleanReaderHtml(html, "Title", {}, "Kat Example");
+  assert.doesNotMatch(cleaned, /So verpassen Sie|Never miss our updates|見逃さない|data:image|Mentioned in this article|editor-vetted|commerce team|free weekly newsletter|Report a typo|Kat Example December/i);
+  assert.doesNotMatch(cleaned, /<p>None<\/p>/);
+  assert.match(cleaned, /Donating = Loving/);
+  assert.match(cleaned, /ministry confirmed/);
+
+  assert.equal(cleanReaderHtml('<a href="https://example.test/story"><img src="https://example.test/t.jpg"></a> None', "Title"), '<a href="https://example.test/story"><img src="https://example.test/t.jpg"></a>');
+});
+
+test("cleans Top-100 lead noise: glued bylines, img-alt captions, inline hide caption, ORCID headers, AFP-JIJI and #ad", () => {
+  const bbcHtml =
+    '<figure><p><img src="https://example.test/hero.jpg" alt="A commuter waiting at the station during the morning rush hour"></p><p>Image source, Getty Images</p></figure>' +
+    '<div><p>ByJane Doe</p><p>Business reporter</p></div>' +
+    '<p>The new rules take effect across the country on Monday after months of consultation with consumer groups and regulators. Companies must provide clearer cancellation notices before renewing annual plans, and customers gain a fourteen-day cooling-off period after free trials end.</p>';
+  const bbcLead = derivedText(bbcHtml, "Title");
+  assert.doesNotMatch(bbcLead, /ByJane Doe|Business reporter|Image source|commuter waiting/i);
+  assert.match(bbcLead, /^The new rules take effect/);
+
+  const nprHtml =
+    '<div><img src="https://example.test/golf.jpg" alt="A golfer moves along the fairway past the stump of a felled tree in Washington."></div>' +
+    '<div><p>A golfer moves along the fairway past the stump of a felled tree in Washington. <b><b>hide caption</b></b></p></div>' +
+    '<p>The planning commission approved the renovation project after a heated public hearing late on Thursday evening. Opponents argued that the redesign threatens historic parkland, while supporters said upgrades are overdue after decades of deferred maintenance.</p>';
+  assert.doesNotMatch(cleanReaderHtml(nprHtml, "Title"), /hide caption/i);
+  assert.match(derivedText(nprHtml, "Title"), /^The planning commission approved/);
+
+  const natureHtml =
+    '<header><ul><li>Author Correction</li></ul><ul><li><a href="#a1">Alice Smith</a><sup>1</sup>, <a href="#a2">Bob Lee</a> ORCID: orcid.org/0000-0001-2345-6789<sup>2</sup></li></ul><p>Nature (2026) Cite this article</p></header>' +
+    '<p>In the originally published article, an error occurred in the temperature calibration equation used for the deep-ocean measurements.</p>';
+  assert.match(derivedText(natureHtml, "Title"), /^In the originally published article/);
+
+  assert.equal(
+    cleanSnippet("People gather in Tokyo on Thursday. | AFP-JIJI Reuters — TOKYO — Officials announced a new trade framework on Friday.", "Title"),
+    "TOKYO — Officials announced a new trade framework on Friday.",
+  );
+  assert.equal(
+    cleanSnippet("#ad ExampleCorp sponsored this video. Get 15% off with code DEMO: https://example.test/go (I may earn a commission.) Twenty practical tips worth trying this year.", "Title"),
+    "Twenty practical tips worth trying this year.",
+  );
+});

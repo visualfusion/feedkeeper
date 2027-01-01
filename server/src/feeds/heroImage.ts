@@ -17,7 +17,7 @@ export function imageVariant(raw: string): Variant | null {
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
   const path = url.pathname;
-  const named = /^(.*__[a-z]+__)(\d{2,4})$/i.exec(path) ?? /^(.*[-_])(\d{2,4})x\d{2,4}(\.[a-z0-9]{2,5})?$/i.exec(path);
+  const named = /^(.*__[a-z]+__)(\d{2,4})(?:x\d{2,4})?$/i.exec(path) ?? /^(.*[-_])(\d{2,4})x\d{2,4}(\.[a-z0-9]{2,5})?$/i.exec(path);
   if (named) {
     // The query of such addresses is a cache version (`?v=…`), not part of the picture.
     return { key: `${url.origin}${named[1]}#${named[3] ?? ""}`, width: Number(named[2]) };
