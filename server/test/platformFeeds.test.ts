@@ -6,6 +6,10 @@ import {
   canonicalPlatformFeedUrl,
   fediverseFeedCandidate,
   feedUrlFromAppleLookup,
+  forgejoFeedFromHtml,
+  gitlabFeedFromHtml,
+  htmlPlatformFeedCandidates,
+  lemmyFeedFromHtml,
   peerTubeFeedFromHtml,
   platformFeedCandidates,
   unsupportedPlatformReason,
@@ -103,6 +107,90 @@ test("PeerTube profiles need a platform marker and a local channel or account na
   assert.equal(peerTubeFeedFromHtml('<meta property="og:platform"><meta content="PeerTube">', channel), null);
 });
 
+test("Zenn, note.com and Qiita resolve profiles, topics, tags, magazines and organizations", () => {
+  assert.deepEqual(candidates("https://zenn.dev/zenn"), ["https://zenn.dev/zenn/feed"]);
+  assert.deepEqual(candidates("https://zenn.dev/topics/TypeScript/"), ["https://zenn.dev/topics/typescript/feed"]);
+  for (const path of ["", "topics", "articles", "zenn/articles/post-1", "zenn/books/book-1", "zenn/feed"]) {
+    assert.deepEqual(candidates(`https://zenn.dev/${path}`), [], `zenn:${path}`);
+  }
+  assert.deepEqual(candidates("https://www.zenn.dev/zenn"), []);
+
+  assert.deepEqual(candidates("https://note.com/info"), ["https://note.com/info/rss"]);
+  assert.deepEqual(candidates("https://note.com/info/m/m9c2f2c3f6f4c/"), ["https://note.com/info/m/m9c2f2c3f6f4c/rss"]);
+  for (const path of ["", "explore", "n", "info/n/n12345678", "info/rss", "info/m/m9c2f2c3f6f4c/rss"]) {
+    assert.deepEqual(candidates(`https://note.com/${path}`), [], `note:${path}`);
+  }
+
+  assert.deepEqual(candidates("https://qiita.com/Qiita"), ["https://qiita.com/Qiita/feed"]);
+  assert.deepEqual(candidates("https://qiita.com/tags/TypeScript/"), ["https://qiita.com/tags/typescript/feed"]);
+  assert.deepEqual(candidates("https://qiita.com/organizations/qiita-inc"), ["https://qiita.com/organizations/qiita-inc/activities.atom"]);
+  for (const path of ["", "trend", "tags", "Qiita/items/abc123", "Qiita/feed", "tags/a..b"]) {
+    assert.deepEqual(candidates(`https://qiita.com/${path}`), [], `qiita:${path}`);
+  }
+});
+
+test("Lobsters, Vimeo, Letterboxd, Tumblr and arXiv resolve cleanly and exclude non-feed routes", () => {
+  assert.deepEqual(candidates("https://lobste.rs/"), ["https://lobste.rs/rss"]);
+  assert.deepEqual(candidates("https://lobste.rs/newest/"), ["https://lobste.rs/newest.rss"]);
+  assert.deepEqual(candidates("https://lobste.rs/t/Rust/"), ["https://lobste.rs/t/rust.rss"]);
+  for (const path of ["~jcs", "s/abc123/story", "comments", "rss", "newest.rss"]) {
+    assert.deepEqual(candidates(`https://lobste.rs/${path}`), [], `lobsters:${path}`);
+  }
+
+  assert.deepEqual(candidates("https://vimeo.com/staff"), ["https://vimeo.com/staff/videos/rss"]);
+  assert.deepEqual(candidates("https://www.vimeo.com/staff/videos/"), ["https://vimeo.com/staff/videos/rss"]);
+  assert.deepEqual(candidates("https://vimeo.com/channels/staffpicks"), ["https://vimeo.com/channels/staffpicks/videos/rss"]);
+  for (const path of ["", "123456789", "watch", "categories", "staff/videos/rss"]) {
+    assert.deepEqual(candidates(`https://vimeo.com/${path}`), [], `vimeo:${path}`);
+  }
+
+  assert.deepEqual(candidates("https://letterboxd.com/crew/"), ["https://letterboxd.com/crew/rss/"]);
+  assert.deepEqual(candidates("https://www.letterboxd.com/cinephile"), ["https://letterboxd.com/cinephile/rss/"]);
+  for (const path of ["", "films", "lists", "crew/lists", "crew/film/inception", "crew/rss/"]) {
+    assert.deepEqual(candidates(`https://letterboxd.com/${path}`), [], `letterboxd:${path}`);
+  }
+
+  assert.deepEqual(candidates("https://staff.tumblr.com/"), ["https://staff.tumblr.com/rss"]);
+  for (const url of [
+    "https://www.tumblr.com/", "https://assets.tumblr.com/", "https://staff.tumblr.com/post/123", "https://staff.tumblr.com/rss",
+  ]) {
+    assert.deepEqual(candidates(url), [], url);
+  }
+
+  assert.deepEqual(candidates("https://arxiv.org/list/cs.AI/recent"), ["https://rss.arxiv.org/rss/cs.AI"]);
+  assert.deepEqual(candidates("https://www.arxiv.org/list/astro-ph.CO/new/"), ["https://rss.arxiv.org/rss/astro-ph.CO"]);
+  assert.deepEqual(candidates("https://arxiv.org/list/math"), ["https://rss.arxiv.org/rss/math"]);
+  for (const path of ["", "abs/2501.00001", "pdf/2501.00001", "search/"]) {
+    assert.deepEqual(candidates(`https://arxiv.org/${path}`), [], `arxiv:${path}`);
+  }
+});
+
+test("HTML marker helpers detect Lemmy, self-hosted GitLab and Forgejo/Gitea pages", () => {
+  const lemmyHtml = '<meta name="Description" content="Lemmy">';
+  assert.equal(lemmyFeedFromHtml(lemmyHtml, new URL("https://lemmy.world/c/technology")), "https://lemmy.world/feeds/c/technology.xml?sort=Active");
+  assert.equal(lemmyFeedFromHtml(lemmyHtml, new URL("https://lemmy.world/u/ruud/")), "https://lemmy.world/feeds/u/ruud.xml");
+  assert.equal(lemmyFeedFromHtml(lemmyHtml, new URL("https://lemmy.world/u/alice@remote.example")), null);
+  assert.equal(lemmyFeedFromHtml("<meta name='description' content='Other'>", new URL("https://lemmy.world/c/tech")), null);
+
+  const gitlabHtml = '<meta content="GitLab" property="og:site_name">';
+  assert.equal(gitlabFeedFromHtml(gitlabHtml, new URL("https://gitlab.gnome.org/GNOME/gtk")), "https://gitlab.gnome.org/GNOME/gtk/-/releases.atom");
+  assert.equal(gitlabFeedFromHtml('<meta name="apple-mobile-web-app-title" content="GitLab">', new URL("https://git.example.org/org/sub/app/-/releases")), "https://git.example.org/org/sub/app/-/releases.atom");
+  assert.equal(gitlabFeedFromHtml("<title>Example</title>", new URL("https://git.example.org/org/app")), null);
+
+  const forgejoHtml = '<html lang="en-US" data-theme="forgejo-auto"><head></head></html>';
+  assert.equal(forgejoFeedFromHtml(forgejoHtml, new URL("https://git.example.org/team/tool")), "https://git.example.org/team/tool/releases.rss");
+  assert.equal(forgejoFeedFromHtml('<html data-theme="gitea-dark">', new URL("https://gitea.example.org/team/cli/releases/")), "https://gitea.example.org/team/cli/releases.rss");
+  assert.equal(forgejoFeedFromHtml("<script>window.config = { appSubUrl: '' };</script>", new URL("https://code.example.org/team/lib")), "https://code.example.org/team/lib/releases.rss");
+  assert.equal(forgejoFeedFromHtml("<html data-theme='forgejo-auto'>", new URL("https://git.example.org/explore/repos")), null);
+  assert.equal(forgejoFeedFromHtml("<title>Plain</title>", new URL("https://git.example.org/team/tool")), null);
+
+  assert.deepEqual(
+    htmlPlatformFeedCandidates(gitlabHtml, new URL("https://gitlab.example.org/org/app")),
+    ["https://gitlab.example.org/org/app/-/releases.atom"],
+  );
+  assert.deepEqual(htmlPlatformFeedCandidates("<title>Plain</title>", new URL("https://example.org/team/tool")), []);
+});
+
 test("fediverse and YouTube handle helpers extract feed candidates", () => {
   assert.equal(fediverseFeedCandidate(new URL("https://mastodon.social/@gargron")), "https://mastodon.social/@gargron.rss");
   assert.equal(fediverseFeedCandidate(new URL("https://chaos.social/@user/123456")), "https://chaos.social/@user.rss");
@@ -195,6 +283,14 @@ test("canonicalPlatformFeedUrl deterministically rewrites page URLs without touc
     canonicalPlatformFeedUrl(new URL("https://my-blog.hashnode.dev/")),
     "https://my-blog.hashnode.dev/rss.xml",
   );
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://zenn.dev/topics/typescript")), "https://zenn.dev/topics/typescript/feed");
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://note.com/info")), "https://note.com/info/rss");
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://qiita.com/tags/typescript")), "https://qiita.com/tags/typescript/feed");
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://lobste.rs/t/rust")), "https://lobste.rs/t/rust.rss");
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://vimeo.com/channels/staffpicks")), "https://vimeo.com/channels/staffpicks/videos/rss");
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://letterboxd.com/crew/")), "https://letterboxd.com/crew/rss/");
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://staff.tumblr.com/")), "https://staff.tumblr.com/rss");
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://arxiv.org/list/cs.AI/recent")), "https://rss.arxiv.org/rss/cs.AI");
 
   // Direct feeds and article links stay untouched.
   assert.equal(canonicalPlatformFeedUrl(new URL("https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw")), null);
@@ -206,4 +302,10 @@ test("canonicalPlatformFeedUrl deterministically rewrites page URLs without touc
   assert.equal(canonicalPlatformFeedUrl(new URL("https://dev.to/reader_42/post")), null);
   assert.equal(canonicalPlatformFeedUrl(new URL("https://my-blog.hashnode.dev/rss.xml")), null);
   assert.equal(canonicalPlatformFeedUrl(new URL("https://my-blog.hashnode.dev/post")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://zenn.dev/zenn/articles/post-1")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://note.com/info/n/n12345678")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://qiita.com/Qiita/items/abc123")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://vimeo.com/123456789")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://letterboxd.com/crew/rss/")), null);
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://arxiv.org/abs/2501.00001")), null);
 });

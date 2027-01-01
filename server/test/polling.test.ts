@@ -470,6 +470,41 @@ test("first poll heals imported PeerTube account page to scoped feed instead of 
   }
 });
 
+test("first poll heals self-hosted GitLab project page to releases feed instead of activity feed", async () => {
+  const source = createServer((req, res) => {
+    if (req.url === "/org/app") {
+      return res.writeHead(200, { "content-type": "text/html" }).end(
+        '<!doctype html><html><head><meta property="og:site_name" content="GitLab"><link rel="alternate" type="application/atom+xml" href="/org/app.atom"></head><body>App</body></html>',
+      );
+    }
+    if (req.url === "/org/app/-/releases.atom") {
+      return res.writeHead(200, { "content-type": "application/atom+xml" }).end(
+        '<rss version="2.0"><channel><title>App Releases</title><item><guid>rel1</guid><title>v1.0.0</title></item></channel></rss>',
+      );
+    }
+    if (req.url === "/org/app.atom") {
+      return res.writeHead(200, { "content-type": "application/atom+xml" }).end(
+        '<rss version="2.0"><channel><title>App Activity</title><item><guid>act1</guid><title>Commit noise</title></item></channel></rss>',
+      );
+    }
+    return res.writeHead(404).end();
+  });
+  const baseUrl = await listen(source);
+  try {
+    const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('gitlab-heal@example.test','x','G')").run().lastInsertRowid);
+    const feed = repo.createFeed(`${baseUrl}/org/app`, 15);
+    repo.subscribe(owner, feed.id, null, null);
+    const result = await poller.pollFeed(feed);
+    assert.equal(result.error, null);
+    assert.equal(result.newItems, 1);
+    const updated = repo.findFeedById(feed.id)!;
+    assert.equal(updated.url, `${baseUrl}/org/app/-/releases.atom`);
+    assert.equal(db.prepare("SELECT title FROM items WHERE feed_id = ?").get(feed.id)!.title, "v1.0.0");
+  } finally {
+    await close(source);
+  }
+});
+
 test("stored unsupported platform URLs fail immediately without network or retry job", async () => {
   const owner = Number(db.prepare("INSERT INTO users(email,password_hash,display_name) VALUES('feedly-skip@example.test','x','F')").run().lastInsertRowid);
   const feed = repo.createFeed("https://feedly.com/web/fc442ee6-e156-4777-afd4-a0d2a7e98bc5", 15);

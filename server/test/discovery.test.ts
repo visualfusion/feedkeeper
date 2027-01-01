@@ -30,6 +30,17 @@ test("discovery ignores self-referencing feed links and finds feeds on overview 
       case "/feeds/videos.xml": return res.end(rss("Whole instance"));
       case "/feeds/videos.xml?accountName=alice": return res.end(rss("Alice videos"));
       case "/feeds/videos.xml?videoChannelName=demo": return html("not a feed");
+      case "/u/ruud": return html('<meta name="Description" content="Lemmy">');
+      case "/feeds/u/ruud.xml": return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("Ruud Lemmy"));
+      case "/group/app": return html('<meta property="og:site_name" content="GitLab"><link rel="alternate" type="application/atom+xml" href="/group/app.atom">');
+      case "/group/app/-/releases.atom": return res.writeHead(200, { "content-type": "application/atom+xml" }).end(rss("App Releases"));
+      case "/group/app.atom": return res.writeHead(200, { "content-type": "application/atom+xml" }).end(rss("App Activity"));
+      case "/team/tool": return res.writeHead(200, { "content-type": "text/html" }).end('<html data-theme="forgejo-auto"><head><link rel="alternate" type="application/rss+xml" href="/team/tool.rss"></head></html>');
+      case "/team/tool/releases.rss": return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("Tool Releases"));
+      case "/team/tool.rss": return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("Tool Activity"));
+      case "/team/norelease": return res.writeHead(200, { "content-type": "text/html" }).end('<html data-theme="forgejo-auto"><head><link rel="alternate" type="application/rss+xml" href="/team/norelease.rss"></head></html>');
+      case "/team/norelease/releases.rss": return html("not a feed");
+      case "/team/norelease.rss": return res.writeHead(200, { "content-type": "application/rss+xml" }).end(rss("NoRelease Activity"));
       default: return res.writeHead(404).end();
     }
   });
@@ -62,6 +73,11 @@ test("discovery ignores self-referencing feed links and finds feeds on overview 
     // PeerTube account pages advertise the entire instance. Prefer a valid scoped feed, falling back if it is not a feed.
     assert.deepEqual(await discoverFeeds(`${base}/a/alice`), [{ url: `${base}/feeds/videos.xml?accountName=alice`, title: "Alice videos", type: "application/rss+xml" }]);
     assert.deepEqual(await discoverFeeds(`${base}/c/demo`), [{ url: `${base}/feeds/videos.xml`, title: "Whole instance", type: "application/rss+xml" }]);
+    // Lemmy user pages have no alternate link; self-hosted GitLab and Forgejo prefer release feeds with activity fallback.
+    assert.deepEqual(await discoverFeeds(`${base}/u/ruud`), [{ url: `${base}/feeds/u/ruud.xml`, title: "Ruud Lemmy", type: "application/rss+xml" }]);
+    assert.deepEqual(await discoverFeeds(`${base}/group/app`), [{ url: `${base}/group/app/-/releases.atom`, title: "App Releases", type: "application/rss+xml" }]);
+    assert.deepEqual(await discoverFeeds(`${base}/team/tool`), [{ url: `${base}/team/tool/releases.rss`, title: "Tool Releases", type: "application/rss+xml" }]);
+    assert.deepEqual(await discoverFeeds(`${base}/team/norelease`), [{ url: `${base}/team/norelease.rss`, title: "NoRelease Activity", type: "application/rss+xml" }]);
     // Arbitrary JSON without a JSON Feed version must not be treated as a feed.
     assert.deepEqual(await discoverFeeds(`${plainBase}/api.json`), []);
 
