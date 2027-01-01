@@ -85,7 +85,16 @@ function extractGitLabProjectPath(pathname: string): string | null {
   return project;
 }
 
-export type UnsupportedPlatform = "x" | "reddit" | "feedly";
+export type UnsupportedPlatform = "x" | "reddit" | "feedly" | "social";
+
+const CLOSED_SOCIAL_HOSTS = new Set([
+  "tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com",
+  "instagram.com", "www.instagram.com", "m.instagram.com",
+  "facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com",
+  "fb.com", "www.fb.com",
+  "threads.net", "www.threads.net", "threads.com", "www.threads.com",
+  "linkedin.com", "www.linkedin.com", "m.linkedin.com",
+]);
 
 export function unsupportedPlatformErrorCode(platform: UnsupportedPlatform): string {
   switch (platform) {
@@ -95,6 +104,8 @@ export function unsupportedPlatformErrorCode(platform: UnsupportedPlatform): str
       return "reddit_feeds_unsupported";
     case "feedly":
       return "feedly_feeds_unsupported";
+    case "social":
+      return "social_feeds_unsupported";
   }
 }
 
@@ -107,6 +118,7 @@ export function unsupportedPlatformReason(url: URL): UnsupportedPlatform | null 
     host === "feedproxy.feedly.com" ||
     ((host === "feedly.com" || host === "www.feedly.com" || host === "cloud.feedly.com") && /^\/(?:web|f|i|v3)(?:\/|$)/i.test(url.pathname))
   ) return "feedly";
+  if (CLOSED_SOCIAL_HOSTS.has(host)) return "social";
   return null;
 }
 

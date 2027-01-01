@@ -61,6 +61,7 @@
     "alreadySubscribed": "このフィードはすでに購読されています。",
     "xUnsupported": "Xは公開RSSフィードや無償のAPIアクセスを提供していません。MastodonやBlueskyをフォローするか、外部で生成したRSSフィードをご利用ください。",
     "redditUnsupported": "Redditは公開RSSフィードを終了し、サーバーからの取得をブロックしています。ほかの公開プラットフォームや外部で生成したRSSフィードをご利用ください。",
+    "socialUnsupported": "このプラットフォームは公開RSSフィードを提供していません。Mastodon、Bluesky、PeerTubeなどの公開プラットフォームをフォローするか、外部で生成したRSSフィードをご利用ください。",
     "noFeedsFoundOnPage": "このWebページからRSS/Atomフィードが見つかりませんでした。",
     "interval": "確認間隔",
     "minutesShort": "{{count}}分",

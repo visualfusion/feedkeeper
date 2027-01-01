@@ -61,6 +61,7 @@
     "alreadySubscribed": "Dieser Feed ist bereits abonniert.",
     "xUnsupported": "X bietet keine öffentlichen RSS-Feeds und keinen freien API-Zugang an. Folge stattdessen Mastodon oder Bluesky oder nutze einen extern erzeugten RSS-Feed.",
     "redditUnsupported": "Reddit hat öffentliche RSS-Feeds eingestellt und blockiert Serverabrufe. Folge stattdessen offenen Plattformen oder nutze einen extern erzeugten RSS-Feed.",
+    "socialUnsupported": "Diese Plattform bietet keine öffentlichen RSS-Feeds an. Folge stattdessen offenen Plattformen wie Mastodon, Bluesky oder PeerTube oder nutze einen extern erzeugten RSS-Feed.",
     "noFeedsFoundOnPage": "Auf dieser Website wurde kein RSS- oder Atom-Feed gefunden.",
     "interval": "Prüfintervall",
     "minutesShort": "{{count}} Min.",

@@ -44,6 +44,8 @@ export function AddFeedPanel({ folderOptions, defaultFolderId, initialUrl = "", 
         toast.error(t("feeds.xUnsupported"));
       } else if (err instanceof ApiError && err.code === "reddit_feeds_unsupported") {
         toast.error(t("feeds.redditUnsupported"));
+      } else if (err instanceof ApiError && err.code === "social_feeds_unsupported") {
+        toast.error(t("feeds.socialUnsupported"));
       } else if (err instanceof ApiError && (err.code === "no_feeds_found" || err.code === "invalid_feed")) {
         toast.error(t("feeds.noFeedsFoundOnPage"));
       } else {

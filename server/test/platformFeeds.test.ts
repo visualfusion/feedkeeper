@@ -242,6 +242,18 @@ test("unsupported platforms (X, Reddit and Feedly pseudo-URLs) are identified fo
   assert.equal(unsupportedPlatformReason(new URL("https://www.feedly.com/i/subscription/feed/https://example.com")), "feedly");
   assert.equal(unsupportedPlatformReason(new URL("https://cloud.feedly.com/v3/streams/contents")), "feedly");
   assert.equal(unsupportedPlatformReason(new URL("https://blog.feedly.com/feed/")), null);
+  assert.equal(unsupportedPlatformReason(new URL("https://tiktok.com/@creator")), "social");
+  assert.equal(unsupportedPlatformReason(new URL("https://www.instagram.com/user/")), "social");
+  assert.equal(unsupportedPlatformReason(new URL("https://www.facebook.com/page")), "social");
+  assert.equal(unsupportedPlatformReason(new URL("https://fb.com/page")), "social");
+  assert.equal(unsupportedPlatformReason(new URL("https://www.threads.net/@user")), "social");
+  assert.equal(unsupportedPlatformReason(new URL("https://threads.com/@user")), "social");
+  assert.equal(unsupportedPlatformReason(new URL("https://www.linkedin.com/in/user")), "social");
+  assert.equal(unsupportedPlatformReason(new URL("https://engineering.linkedin.com/blog/rss")), null);
+  assert.equal(unsupportedPlatformReason(new URL("https://engineering.fb.com/feed/")), null);
+  assert.equal(unsupportedPlatformReason(new URL("https://about.fb.com/news/feed/")), null);
+  assert.equal(unsupportedPlatformReason(new URL("https://about.instagram.com/blog/rss")), null);
+  assert.equal(unsupportedPlatformReason(new URL("https://newsroom.tiktok.com/en-us/rss")), null);
   assert.equal(unsupportedPlatformReason(new URL("https://mastodon.social/@visualfusion")), null);
   assert.equal(unsupportedPlatformReason(new URL("https://bsky.app/profile/visualfusion.de")), null);
 });
