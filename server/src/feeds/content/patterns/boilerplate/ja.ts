@@ -18,7 +18,7 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Orphaned recommendation headings without a following list. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:関連記事|この記事に関連する記事|関連トピック|おすすめ記事|オススメ記事|編集部のおすすめ|あなたにおすすめ|人気の記事|人気記事|最新記事|新着記事|注目の記事|トップコメント|もっと読む[？?]|ニュースレター\s*[:：]?)$/i,
+  /^(?:関連記事|この記事に関連する記事|関連トピック|おすすめ記事|オススメ記事|編集部のおすすめ|あなたにおすすめ|人気の記事|人気記事|最新記事|新着記事|注目の記事|トップコメント|もっと読む[？?]|この記事を(?:シェア|共有)(?:する)?\s*[：:]?|ニュースレター\s*[:：]?)$/i,
 ];
 
 /** Footers at the end of the text; they count only in the second half. */
@@ -32,7 +32,7 @@ export const TRAILING: readonly RegExp[] = [
   // Calls at the end of an article to follow on Google News or download the app.
   /^(?:さらに[^.!?。]{2,40}[？?]\s*)?(?:Google(?:ニュース|ディスカバー)?で[^.!?。]{2,40}をフォロー(?:するか、公式アプリを入手)?|公式アプリを入手)[。.]?$/i,
   // Social follow prompts at the end of an article.
-  /^(?:画像\s*©[^●•\n]{1,60}\s*[●•]\s*)?(?:最新記事[^。？?]{0,80}[？?]\s*)?(?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Googleニュース)[^。！？\n]{0,40}でフォロー[^。！？\n]{0,60}[。！!]?$/i,
+  /^(?:画像\s*©[^●•\n]{1,60}\s*[●•]\s*)?(?:最新記事[^。？?]{0,80}[？?]\s*|この記事が気に入ったら、?\s*)?(?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Googleニュース|LinkedIn|Reddit|YouTube)[^。！？\n]{0,60}でフォロー[^。！？\n]{0,60}[。！!]?$/i,
   // Podcast host privacy & AdChoices footers.
   /^[A-Za-z0-9 .-]{2,40}でホスティングされています。.*プライバシー.*$/i,
   /^広告の(?:選択|設定)について詳しくは\s*[^\s]{3,100}\s*をご覧ください[。.]?$/u,

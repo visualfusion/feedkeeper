@@ -1619,3 +1619,16 @@ test("cleans Substack and newsletter share/refer CTAs in EN/DE/JA while keeping 
   assert.match(cleaned, /Read the full report/);
   assert.doesNotMatch(cleaned, /Share Example Newsletter|Refer a friend|Thanks for reading|Freunde einladen|Danke fürs Lesen|友達に紹介|お読みいただきありがとうございます/);
 });
+
+test("cleans weekday-prefixed datelines, liked-this-article social follows, and orphan share headings", () => {
+  const prose = "A detailed engineering update describing search indexing changes, crawler guidelines, and structured data updates published for web developers. ".repeat(3);
+  const html =
+    `<p>Tuesday, December 1, 2026</p><p>Dienstag, 1. Dezember 2026</p><p>${prose}</p>` +
+    `<p>If you liked this article, follow us on LinkedIn, Reddit, X, Facebook, and YouTube.</p>` +
+    `<p>Wenn dir dieser Artikel gefallen hat, folge uns auf LinkedIn, Reddit, X und YouTube.</p>` +
+    `<p>この記事が気に入ったら、LinkedInやYouTubeでフォローしてください。</p>` +
+    `<p>Share this story:</p><p>Diesen Artikel teilen:</p><p>この記事をシェア:</p>`;
+  const cleaned = cleanReaderHtml(html, "Search Update");
+  assert.match(cleaned, /detailed engineering update/);
+  assert.doesNotMatch(cleaned, /Tuesday, December 1, 2026|Dienstag, 1\. Dezember 2026|follow us on LinkedIn|folge uns auf LinkedIn|LinkedInやYouTubeでフォロー|Share this story|Diesen Artikel teilen|この記事をシェア/);
+});

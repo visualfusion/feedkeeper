@@ -22,7 +22,7 @@ export const ANYWHERE: readonly RegExp[] = [
 
 /** Orphaned recommendation headings without a following list. */
 export const ORPHAN_HEADINGS: readonly RegExp[] = [
-  /^(?:Top Stories|Trending(?: Now| Stories)?|More (?:Stories|Articles|on this topic)|Related (?:Articles|Stories|Posts)|Editors'? Picks|Editorial Recommendations|Most (?:Read|Popular)|Recommended(?: for you)?|Top Comments|Ready for more\?|Newsletter\s*[:：]?)$/i,
+  /^(?:Top Stories|Trending(?: Now| Stories)?|More (?:Stories|Articles|on this topic)|Related (?:Articles|Stories|Posts)|Editors'? Picks|Editorial Recommendations|Most (?:Read|Popular)|Recommended(?: for you)?|Top Comments|Ready for more\?|Share this (?:story|article|post)\s*:?|Newsletter\s*[:：]?)$/i,
 ];
 
 /** Footers at the end of the text; they count only in the second half. */
@@ -40,7 +40,7 @@ export const TRAILING: readonly RegExp[] = [
   // Calls at the end of an article to follow on Google News or download the app.
   /^(?:Want more [^.!?]{2,50}\?\s*)?(?:Then\s+)?follow\s+[^.!?]{2,50}\s+on\s+Google(?:\s+News|\s+Discover)?(?:\s+or\s+(?:get|download)\s+our\s+app)?\.?$/i,
   // Social follow prompts at the end of an article.
-  /^(?:Images?\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:(?:Want to (?:hear|know|read) (?:about|more)[^.!?]{0,120}\?|Found this (?:article|story|post) interesting\?)\s*)?Follow us on (?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Google News|LinkedIn)\b[^.!?\n]{0,140}[.!]?(?:\s*\[\s*Read[^\]]*\])?$/i,
+  /^(?:Images?\s+©[^●•\n]{1,60}\s*[●•]\s*)?(?:(?:Want to (?:hear|know|read) (?:about|more)[^.!?]{0,120}\?|Found this (?:article|story|post) interesting\?|If you (?:liked|enjoyed) this (?:article|story|post),\s*)\s*)?Follow us on (?:Facebook|Twitter|X|Instagram|Bluesky|Mastodon|Threads|Google News|LinkedIn|Reddit|YouTube)\b[^.!?\n]{0,160}[.!]?(?:\s*\[\s*Read[^\]]*\])?$/i,
   // Podcast host privacy and AdChoices footers (Acast, Simplecast/AdsWizz, Megaphone, PodcastChoices, Omny Studio, ART19).
   /^Hosted (?:on|by) [A-Za-z0-9 .,'’-]{2,60}\.\s+See [^\s]{3,100} for (?:more )?information\b[^\n]{0,140}\.?$/i,
   /^Learn more about your ad choices\.?\s*Visit [^\s]{3,100}(?:adchoices|privacy)[^\s]{0,40}\.?$/i,
