@@ -66,11 +66,11 @@ const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
 function hasMetaTag(html: string, attrName: "property" | "name", attrValue: string, contentPattern: RegExp): boolean {
   const head = html.slice(0, 32 * 1024);
-  const attrRegex = new RegExp(`\\s${attrName}\\s*=\\s*["']${attrValue}["']`, "i");
+  const attrRegex = new RegExp(`\\s${attrName}\\s*=\\s*(?:["']${attrValue}["']|${attrValue}(?=[\\s/>]))`, "i");
   for (const [tag] of head.matchAll(/<meta\s[^>]{1,512}>/gi)) {
     if (!attrRegex.test(tag)) continue;
-    const content = /\scontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
-    const value = content?.[1] ?? content?.[2];
+    const content = /\scontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'/>]+))/i.exec(tag);
+    const value = content?.[1] ?? content?.[2] ?? content?.[3];
     if (value !== undefined && contentPattern.test(value.trim())) return true;
   }
   return false;
@@ -220,6 +220,8 @@ export function platformFeedCandidates(url: URL): string[] {
   if (url.host === "zenn.dev") {
     const topic = /^\/topics\/([a-z0-9][a-z0-9_-]{0,63})\/?$/i.exec(url.pathname)?.[1];
     if (topic) return [`https://zenn.dev/topics/${topic.toLowerCase()}/feed`];
+    const pub = /^\/p\/([a-z0-9][a-z0-9_-]{1,39})\/?$/i.exec(url.pathname)?.[1];
+    if (pub) return [`https://zenn.dev/p/${pub}/feed`];
     const user = /^\/([a-z0-9_]{2,40})\/?$/i.exec(url.pathname)?.[1];
     if (!user || ZENN_RESERVED.has(user.toLowerCase())) return [];
     return [`https://zenn.dev/${user}/feed`];
@@ -347,11 +349,12 @@ export function forgejoFeedFromHtml(html: string, url: URL): string | null {
   const match = /^\/([a-z0-9][a-z0-9._-]{0,63})\/([a-z0-9][a-z0-9._-]{0,99})(?:\/releases)?\/?$/i.exec(url.pathname);
   if (!match) return null;
   const [, owner, repo] = match;
-  if (FORGEJO_RESERVED.has(owner.toLowerCase()) || /\.(git|rss|atom)$/i.test(repo)) return null;
+  if (FORGEJO_RESERVED.has(owner.toLowerCase()) || /\.(git|rss|atom|xml|json)$/i.test(repo)) return null;
   const head = html.slice(0, 32 * 1024);
   const isForgejoOrGitea =
     /<html\s[^>]{0,256}\bdata-theme\s*=\s*["'](?:forgejo|gitea)-/i.test(head) ||
     /\bwindow\.config\s*=\s*\{[^}]{1,1500}\bappSubUrl\s*:/i.test(head) ||
+    /<script\s[^>]{0,120}\bid\s*=\s*["']global-window-config["'][^>]{0,120}>\{[^}]{0,500}"appSubUrl"\s*:/i.test(head) ||
     hasMetaTag(head, "property", "og:site_name", /\b(?:forgejo|gitea)\b/i);
   if (!isForgejoOrGitea) return null;
   return `${url.origin}/${owner}/${repo}/releases.rss`;

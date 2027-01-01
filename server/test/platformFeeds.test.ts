@@ -110,7 +110,8 @@ test("PeerTube profiles need a platform marker and a local channel or account na
 test("Zenn, note.com and Qiita resolve profiles, topics, tags, magazines and organizations", () => {
   assert.deepEqual(candidates("https://zenn.dev/zenn"), ["https://zenn.dev/zenn/feed"]);
   assert.deepEqual(candidates("https://zenn.dev/topics/TypeScript/"), ["https://zenn.dev/topics/typescript/feed"]);
-  for (const path of ["", "topics", "articles", "zenn/articles/post-1", "zenn/books/book-1", "zenn/feed"]) {
+  assert.deepEqual(candidates("https://zenn.dev/p/cybozu_frontend/"), ["https://zenn.dev/p/cybozu_frontend/feed"]);
+  for (const path of ["", "topics", "articles", "zenn/articles/post-1", "zenn/books/book-1", "zenn/feed", "p/cybozu_frontend/articles/123", "p/cybozu_frontend/feed"]) {
     assert.deepEqual(candidates(`https://zenn.dev/${path}`), [], `zenn:${path}`);
   }
   assert.deepEqual(candidates("https://www.zenn.dev/zenn"), []);
@@ -170,6 +171,7 @@ test("HTML marker helpers detect Lemmy, self-hosted GitLab and Forgejo/Gitea pag
   assert.equal(lemmyFeedFromHtml(lemmyHtml, new URL("https://lemmy.world/c/technology")), "https://lemmy.world/feeds/c/technology.xml?sort=Active");
   assert.equal(lemmyFeedFromHtml(lemmyHtml, new URL("https://lemmy.world/u/ruud/")), "https://lemmy.world/feeds/u/ruud.xml");
   assert.equal(lemmyFeedFromHtml(lemmyHtml, new URL("https://lemmy.world/u/alice@remote.example")), null);
+  assert.equal(lemmyFeedFromHtml("<meta name=description content=Lemmy>", new URL("https://lemmy.world/c/linux")), "https://lemmy.world/feeds/c/linux.xml?sort=Active");
   assert.equal(lemmyFeedFromHtml("<meta name='description' content='Other'>", new URL("https://lemmy.world/c/tech")), null);
 
   const gitlabHtml = '<meta content="GitLab" property="og:site_name">';
@@ -181,6 +183,12 @@ test("HTML marker helpers detect Lemmy, self-hosted GitLab and Forgejo/Gitea pag
   assert.equal(forgejoFeedFromHtml(forgejoHtml, new URL("https://git.example.org/team/tool")), "https://git.example.org/team/tool/releases.rss");
   assert.equal(forgejoFeedFromHtml('<html data-theme="gitea-dark">', new URL("https://gitea.example.org/team/cli/releases/")), "https://gitea.example.org/team/cli/releases.rss");
   assert.equal(forgejoFeedFromHtml("<script>window.config = { appSubUrl: '' };</script>", new URL("https://code.example.org/team/lib")), "https://code.example.org/team/lib/releases.rss");
+  assert.equal(
+    forgejoFeedFromHtml('<script type="application/json" id="global-window-config">{"appSubUrl":"","appUrl":"https://gitea.example.org/"}</script>', new URL("https://gitea.example.org/team/app")),
+    "https://gitea.example.org/team/app/releases.rss",
+  );
+  assert.equal(forgejoFeedFromHtml(forgejoHtml, new URL("https://git.example.org/team/tool.xml")), null);
+  assert.equal(forgejoFeedFromHtml(forgejoHtml, new URL("https://git.example.org/team/tool.json")), null);
   assert.equal(forgejoFeedFromHtml("<html data-theme='forgejo-auto'>", new URL("https://git.example.org/explore/repos")), null);
   assert.equal(forgejoFeedFromHtml("<title>Plain</title>", new URL("https://git.example.org/team/tool")), null);
 
@@ -284,6 +292,7 @@ test("canonicalPlatformFeedUrl deterministically rewrites page URLs without touc
     "https://my-blog.hashnode.dev/rss.xml",
   );
   assert.equal(canonicalPlatformFeedUrl(new URL("https://zenn.dev/topics/typescript")), "https://zenn.dev/topics/typescript/feed");
+  assert.equal(canonicalPlatformFeedUrl(new URL("https://zenn.dev/p/cybozu_frontend")), "https://zenn.dev/p/cybozu_frontend/feed");
   assert.equal(canonicalPlatformFeedUrl(new URL("https://note.com/info")), "https://note.com/info/rss");
   assert.equal(canonicalPlatformFeedUrl(new URL("https://qiita.com/tags/typescript")), "https://qiita.com/tags/typescript/feed");
   assert.equal(canonicalPlatformFeedUrl(new URL("https://lobste.rs/t/rust")), "https://lobste.rs/t/rust.rss");
