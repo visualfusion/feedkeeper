@@ -287,8 +287,10 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
   }
   // Short list of single links near the start (breadcrumbs) or in the tail (topic/tag chips).
   for (const list of root.querySelectorAll("ol, ul")) {
+    if (list.closest("details")) continue;
     const items = [...list.children].filter(child => child.tagName === "LI");
     if (items.length < 2 || items.length > 8) continue;
+    if (items.every(item => item.querySelector("a[href^='#']"))) continue;
     const before = chars.before(list);
     const isHead = before <= 300;
     const isTail = (total - before) <= TAIL_CHARACTERS;
@@ -446,7 +448,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     if (!reachedText && text.length >= 80) reachedText = true;
     if (!reachedText && position < 12) {
       const anchorsInBlock = block.querySelectorAll("a");
-      const chip = anchorsInBlock.length === 1 && flat(anchorsInBlock[0].textContent) === text && text.length <= 30 && text.split(" ").length <= 3;
+      const chip = !block.closest("details") && anchorsInBlock.length === 1 && flat(anchorsInBlock[0].textContent) === text && text.length <= 30 && text.split(" ").length <= 3;
       if (chip) { drop(block, "section-chip"); continue; }
       if (/^(\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}|[A-Z][a-z]{2,8}\.? \d{1,2}, \d{4})([,\s•·|-]+\d{1,2}[:.]\d{2}( Uhr)?)?$/.test(text)) { drop(block, "dateline"); continue; }
     }
@@ -477,7 +479,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       }
     }
     // A block that holds a picture is more than the repeated headline: the picture stays.
-    if (headline && normalized(text) === headline && (position < 4 || (heading && position < 14)) && !block.querySelector("img, picture, video")) { drop(block, "title-repeat"); continue; }
+    if (headline && !block.closest("details") && normalized(text) === headline && (position < 4 || (heading && position < 14)) && !block.querySelector("img, picture, video")) { drop(block, "title-repeat"); continue; }
     // A link to the story itself at the very start ("JUST IN <headline> (12:21)"): the headline plus a short label or time.
     if (headline.length >= 8 && position < 4 && block.querySelector("a[href]") && !block.querySelector("img, picture, video") && chars.before(block) <= 300) {
       const own = normalized(text);
@@ -551,7 +553,7 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
       if (/^(news|ニュース|公開|更新|配信|nachrichten|stand|zuletzt aktualisiert|aktualisiert|ver(ö|oe)ffentlicht|updated|published|posted)?\s*[:·|•-]*\s*$/i.test(unlinked)) { drop(block, "dateline"); continue; }
     }
     const anchors = block.querySelectorAll("a");
-    if (text.length <= 60 && anchors.length === 1 && anchors[0].getAttribute("href")?.startsWith("#") && flat(anchors[0].textContent) === text) {
+    if (!block.closest("details") && text.length <= 60 && anchors.length === 1 && anchors[0].getAttribute("href")?.startsWith("#") && flat(anchors[0].textContent) === text) {
       drop(block, "jump-link"); continue;
     }
     if (text.length <= 200 && /^\d{1,2}:\d{2}\b/.test(text) && /\bAutoplay\b/i.test(text)) { drop(block, "player"); continue; }
@@ -707,6 +709,20 @@ function removeReaderNoise(root: DocumentFragment, title: string | null | undefi
     const fragment = afterRange.cloneContents();
     if (fragment.querySelector("img, picture, video, audio, iframe, table, pre, ul, ol")) continue;
     drop(heading, "orphan-heading");
+  }
+
+  for (const details of [...root.querySelectorAll("details")]) {
+    if (!root.contains(details)) continue;
+    const hasBody = [...details.childNodes].some((node) => {
+      if (node.nodeType === 1 && (node as Element).tagName === "SUMMARY") return false;
+      if (node.nodeType === 3) return flat(node.textContent) !== "";
+      if (node.nodeType === 1) {
+        const el = node as Element;
+        return flat(el.textContent) !== "" || Boolean(el.querySelector("img, picture, video, audio, iframe, table, pre, hr"));
+      }
+      return false;
+    });
+    if (!hasBody) drop(details, "empty-details");
   }
 
   // Trailing bare tag rows (`<p><a rel="tag">Cocoa</a> <a rel="tag">iOS</a></p>`).
@@ -898,6 +914,37 @@ export function cleanReaderHtml(html: string, title?: string | null, stats: Nois
  * around an `<img>` that only holds a grey placeholder. Without the script no reader would ever show the picture, so
  * the wrapper's address takes the placeholder's place and the wrapper, which means nothing outside the page, goes.
  */
+const UNSUPPORTED_IMG_EXT = /\.(?:jxl|heic|heif)(?:[?#]|$)/i;
+const SUPPORTED_SOURCE_MIME = /^image\/(?:webp|png|jpeg|jpg|gif|avif)$/i;
+
+function pickPictureFallback(picture: Element): string | null {
+  const sources = [...picture.querySelectorAll("source[srcset]")];
+  const rank = (source: Element): number => {
+    const type = (source.getAttribute("type") ?? "").trim().toLowerCase();
+    if (type && !SUPPORTED_SOURCE_MIME.test(type)) return -1;
+    let score = 0;
+    if (!source.hasAttribute("media")) score += 100;
+    if (type === "image/webp") score += 40;
+    else if (type === "image/png" || type === "image/jpeg" || type === "image/jpg") score += 30;
+    else if (type === "image/avif") score += 20;
+    else if (!type) score += 10;
+    return score;
+  };
+  const ordered = sources
+    .map((source) => ({ source, score: rank(source) }))
+    .filter((entry) => entry.score >= 0)
+    .sort((a, b) => b.score - a.score);
+  for (const { source } of ordered) {
+    const candidates = (source.getAttribute("srcset") ?? "")
+      .split(",")
+      .map((part) => part.trim().split(/\s+/)[0] ?? "")
+      .filter((url) => url && !/^data:/i.test(url) && !UNSUPPORTED_IMG_EXT.test(url));
+    const best = candidates[candidates.length - 1];
+    if (best) return best;
+  }
+  return null;
+}
+
 function resolveCustomImages(root: DocumentFragment, stats: NoiseStats): boolean {
   let changed = false;
   for (const wrapper of [...root.querySelectorAll("a-img")]) {
@@ -919,14 +966,23 @@ function resolveCustomImages(root: DocumentFragment, stats: NoiseStats): boolean
     const image = picture.querySelector("img");
     if (!image) continue;
     const current = (image.getAttribute("src") ?? "").trim();
-    if (current && !/^data:/i.test(current)) continue;
-    for (const source of picture.querySelectorAll("source[srcset]")) {
-      const candidate = (source.getAttribute("srcset") ?? "").split(",")[0]?.trim().split(/\s+/)[0] ?? "";
-      if (candidate && !/^data:/i.test(candidate)) {
-        image.setAttribute("src", candidate);
-        changed = true;
-        break;
+    const missingOrData = !current || /^data:/i.test(current);
+    const unsupported = UNSUPPORTED_IMG_EXT.test(current);
+    if (!missingOrData && !unsupported) continue;
+    let fallback = pickPictureFallback(picture);
+    if (!fallback && missingOrData) {
+      for (const source of picture.querySelectorAll("source[srcset]")) {
+        const candidate = (source.getAttribute("srcset") ?? "").split(",")[0]?.trim().split(/\s+/)[0] ?? "";
+        if (candidate && !/^data:/i.test(candidate)) {
+          fallback = candidate;
+          break;
+        }
       }
+    }
+    if (fallback) {
+      image.setAttribute("src", fallback);
+      if (UNSUPPORTED_IMG_EXT.test(image.getAttribute("srcset") ?? "")) image.removeAttribute("srcset");
+      changed = true;
     }
   }
   if (changed) stats["custom-image"] = (stats["custom-image"] ?? 0) + 1;

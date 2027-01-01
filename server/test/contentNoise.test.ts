@@ -1405,3 +1405,48 @@ test("cleans Japanese reader boilerplate, empty TOC paragraphs, datelines, and p
   const unmatchedTag = cleanReaderHtml(`<p>[PR TIMES]</p><p>${story}</p>`, "Title", {}, null, "https://www.itmedia.co.jp/news/article/2612/31/1/");
   assert.match(unmatchedTag, /\[PR TIMES\]/);
 });
+
+test("preserves details TOC lists, drops empty details, upgrades unsupported picture formats, and removes JS-required notices", () => {
+  const tocHtml =
+    '<details><summary>Contents 4 sections</summary><ol>' +
+    '<li><a href="#s1">Section 1</a></li>' +
+    '<li><a href="#s2">Section 2</a></li>' +
+    '</ol></details><p>Long article body explaining the full technical background.</p>';
+  const cleanedToc = cleanReaderHtml(tocHtml, "Title");
+  assert.match(cleanedToc, /<details>/);
+  assert.match(cleanedToc, /href="#s1"/);
+  assert.match(cleanedToc, /href="#s2"/);
+
+  const emptyDetails = cleanReaderHtml('<details><summary>Empty</summary></details><p>Story text stays.</p>', "Title");
+  assert.doesNotMatch(emptyDetails, /<details>/);
+  assert.match(emptyDetails, /Story text stays\./);
+
+  const jxlPicture =
+    '<figure><picture>' +
+    '<source type="image/jxl" srcset="https://cdn.example.test/pic.jxl 1x">' +
+    '<source type="image/avif" media="(max-width: 400px)" srcset="https://cdn.example.test/pic-sm.avif 1x">' +
+    '<source type="image/avif" srcset="https://cdn.example.test/pic.avif 1x">' +
+    '<source type="image/webp" media="(max-width: 400px)" srcset="https://cdn.example.test/pic-sm.webp 1x">' +
+    '<source type="image/webp" srcset="https://cdn.example.test/pic-1x.webp 1x, https://cdn.example.test/pic-2x.webp 2x">' +
+    '<img src="https://cdn.example.test/pic.jxl" alt="Diagram">' +
+    '</picture></figure>';
+  const cleanedJxl = cleanReaderHtml(jxlPicture, "Title");
+  assert.doesNotMatch(cleanedJxl, /\.jxl/);
+  assert.match(cleanedJxl, /src="https:\/\/cdn\.example\.test\/pic-2x\.webp"/);
+
+  const jpgUntouched = cleanReaderHtml(
+    '<picture><source type="image/webp" srcset="https://cdn.example.test/pic.webp"><img src="https://cdn.example.test/pic.jpg" alt="Photo"></picture>',
+    "Title",
+  );
+  assert.match(jpgUntouched, /src="https:\/\/cdn\.example\.test\/pic\.jpg"/);
+
+  const jsNotices = cleanReaderHtml(
+    '<p>Article paragraph mentioning JavaScript frameworks in context.</p>' +
+    '<p>(JavaScript is required to see this. Or maybe my stuff broke)</p>' +
+    '<p>Bitte aktivieren Sie JavaScript, um diesen Inhalt zu sehen.</p>' +
+    '<p>JavaScriptを有効にしてください。</p>',
+    "Title",
+  );
+  assert.match(jsNotices, /Article paragraph mentioning JavaScript frameworks/);
+  assert.doesNotMatch(jsNotices, /JavaScript is required|Bitte aktivieren Sie JavaScript|JavaScriptを有効にしてください/);
+});
