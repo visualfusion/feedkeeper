@@ -108,7 +108,7 @@ function formatInlineMarkdown(escapedText: string): string {
   let text = escapedText.replace(/`([^`\n]+)`/g, (_, code: string) => {
     const index = codeTokens.length;
     codeTokens.push(`<code>${code}</code>`);
-    return `\u0000CODE${index}\u0000`;
+    return `\uE000CODE${index}\uE000`;
   });
 
   const linkTokens: string[] = [];
@@ -118,7 +118,7 @@ function formatInlineMarkdown(escapedText: string): string {
     if (!safe) return `${label} (${rawUrl})`;
     const index = linkTokens.length;
     linkTokens.push(`<a href="${escapeHtml(safe)}" rel="nofollow noreferrer">${label}</a>`);
-    return `\u0000LINK${index}\u0000`;
+    return `\uE000LINK${index}\uE000`;
   });
 
   text = text.replace(/https?:\/\/[^\s<>"')]+/g, (rawUrl: string) => {
@@ -129,14 +129,14 @@ function formatInlineMarkdown(escapedText: string): string {
     if (!safe) return rawUrl;
     const index = linkTokens.length;
     linkTokens.push(`<a href="${escapeHtml(safe)}" rel="nofollow noreferrer">${trimmed}</a>`);
-    return `\u0000LINK${index}\u0000${suffix}`;
+    return `\uE000LINK${index}\uE000${suffix}`;
   });
 
   text = text.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>");
 
-  text = text.replace(/\u0000LINK(\d+)\u0000/g, (_, idx: string) => linkTokens[Number(idx)] ?? "");
-  text = text.replace(/\u0000CODE(\d+)\u0000/g, (_, idx: string) => codeTokens[Number(idx)] ?? "");
+  text = text.replace(/\uE000LINK(\d+)\uE000/g, (_, idx: string) => linkTokens[Number(idx)] ?? "");
+  text = text.replace(/\uE000CODE(\d+)\uE000/g, (_, idx: string) => codeTokens[Number(idx)] ?? "");
   return text;
 }
 
