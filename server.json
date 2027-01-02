@@ -8,12 +8,12 @@
     "source": "github",
     "id": "1374291942"
   },
-  "version": "0.68.3",
+  "version": "0.69.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "feedkeeper",
-      "version": "0.68.3",
+      "version": "0.69.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

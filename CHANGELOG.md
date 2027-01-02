@@ -2,6 +2,17 @@
 
 All notable changes to FeedKeeper are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/) for its releases. The full release notes, including upgrade notes, are on the [releases page](https://github.com/visualfusion/feedkeeper/releases).
 
+## [0.69.0] - 2027-01-02
+
+### Added
+- Loaded nested discussion threads for Lobsters and Lemmy items alongside Hacker News, exposed `discussionProvider` on serialized items, and resolved external article links from Lemmy RSS enclosures.
+- Discovered feeds from Zenn (profiles, topics, publications), note.com (profiles, magazines), Qiita (profiles, tags, organizations), Lobsters (front page, newest, tags), Vimeo (channels, users), Letterboxd, Tumblr, and arXiv category pages.
+- Detected self-hosted GitLab, Forgejo, Gitea, and Lemmy feeds from page HTML markers during discovery and first-poll auto-healing.
+- Reported `social_feeds_unsupported` with localized messages in the web UI when subscribing to closed social platforms (TikTok, Instagram, Facebook, Threads, and LinkedIn).
+
+### Fixed
+- Detected Gitea JSON configuration markers, Zenn `/p/` publication links, and unquoted HTML `<meta>` tags during platform feed discovery.
+
 ## [0.68.3] - 2027-01-01
 
 ### Added
